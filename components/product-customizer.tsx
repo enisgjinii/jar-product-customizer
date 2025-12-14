@@ -2,17 +2,29 @@
 
 import type React from "react"
 
-import { Canvas, useThree } from "@react-three/fiber"
-import { OrbitControls, PerspectiveCamera, Environment, useGLTF } from "@react-three/drei"
+import { Canvas, useThree, extend, useFrame, createPortal } from "@react-three/fiber"
+import { OrbitControls, PerspectiveCamera, Environment, useGLTF, Decal, useTexture } from "@react-three/drei"
 import { Suspense, useState, useEffect, useRef, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Upload, ShoppingCart, Loader2 } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { Slider } from "@/components/ui/slider"
+import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon } from "lucide-react"
 import { addToCart } from "@/app/actions/cart"
 import { useToast } from "@/hooks/use-toast"
 import * as THREE from "three"
+import { PivotControls } from "@react-three/drei"
+
+interface DecalData {
+  id: string
+  type: "text" | "image"
+  url: string // Data URL for text or Blob URL for image
+  position: [number, number, number]
+  rotation: [number, number, number]
+  scale: [number, number, number]
+}
 
 interface CustomizationState {
   color: string
@@ -21,12 +33,47 @@ interface CustomizationState {
   metalness: number
 }
 
+// Function to generate text texture
+const createTextTexture = (text: string, color: string, font: string = "Arial") => {
+  const canvas = document.createElement("canvas")
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return ""
+
+  // Set canvas size (large enough for quality)
+  canvas.width = 1024
+  canvas.height = 1024
+
+  // Clear
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+  // Configure text
+  ctx.font = `bold 200px ${font}`
+  ctx.fillStyle = color
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+
+  // Draw text
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2)
+
+  return canvas.toDataURL("image/png")
+}
+
 function Model({
   modelUrl,
   customization,
+  decals,
+  updateDecal,
+  selectedDecalId,
+  setSelectedDecalId,
+  onTargetFound
 }: {
   modelUrl: string
   customization: CustomizationState
+  decals: DecalData[]
+  updateDecal: (id: string, updates: Partial<DecalData>) => void
+  selectedDecalId: string | null
+  setSelectedDecalId: (id: string | null) => void
+  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
 }) {
   const { scene } = useGLTF(modelUrl)
   const groupRef = useRef<THREE.Group>(null)
@@ -72,6 +119,51 @@ function Model({
     })
   }, [normalizedScene, customization])
 
+  // Determine the target mesh for decals (usually the largest mesh or the first one)
+  const targetMesh = useMemo(() => {
+    let target: THREE.Mesh | null = null
+    let maxVolume = 0
+
+    normalizedScene.traverse((child: any) => {
+      if (child.isMesh) {
+        // Simple heuristic: largest geometry box
+        if (child.geometry) {
+          child.geometry.computeBoundingBox()
+          const box = child.geometry.boundingBox
+          if (box) {
+            const volume = (box.max.x - box.min.x) * (box.max.y - box.min.y) * (box.max.z - box.min.z)
+            if (volume > maxVolume) {
+              maxVolume = volume
+              target = child
+            }
+          }
+        }
+        // Fallback to first if volume calc fails or 0
+        if (!target) target = child
+      }
+    })
+    return target
+  }, [normalizedScene])
+
+  // Report target dims
+  useEffect(() => {
+    if (targetMesh && targetMesh.geometry) {
+      targetMesh.geometry.computeBoundingBox()
+      const box = targetMesh.geometry.boundingBox
+      if (box) {
+        const size = new THREE.Vector3()
+        box.getSize(size)
+        const center = new THREE.Vector3()
+        box.getCenter(center)
+
+        if (onTargetFound) {
+          onTargetFound({ center, size })
+        }
+      }
+    }
+  }, [targetMesh, onTargetFound])
+
+
   return (
     <group ref={groupRef}>
       {/* Apply scale and offset to center and normalize the model */}
@@ -79,8 +171,76 @@ function Model({
         object={normalizedScene}
         scale={[scale, scale, scale]}
         position={[-center.x * scale, -center.y * scale, -center.z * scale]}
+        onClick={(e: any) => {
+          e.stopPropagation()
+          setSelectedDecalId(null)
+        }}
       />
+      {targetMesh && createPortal(
+        <>
+          {decals.map((decal) => (
+            <DecalItem
+              key={decal.id}
+              decal={decal}
+              isSelected={selectedDecalId === decal.id}
+              onSelect={() => setSelectedDecalId(decal.id)}
+              onUpdate={(updates) => updateDecal(decal.id, updates)}
+              targetMesh={targetMesh}
+            />
+          ))}
+        </>,
+        targetMesh
+      )}
     </group>
+  )
+}
+
+function DecalItem({ decal, isSelected, onSelect, onUpdate, targetMesh }: {
+  decal: DecalData,
+  isSelected: boolean,
+  onSelect: () => void,
+  onUpdate: (updates: Partial<DecalData>) => void
+  targetMesh: THREE.Mesh
+}) {
+  const texture = useTexture(decal.url)
+  // Create a stable ref-like object for the Decal component
+  const meshRef = useMemo(() => ({ current: targetMesh }), [targetMesh])
+
+  return (
+    <PivotControls
+      visible={isSelected}
+      activeAxes={[true, true, true]}
+      scale={0.5}
+      onDrag={(l, dl, w, dw) => {
+        // Optional: sync transform back to state
+      }}
+      disableAxes={!isSelected}
+      disableSliders={!isSelected}
+      disableRotations={!isSelected}
+      autoTransform={true}
+      anchor={[0, 0, 0]}
+    >
+      <Decal
+        mesh={meshRef}
+        position={decal.position}
+        rotation={decal.rotation}
+        scale={decal.scale}
+        onClick={(e) => {
+          e.stopPropagation()
+          onSelect()
+        }}
+      >
+        <meshStandardMaterial
+          map={texture}
+          transparent
+          polygonOffset
+          polygonOffsetFactor={-1}
+          depthTest={true}
+          roughness={1}
+          metalness={0}
+        />
+      </Decal>
+    </PivotControls>
   )
 }
 
@@ -95,8 +255,8 @@ function CameraController({ modelUrl }: { modelUrl: string }) {
     camera.lookAt(0, 0, 0)
 
     if (controls && "target" in controls) {
-      ;(controls as any).target.set(0, 0, 0)
-      ;(controls as any).update()
+      ; (controls as any).target.set(0, 0, 0)
+        ; (controls as any).update()
     }
 
     camera.updateProjectionMatrix()
@@ -108,9 +268,19 @@ function CameraController({ modelUrl }: { modelUrl: string }) {
 function Scene({
   modelUrl,
   customization,
+  decals,
+  updateDecal,
+  selectedDecalId,
+  setSelectedDecalId,
+  onTargetFound
 }: {
   modelUrl: string
   customization: CustomizationState
+  decals: DecalData[]
+  updateDecal: (id: string, updates: Partial<DecalData>) => void
+  selectedDecalId: string | null
+  setSelectedDecalId: (id: string | null) => void
+  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
 }) {
   return (
     <>
@@ -128,7 +298,15 @@ function Scene({
       <Environment preset="studio" />
 
       <Suspense fallback={null}>
-        <Model modelUrl={modelUrl} customization={customization} />
+        <Model
+          modelUrl={modelUrl}
+          customization={customization}
+          decals={decals}
+          updateDecal={updateDecal}
+          selectedDecalId={selectedDecalId}
+          setSelectedDecalId={setSelectedDecalId}
+          onTargetFound={onTargetFound}
+        />
         <CameraController modelUrl={modelUrl} />
       </Suspense>
     </>
@@ -162,6 +340,86 @@ export default function ProductCustomizer() {
     roughness: 0.5,
     metalness: 0.5,
   })
+
+  // Decal State
+  const [decals, setDecals] = useState<DecalData[]>([])
+  const [selectedDecalId, setSelectedDecalId] = useState<string | null>(null)
+  const [targetDims, setTargetDims] = useState<{ center: THREE.Vector3; size: THREE.Vector3 } | null>(null)
+
+  // New Decal Inputs
+  const [newText, setNewText] = useState("Your Text")
+  const [newTextColor, setNewTextColor] = useState("#000000")
+
+  const addTextDecal = () => {
+    const url = createTextTexture(newText, newTextColor)
+    const id = Math.random().toString(36).substr(2, 9)
+
+    // Calculate sensible default
+    let position: [number, number, number] = [0, 0, 1]
+    let scale: [number, number, number] = [0.5, 0.5, 0.5]
+
+    if (targetDims) {
+      // Position: center + slightly forward in Z (relative to size)
+      const zPos = targetDims.center.z + (targetDims.size.z / 2)
+      position = [targetDims.center.x, targetDims.center.y, zPos]
+
+      // Scale: 20% of the smallest dimension
+      const minDim = Math.min(targetDims.size.x, targetDims.size.y)
+      const s = minDim * 0.5
+      scale = [s, s, s]
+    }
+
+    const newDecal: DecalData = {
+      id,
+      type: "text",
+      url,
+      position,
+      rotation: [0, 0, 0],
+      scale
+    }
+    setDecals([...decals, newDecal])
+    setSelectedDecalId(id)
+  }
+
+  const handleDecalImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    const url = URL.createObjectURL(file)
+    const id = Math.random().toString(36).substr(2, 9)
+
+    let position: [number, number, number] = [0, 0, 1]
+    let scale: [number, number, number] = [0.5, 0.5, 0.5]
+
+    if (targetDims) {
+      const zPos = targetDims.center.z + (targetDims.size.z / 2)
+      position = [targetDims.center.x, targetDims.center.y, zPos]
+
+      const minDim = Math.min(targetDims.size.x, targetDims.size.y)
+      const s = minDim * 0.5
+      scale = [s, s, s]
+    }
+
+    const newDecal: DecalData = {
+      id,
+      type: "image",
+      url,
+      position,
+      rotation: [0, 0, 0],
+      scale
+    }
+    setDecals([...decals, newDecal])
+    setSelectedDecalId(id)
+  }
+
+  const updateDecal = (id: string, updates: Partial<DecalData>) => {
+    setDecals(decals.map(d => d.id === id ? { ...d, ...updates } : d))
+  }
+
+  const removeDecal = (id: string) => {
+    setDecals(decals.filter(d => d.id !== id))
+    if (selectedDecalId === id) setSelectedDecalId(null)
+  }
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -223,7 +481,15 @@ export default function ProductCustomizer() {
       {/* 3D Viewer */}
       <div className="flex-1 relative bg-muted">
         <Canvas shadows>
-          <Scene modelUrl={modelUrl} customization={customization} />
+          <Scene
+            modelUrl={modelUrl}
+            customization={customization}
+            decals={decals}
+            updateDecal={updateDecal}
+            selectedDecalId={selectedDecalId}
+            setSelectedDecalId={setSelectedDecalId}
+            onTargetFound={setTargetDims}
+          />
         </Canvas>
 
         {isUploading && (
@@ -260,9 +526,10 @@ export default function ProductCustomizer() {
 
           {/* Customization Controls */}
           <Tabs defaultValue="color" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="color">Color</TabsTrigger>
               <TabsTrigger value="material">Material</TabsTrigger>
+              <TabsTrigger value="decorations">Decor</TabsTrigger>
             </TabsList>
 
             <TabsContent value="color" className="space-y-4 mt-4">
@@ -275,10 +542,9 @@ export default function ProductCustomizer() {
                       onClick={() => setCustomization((prev) => ({ ...prev, color: color.hex }))}
                       className={`
                         h-16 rounded-lg border-2 transition-all
-                        ${
-                          customization.color === color.hex
-                            ? "border-primary scale-105 shadow-lg"
-                            : "border-border hover:border-primary/50"
+                        ${customization.color === color.hex
+                          ? "border-primary scale-105 shadow-lg"
+                          : "border-border hover:border-primary/50"
                         }
                       `}
                       style={{ backgroundColor: color.hex }}
@@ -327,10 +593,9 @@ export default function ProductCustomizer() {
                       }
                       className={`
                         p-4 rounded-lg border-2 text-left transition-all
-                        ${
-                          customization.material === preset.id
-                            ? "border-primary bg-primary/5"
-                            : "border-border hover:border-primary/50"
+                        ${customization.material === preset.id
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:border-primary/50"
                         }
                       `}
                     >
@@ -386,6 +651,85 @@ export default function ProductCustomizer() {
                   />
                 </div>
               </div>
+            </TabsContent>
+
+            <TabsContent value="decorations" className="space-y-6 mt-4">
+
+              {/* Text Decals */}
+              <div className="space-y-3">
+                <Label className="text-sm font-medium">Add Text</Label>
+                <div className="flex flex-col gap-2">
+                  <Input
+                    value={newText}
+                    onChange={(e) => setNewText(e.target.value)}
+                    placeholder="Enter text..."
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="color"
+                      value={newTextColor}
+                      onChange={(e) => setNewTextColor(e.target.value)}
+                      className="h-10 w-10 rounded border cursor-pointer"
+                    />
+                    <Button onClick={addTextDecal} className="flex-1" variant="outline">
+                      <Plus className="w-4 h-4 mr-2" />
+                      Add Text
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="h-px bg-border" />
+
+              {/* Image Decals */}
+              <div className="space-y-3">
+                <Label className="text-sm font-medium">Add Image</Label>
+                <div className="grid w-full max-w-sm items-center gap-1.5">
+                  <Label htmlFor="decal-upload" className="cursor-pointer border-2 border-dashed border-border p-4 rounded-lg flex items-center justify-center gap-2 hover:border-primary transition-colors">
+                    <ImageIcon className="w-4 h-4" />
+                    <span className="text-sm">Upload PNG/JPG</span>
+                  </Label>
+                  <Input id="decal-upload" type="file" accept="image/*" className="hidden" onChange={handleDecalImageUpload} />
+                </div>
+              </div>
+
+              {/* Decal List */}
+              {decals.length > 0 && (
+                <div className="space-y-2 mt-4">
+                  <Label className="text-sm font-medium">Active Items</Label>
+                  <div className="space-y-2">
+                    {decals.map(decal => (
+                      <div
+                        key={decal.id}
+                        className={`
+                                        flex items-center justify-between p-3 rounded-lg border 
+                                        ${decal.id === selectedDecalId ? 'border-primary bg-primary/5' : 'border-border'}
+                                    `}
+                        onClick={() => setSelectedDecalId(decal.id)}
+                      >
+                        <div className="flex items-center gap-2">
+                          {decal.type === 'text' ? <Type className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
+                          <span className="text-sm truncate w-32">
+                            {decal.type === 'text' ? 'Text Layer' : 'Image Layer'}
+                          </span>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            removeDecal(decal.id)
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
             </TabsContent>
           </Tabs>
 
