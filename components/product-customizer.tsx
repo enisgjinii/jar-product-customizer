@@ -24,6 +24,7 @@ interface DecalData {
   position: [number, number, number]
   rotation: [number, number, number]
   scale: [number, number, number]
+  meshId?: string // The UUID of the mesh this decal is attached to
 }
 
 interface CustomizationState {
@@ -65,7 +66,9 @@ function Model({
   updateDecal,
   selectedDecalId,
   setSelectedDecalId,
-  onTargetFound
+  onTargetFound,
+  placementMode,
+  onDecalPlace
 }: {
   modelUrl: string
   customization: CustomizationState
@@ -74,9 +77,23 @@ function Model({
   selectedDecalId: string | null
   setSelectedDecalId: (id: string | null) => void
   onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
+  placementMode: 'text' | 'image' | null
+  onDecalPlace: (position: THREE.Vector3, rotation: THREE.Euler, meshId: string) => void
 }) {
   const { scene } = useGLTF(modelUrl)
   const groupRef = useRef<THREE.Group>(null)
+  const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({})
+
+  // Index meshes
+  useEffect(() => {
+    const meshMap: { [key: string]: THREE.Mesh } = {}
+    scene.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        meshMap[child.uuid] = child as THREE.Mesh
+      }
+    })
+    setMeshes(meshMap)
+  }, [scene])
 
   // Normalize model: center at origin and scale to fit unit size
   const { normalizedScene, scale, center } = useMemo(() => {
@@ -120,7 +137,7 @@ function Model({
   }, [normalizedScene, customization])
 
   // Determine the target mesh for decals (usually the largest mesh or the first one)
-  const targetMesh = useMemo(() => {
+  const targetMesh = useMemo((): THREE.Mesh | null => {
     let target: THREE.Mesh | null = null
     let maxVolume = 0
 
@@ -144,6 +161,36 @@ function Model({
     })
     return target
   }, [normalizedScene])
+
+  const handleMeshClick = (e: any) => {
+    if (!placementMode) {
+      e.stopPropagation()
+      setSelectedDecalId(null)
+      return
+    }
+
+    e.stopPropagation()
+    // Calculate rotation based on normal
+    const normal = e.face.normal.clone()
+    // Transform normal to world space if needed, but here we are in local space of the mesh? 
+    // Three.js raycast event usually gives `face` with normal.
+    // We need to align the decal to this normal.
+    // Create a dummy object to look at the normal
+    const n = normal.clone()
+    n.transformDirection(e.object.matrixWorld)
+
+    const dummy = new THREE.Object3D()
+    dummy.lookAt(n)
+    const rotation = dummy.rotation
+
+    // Convert point to local space of the group
+    const point = e.point.clone()
+    if (groupRef.current) {
+      groupRef.current.worldToLocal(point)
+    }
+
+    onDecalPlace(point, rotation, e.object.uuid)
+  }
 
   // Report target dims
   useEffect(() => {
@@ -171,25 +218,28 @@ function Model({
         object={normalizedScene}
         scale={[scale, scale, scale]}
         position={[-center.x * scale, -center.y * scale, -center.z * scale]}
-        onClick={(e: any) => {
-          e.stopPropagation()
-          setSelectedDecalId(null)
+        onClick={handleMeshClick}
+        onPointerMissed={(e: any) => {
+          if (!placementMode) setSelectedDecalId(null)
         }}
       />
-      {targetMesh && createPortal(
+      {Object.keys(meshes).length > 0 && (
         <>
-          {decals.map((decal) => (
-            <DecalItem
-              key={decal.id}
-              decal={decal}
-              isSelected={selectedDecalId === decal.id}
-              onSelect={() => setSelectedDecalId(decal.id)}
-              onUpdate={(updates) => updateDecal(decal.id, updates)}
-              targetMesh={targetMesh}
-            />
-          ))}
-        </>,
-        targetMesh
+          {decals.map((decal) => {
+            const target = decal.meshId ? meshes[decal.meshId] : targetMesh
+            if (!target) return null
+            return (
+              <DecalItem
+                key={decal.id}
+                decal={decal}
+                isSelected={selectedDecalId === decal.id}
+                onSelect={() => setSelectedDecalId(decal.id)}
+                onUpdate={(updates) => updateDecal(decal.id, updates)}
+                targetMesh={target}
+              />
+            )
+          })}
+        </>
       )}
     </group>
   )
@@ -224,20 +274,22 @@ function DecalItem({ decal, isSelected, onSelect, onUpdate, targetMesh }: {
         mesh={meshRef}
         position={decal.position}
         rotation={decal.rotation}
-        scale={decal.scale}
+        // Force a deep projection box (Z) to ensure we catch the surface
+        scale={[decal.scale[0], decal.scale[1], 1]}
         onClick={(e) => {
           e.stopPropagation()
           onSelect()
         }}
       >
-        <meshStandardMaterial
+        <meshPhysicalMaterial
           map={texture}
           transparent
           polygonOffset
-          polygonOffsetFactor={-1}
+          polygonOffsetFactor={-10} // Stronger offset to prevent z-fighting
           depthTest={true}
-          roughness={1}
-          metalness={0}
+          depthWrite={false} // Crucial for transparent decals to not occlusion cull things behind them improperly
+          roughness={0.5}
+          metalness={0.1}
         />
       </Decal>
     </PivotControls>
@@ -272,7 +324,9 @@ function Scene({
   updateDecal,
   selectedDecalId,
   setSelectedDecalId,
-  onTargetFound
+  onTargetFound,
+  placementMode,
+  onDecalPlace
 }: {
   modelUrl: string
   customization: CustomizationState
@@ -281,6 +335,8 @@ function Scene({
   selectedDecalId: string | null
   setSelectedDecalId: (id: string | null) => void
   onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
+  placementMode: 'text' | 'image' | null
+  onDecalPlace: (position: THREE.Vector3, rotation: THREE.Euler, meshId: string) => void
 }) {
   return (
     <>
@@ -306,6 +362,8 @@ function Scene({
           selectedDecalId={selectedDecalId}
           setSelectedDecalId={setSelectedDecalId}
           onTargetFound={onTargetFound}
+          placementMode={placementMode}
+          onDecalPlace={onDecalPlace}
         />
         <CameraController modelUrl={modelUrl} />
       </Suspense>
@@ -349,36 +407,49 @@ export default function ProductCustomizer() {
   // New Decal Inputs
   const [newText, setNewText] = useState("Your Text")
   const [newTextColor, setNewTextColor] = useState("#000000")
+  const [placementMode, setPlacementMode] = useState<'text' | 'image' | null>(null)
+  const [pendingDecalPayload, setPendingDecalPayload] = useState<{ type: 'text' | 'image', url: string } | null>(null)
 
-  const addTextDecal = () => {
+  const initiateAddText = () => {
     const url = createTextTexture(newText, newTextColor)
+    setPendingDecalPayload({ type: 'text', url })
+    setPlacementMode('text')
+    toast({
+      title: "Placement Mode",
+      description: "Click on the model to place your text.",
+    })
+  }
+
+  const handleDecalPlace = (position: THREE.Vector3, rotation: THREE.Euler, meshId: string) => {
+    if (!pendingDecalPayload) return
+
     const id = Math.random().toString(36).substr(2, 9)
-
-    // Calculate sensible default
-    let position: [number, number, number] = [0, 0, 1]
-    let scale: [number, number, number] = [0.5, 0.5, 0.5]
-
-    if (targetDims) {
-      // Position: center + slightly forward in Z (relative to size)
-      const zPos = targetDims.center.z + (targetDims.size.z / 2)
-      position = [targetDims.center.x, targetDims.center.y, zPos]
-
-      // Scale: 20% of the smallest dimension
-      const minDim = Math.min(targetDims.size.x, targetDims.size.y)
-      const s = minDim * 0.5
-      scale = [s, s, s]
-    }
+    const scale: [number, number, number] = [0.5, 0.5, 0.5] // Default scale
 
     const newDecal: DecalData = {
       id,
-      type: "text",
-      url,
-      position,
-      rotation: [0, 0, 0],
-      scale
+      type: pendingDecalPayload.type,
+      url: pendingDecalPayload.url,
+      position: [position.x, position.y, position.z],
+      rotation: [rotation.x, rotation.y, rotation.z],
+      scale,
+      meshId
     }
+
     setDecals([...decals, newDecal])
     setSelectedDecalId(id)
+    setPlacementMode(null)
+    setPendingDecalPayload(null)
+
+    toast({
+      title: "Decal Added",
+      description: "You can now drag, rotate and resize it.",
+    })
+  }
+
+  // Legacy/Direct add function - kept for reference or direct usage if needed, but we use initiateAddText now.
+  const addTextDecal = () => {
+    initiateAddText()
   }
 
   const handleDecalImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -386,30 +457,13 @@ export default function ProductCustomizer() {
     if (!file) return
 
     const url = URL.createObjectURL(file)
-    const id = Math.random().toString(36).substr(2, 9)
+    setPendingDecalPayload({ type: 'image', url })
+    setPlacementMode('image')
 
-    let position: [number, number, number] = [0, 0, 1]
-    let scale: [number, number, number] = [0.5, 0.5, 0.5]
-
-    if (targetDims) {
-      const zPos = targetDims.center.z + (targetDims.size.z / 2)
-      position = [targetDims.center.x, targetDims.center.y, zPos]
-
-      const minDim = Math.min(targetDims.size.x, targetDims.size.y)
-      const s = minDim * 0.5
-      scale = [s, s, s]
-    }
-
-    const newDecal: DecalData = {
-      id,
-      type: "image",
-      url,
-      position,
-      rotation: [0, 0, 0],
-      scale
-    }
-    setDecals([...decals, newDecal])
-    setSelectedDecalId(id)
+    toast({
+      title: "Placement Mode",
+      description: "Click on the model to place your image.",
+    })
   }
 
   const updateDecal = (id: string, updates: Partial<DecalData>) => {
@@ -489,6 +543,8 @@ export default function ProductCustomizer() {
             selectedDecalId={selectedDecalId}
             setSelectedDecalId={setSelectedDecalId}
             onTargetFound={setTargetDims}
+            placementMode={placementMode}
+            onDecalPlace={handleDecalPlace}
           />
         </Canvas>
 
@@ -657,26 +713,35 @@ export default function ProductCustomizer() {
 
               {/* Text Decals */}
               <div className="space-y-3">
-                <Label className="text-sm font-medium">Add Text</Label>
-                <div className="flex flex-col gap-2">
-                  <Input
-                    value={newText}
-                    onChange={(e) => setNewText(e.target.value)}
-                    placeholder="Enter text..."
-                  />
-                  <div className="flex gap-2">
-                    <input
-                      type="color"
-                      value={newTextColor}
-                      onChange={(e) => setNewTextColor(e.target.value)}
-                      className="h-10 w-10 rounded border cursor-pointer"
-                    />
-                    <Button onClick={addTextDecal} className="flex-1" variant="outline">
-                      <Plus className="w-4 h-4 mr-2" />
-                      Add Text
-                    </Button>
+                {placementMode ? (
+                  <div className="p-4 bg-primary/10 border border-primary rounded-lg text-center animate-pulse">
+                    <p className="font-medium text-primary">Click on the model to place decal</p>
+                    <Button variant="outline" size="sm" className="mt-2" onClick={() => setPlacementMode(null)}>Cancel</Button>
                   </div>
-                </div>
+                ) : (
+                  <>
+                    <Label className="text-sm font-medium">Add Text</Label>
+                    <div className="flex flex-col gap-2">
+                      <Input
+                        value={newText}
+                        onChange={(e) => setNewText(e.target.value)}
+                        placeholder="Enter text..."
+                      />
+                      <div className="flex gap-2">
+                        <input
+                          type="color"
+                          value={newTextColor}
+                          onChange={(e) => setNewTextColor(e.target.value)}
+                          className="h-10 w-10 rounded border cursor-pointer"
+                        />
+                        <Button onClick={initiateAddText} className="flex-1" variant="outline">
+                          <Plus className="w-4 h-4 mr-2" />
+                          Add Text
+                        </Button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="h-px bg-border" />
