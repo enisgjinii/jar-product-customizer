@@ -117,9 +117,11 @@ export const TextureEditor = forwardRef<{
                     {uvOverlayUrl && (
                         <URLImage
                             src={uvOverlayUrl}
+                            x={0}
+                            y={0}
                             width={width}
                             height={height}
-                            opacity={0.3}
+                            opacity={0.5}
                             listening={false}
                         />
                     )}

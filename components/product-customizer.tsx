@@ -226,8 +226,8 @@ function Model({
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
 
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)'
-    ctx.lineWidth = 1
+    ctx.strokeStyle = 'rgba(100, 100, 255, 0.8)'  // Blue for visibility
+    ctx.lineWidth = 2
     ctx.beginPath()
 
     // Draw logic
