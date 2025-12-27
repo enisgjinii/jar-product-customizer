@@ -135,111 +135,78 @@ function Model({
   const targetMesh = useMemo((): THREE.Mesh | null => {
     let target: THREE.Mesh | null = null
     let maxVolume = 0
-    let planeMesh: THREE.Mesh | null = null
+
+
+    let largestPlane: THREE.Mesh | null = null
+    let maxPlaneVol = 0
 
     normalizedScene.traverse((child: any) => {
       if (child.isMesh) {
-        if (child.name && child.name.toLowerCase().includes('plane')) {
-          planeMesh = child
-        }
         if (child.geometry) {
           child.geometry.computeBoundingBox()
           const box = child.geometry.boundingBox
           if (box) {
             const vol = (box.max.x - box.min.x) * (box.max.y - box.min.y) * (box.max.z - box.min.z)
+
+            // Track largest mesh overall
             if (vol > maxVolume) { target = child; maxVolume = vol }
+
+            // Track largest Plane
+            if (child.name && child.name.toLowerCase().includes('plane')) {
+              if (vol > maxPlaneVol) {
+                largestPlane = child
+                maxPlaneVol = vol
+              }
+            }
           }
         }
         if (!target) target = child
       }
     })
-    return planeMesh || target
+    return largestPlane || target
   }, [normalizedScene])
 
-  // Apply Texture from Canvas
+  // Create a shell mesh for decals to float on top of the original model
+  // This preserves original materials while allowing transparent decals
   useEffect(() => {
-    if (!targetMesh || !textureCanvas) return
-
-    // Create or update texture
-    if (!textureRef.current) {
-      textureRef.current = new THREE.CanvasTexture(textureCanvas)
-      textureRef.current.colorSpace = THREE.SRGBColorSpace
-      textureRef.current.flipY = false // Konva/Canvas usually doesn't need flip if UVs are standard, but depends on model. GLTF usually expects flipY=false.
-    } else {
-      textureRef.current.image = textureCanvas
-    }
-    textureRef.current.needsUpdate = true
-
-    // Apply to target mesh material
-    // We clone material to avoid affecting others if shared
-    // But we want to preserve other properties
-
-    const applyTexture = (mesh: THREE.Mesh) => {
-      if (Array.isArray(mesh.material)) {
-        mesh.material.forEach((m: any) => {
-          if (m.map !== textureRef.current) {
-            m.map = textureRef.current
-            m.needsUpdate = true
-          }
-        })
+    if (targetMesh && textureCanvas && textureRef.current) {
+      if (!textureRef.current.image) {
+        textureRef.current = new THREE.CanvasTexture(textureCanvas)
+        textureRef.current.colorSpace = THREE.SRGBColorSpace
+        textureRef.current.flipY = false
       } else {
-        const m = mesh.material as any
-        if (m.map !== textureRef.current) {
-          m.map = textureRef.current
-          m.needsUpdate = true
-        }
+        textureRef.current.image = textureCanvas
       }
-    }
-
-    applyTexture(targetMesh)
-
-  }, [targetMesh, textureCanvas]) // Re-run when canvas changes ref (it won't, usually) or target changes
-
-  // UseFrame to keep texture updated if canvas changes dynamically (e.g. while dragging)
-  useFrame(() => {
-    if (textureRef.current && textureCanvas) {
-      // Optimization: Only update if strictly needed (Konva usually updates canvas sync)
       textureRef.current.needsUpdate = true
-    }
-  })
 
-  // Apply customizations to all meshes
-  useEffect(() => {
-    normalizedScene.traverse((child: any) => {
-      if (child.isMesh) {
-        // Only clone if not already our custom one? No, safe to clone, just re-apply texture if lost
-        // Actually, if we clone here, we might lose the map assignment above if this runs after.
-        // Let's modify the EXISTING material instead of constantly cloning if possible, 
-        // OR ensure this runs and *then* we apply map. 
-        // But `targetMesh` effect depends on `targetMesh`, this depends on `normalizedScene`.
-        // They might conflict.
-
-        // Better: Initialize materials once, then just set props.
-        if (!child.userData.materialInitialized) {
-          child.material = child.material.clone()
-          child.userData.materialInitialized = true
+      // Attach shell to targetMesh if not already there
+      let shell = targetMesh.children.find(c => c.name === 'DecalShell') as THREE.Mesh
+      if (!shell) {
+        shell = new THREE.Mesh(
+          targetMesh.geometry.clone(),
+          new THREE.MeshStandardMaterial({
+            transparent: true,
+            map: textureRef.current,
+            depthWrite: false, // Important for transparency sorting
+            polygonOffset: true,
+            polygonOffsetFactor: -1, // Pull towards camera slightly
+            roughness: 1, // Neutral
+            metalness: 0
+          })
+        )
+        shell.name = 'DecalShell'
+        // Slight scale up to avoid z-fighting on curved surfaces where logic offset might fail
+        // shell.scale.setScalar(1.001) 
+        targetMesh.add(shell)
+      } else {
+        const mat = shell.material as THREE.MeshStandardMaterial
+        if (mat.map !== textureRef.current) {
+          mat.map = textureRef.current
+          mat.needsUpdate = true
         }
-
-        const appliedColor = meshColorOverrides[child.uuid] ?? customization.color
-        child.material.color.set(appliedColor) // This tints the texture if present
-
-        if (customization.material === "metallic") {
-          child.material.metalness = 0.9
-          child.material.roughness = 0.2
-        } else if (customization.material === "matte") {
-          child.material.metalness = 0
-          child.material.roughness = 0.8
-        } else {
-          child.material.metalness = customization.metalness
-          child.material.roughness = customization.roughness
-        }
-
-        // Re-assign texture if this is target mesh (in case clone wiped it)
-        // This is a bit hacky correlation. 
-        // Ideally, 'targetMesh' is stable.
       }
-    })
-  }, [normalizedScene, customization, meshColorOverrides])
+    }
+  }, [targetMesh, textureCanvas])
 
 
   const handleMeshClick = (e: any) => {
@@ -658,8 +625,8 @@ export default function ProductCustomizer() {
     if (!canvas) return;
 
     // Clear selection for clean export
-    const prevSelected = selectedDecalId;
-    setSelectedDecalId(null);
+    const prevSelected = selectedLayerId;
+    setSelectedLayerId(null);
 
     // Wait a frame for React to update and R3F to render
     setTimeout(() => {
@@ -674,7 +641,7 @@ export default function ProductCustomizer() {
       })
 
       // Restore selection
-      setSelectedDecalId(prevSelected);
+      if (prevSelected) setSelectedLayerId(prevSelected);
     }, 100);
   };
 

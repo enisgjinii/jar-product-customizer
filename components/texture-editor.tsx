@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useEffect, useRef, forwardRef, useImperativeHandle } from 'react'
-import { Stage, Layer, Image as KonvaImage, Text as KonvaText, Transformer } from 'react-konva'
+import { Stage, Layer, Image as KonvaImage, Text as KonvaText, Transformer, Rect as KonvaRect } from 'react-konva'
 import useImage from 'use-image'
 import Konva from 'konva'
 
