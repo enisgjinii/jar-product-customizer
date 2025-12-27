@@ -103,28 +103,34 @@ export const TextureEditor = forwardRef<{
     }
 
     return (
-        <div style={{ width, height, overflow: 'hidden', backgroundColor: '#f0f0f0' }}>
+        <div style={{ width, height, overflow: 'hidden', backgroundColor: '#f0f0f0', position: 'relative' }}>
+            {/* UV Overlay as native img behind canvas */}
+            {uvOverlayUrl && (
+                <img
+                    src={uvOverlayUrl}
+                    alt="UV Map"
+                    style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: '100%',
+                        opacity: 0.4,
+                        pointerEvents: 'none',
+                        zIndex: 0
+                    }}
+                />
+            )}
             <Stage
                 width={width}
                 height={height}
                 onMouseDown={checkDeselect}
                 onTouchStart={checkDeselect}
                 ref={stageRef}
-                style={{ backgroundColor: 'white' }}
+                style={{ backgroundColor: 'transparent', position: 'relative', zIndex: 1 }}
             >
                 <Layer>
-                    {/* Background color placeholder/visualizer could go here if needed */}
-                    {uvOverlayUrl && (
-                        <URLImage
-                            src={uvOverlayUrl}
-                            x={0}
-                            y={0}
-                            width={width}
-                            height={height}
-                            opacity={0.5}
-                            listening={false}
-                        />
-                    )}
+                    {/* Layers are rendered on top of the UV overlay */}
 
                     {layers.map((layer, i) => {
                         const isSelected = layer.id === selectedLayerId
