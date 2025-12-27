@@ -3,7 +3,7 @@
 import type React from "react"
 
 import { Canvas, useThree, extend, useFrame, createPortal } from "@react-three/fiber"
-import { OrbitControls, PerspectiveCamera, Environment, useGLTF, Decal, useTexture, ContactShadows } from "@react-three/drei"
+import { OrbitControls, PerspectiveCamera, Environment, useGLTF, ContactShadows } from "@react-three/drei"
 import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -22,19 +22,22 @@ import { ColorHarmonyAnalyzer } from "@/components/ui/color-harmony-analyzer"
 import { ColorPaletteManager } from "@/components/ui/color-palette-manager"
 import { ColorHistory } from "@/components/ui/color-history"
 import * as THREE from "three"
-import { PivotControls } from "@react-three/drei"
+import { TextureEditor } from "@/components/texture-editor"
 import { getModels, type ModelCategory } from "@/app/actions/models"
 import { formatPrice, getCurrencyData } from "@/lib/currency"
 
 
-interface DecalData {
+interface DesignLayer {
   id: string
-  type: "text" | "image"
-  url: string // Data URL for text or Blob URL for image
-  position: [number, number, number]
-  rotation: [number, number, number]
-  scale: [number, number, number]
-  meshId?: string // The UUID of the mesh this decal is attached to
+  type: 'text' | 'image'
+  content: string
+  x: number
+  y: number
+  rotation: number
+  scale: number
+  color?: string
+  fontSize?: number
+  fontFamily?: string
 }
 
 interface CustomizationState {
@@ -79,26 +82,16 @@ const createTextTexture = (text: string, color: string, font: string = "Arial") 
 function Model({
   modelUrl,
   customization,
-  decals,
-  updateDecal,
-  selectedDecalId,
-  setSelectedDecalId,
+  textureCanvas,
   onTargetFound,
-  placementMode,
-  onDecalPlace,
   meshColorOverrides,
   onMeshSelect,
   onMeshesReady,
 }: {
   modelUrl: string
   customization: CustomizationState
-  decals: DecalData[]
-  updateDecal: (id: string, updates: Partial<DecalData>) => void
-  selectedDecalId: string | null
-  setSelectedDecalId: (id: string | null) => void
-  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3; autoPosition?: THREE.Vector3; autoRotation?: THREE.Euler; meshId?: string }) => void
-  placementMode: 'text' | 'image' | null
-  onDecalPlace: (position: THREE.Vector3, rotation: THREE.Euler, meshId: string) => void
+  textureCanvas: HTMLCanvasElement | null
+  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
   meshColorOverrides: Record<string, string>
   onMeshSelect: (id: string | null) => void
   onMeshesReady?: (meshes: MeshInfo[]) => void
@@ -106,57 +99,129 @@ function Model({
   const { scene } = useGLTF(modelUrl)
   const groupRef = useRef<THREE.Group>(null)
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({})
-
+  const textureRef = useRef<THREE.CanvasTexture | null>(null)
 
   // Normalize model: center at origin and scale to fit unit size
   const { normalizedScene, scale, center } = useMemo(() => {
-    // Clone the scene to avoid mutating the cached original
     const clonedScene = scene.clone(true)
-
-    // Calculate bounding box
     const box = new THREE.Box3().setFromObject(clonedScene)
     const size = box.getSize(new THREE.Vector3())
     const center = box.getCenter(new THREE.Vector3())
-
-    // Find the largest dimension
     const maxDim = Math.max(size.x, size.y, size.z)
-
-    // Target size - model should fit in a 2x2x2 cube
     const targetSize = 2
     const scale = maxDim > 0 ? targetSize / maxDim : 1
-
     return { normalizedScene: clonedScene, scale, center }
   }, [scene, modelUrl])
 
   useEffect(() => {
     if (!normalizedScene) return
-
     const meshMap: { [key: string]: THREE.Mesh } = {}
     const meshInfos: MeshInfo[] = []
     let meshCounter = 1
-
     normalizedScene.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh
         meshMap[mesh.uuid] = mesh
-
         const defaultName = mesh.name?.trim() || `Mesh ${meshCounter}`
         meshInfos.push({ id: mesh.uuid, name: defaultName })
         meshCounter += 1
       }
     })
-
     setMeshes(meshMap)
     onMeshesReady?.(meshInfos)
   }, [normalizedScene, onMeshesReady])
+
+  // Determine target mesh (Plane or largest)
+  const targetMesh = useMemo((): THREE.Mesh | null => {
+    let target: THREE.Mesh | null = null
+    let maxVolume = 0
+    let planeMesh: THREE.Mesh | null = null
+
+    normalizedScene.traverse((child: any) => {
+      if (child.isMesh) {
+        if (child.name && child.name.toLowerCase().includes('plane')) {
+          planeMesh = child
+        }
+        if (child.geometry) {
+          child.geometry.computeBoundingBox()
+          const box = child.geometry.boundingBox
+          if (box) {
+            const vol = (box.max.x - box.min.x) * (box.max.y - box.min.y) * (box.max.z - box.min.z)
+            if (vol > maxVolume) { target = child; maxVolume = vol }
+          }
+        }
+        if (!target) target = child
+      }
+    })
+    return planeMesh || target
+  }, [normalizedScene])
+
+  // Apply Texture from Canvas
+  useEffect(() => {
+    if (!targetMesh || !textureCanvas) return
+
+    // Create or update texture
+    if (!textureRef.current) {
+      textureRef.current = new THREE.CanvasTexture(textureCanvas)
+      textureRef.current.colorSpace = THREE.SRGBColorSpace
+      textureRef.current.flipY = false // Konva/Canvas usually doesn't need flip if UVs are standard, but depends on model. GLTF usually expects flipY=false.
+    } else {
+      textureRef.current.image = textureCanvas
+    }
+    textureRef.current.needsUpdate = true
+
+    // Apply to target mesh material
+    // We clone material to avoid affecting others if shared
+    // But we want to preserve other properties
+
+    const applyTexture = (mesh: THREE.Mesh) => {
+      if (Array.isArray(mesh.material)) {
+        mesh.material.forEach((m: any) => {
+          if (m.map !== textureRef.current) {
+            m.map = textureRef.current
+            m.needsUpdate = true
+          }
+        })
+      } else {
+        const m = mesh.material as any
+        if (m.map !== textureRef.current) {
+          m.map = textureRef.current
+          m.needsUpdate = true
+        }
+      }
+    }
+
+    applyTexture(targetMesh)
+
+  }, [targetMesh, textureCanvas]) // Re-run when canvas changes ref (it won't, usually) or target changes
+
+  // UseFrame to keep texture updated if canvas changes dynamically (e.g. while dragging)
+  useFrame(() => {
+    if (textureRef.current && textureCanvas) {
+      // Optimization: Only update if strictly needed (Konva usually updates canvas sync)
+      textureRef.current.needsUpdate = true
+    }
+  })
 
   // Apply customizations to all meshes
   useEffect(() => {
     normalizedScene.traverse((child: any) => {
       if (child.isMesh) {
-        child.material = child.material.clone()
+        // Only clone if not already our custom one? No, safe to clone, just re-apply texture if lost
+        // Actually, if we clone here, we might lose the map assignment above if this runs after.
+        // Let's modify the EXISTING material instead of constantly cloning if possible, 
+        // OR ensure this runs and *then* we apply map. 
+        // But `targetMesh` effect depends on `targetMesh`, this depends on `normalizedScene`.
+        // They might conflict.
+
+        // Better: Initialize materials once, then just set props.
+        if (!child.userData.materialInitialized) {
+          child.material = child.material.clone()
+          child.userData.materialInitialized = true
+        }
+
         const appliedColor = meshColorOverrides[child.uuid] ?? customization.color
-        child.material.color.set(appliedColor)
+        child.material.color.set(appliedColor) // This tints the texture if present
 
         if (customization.material === "metallic") {
           child.material.metalness = 0.9
@@ -168,72 +233,21 @@ function Model({
           child.material.metalness = customization.metalness
           child.material.roughness = customization.roughness
         }
+
+        // Re-assign texture if this is target mesh (in case clone wiped it)
+        // This is a bit hacky correlation. 
+        // Ideally, 'targetMesh' is stable.
       }
     })
   }, [normalizedScene, customization, meshColorOverrides])
 
-  // Determine the target mesh for decals (usually the largest mesh or the first one)
-  const targetMesh = useMemo((): THREE.Mesh | null => {
-    let target: THREE.Mesh | null = null
-    let maxVolume = 0
-    let planeMesh: THREE.Mesh | null = null
-
-    normalizedScene.traverse((child: any) => {
-      if (child.isMesh) {
-        // Prioritize mesh with 'Plane' in name (case insensitive)
-        if (child.name && child.name.toLowerCase().includes('plane')) {
-          planeMesh = child
-        }
-
-        // Simple heuristic: largest geometry box
-        if (child.geometry) {
-          child.geometry.computeBoundingBox()
-          const box = child.geometry.boundingBox
-          if (box) {
-            const volume = (box.max.x - box.min.x) * (box.max.y - box.min.y) * (box.max.z - box.min.z)
-            if (volume > maxVolume) {
-              maxVolume = volume
-              target = child
-            }
-          }
-        }
-        // Fallback to first if volume calc fails or 0
-        if (!target) target = child
-      }
-    })
-    return planeMesh || target
-  }, [normalizedScene])
 
   const handleMeshClick = (e: any) => {
     e.stopPropagation()
-    if (!placementMode) {
-      setSelectedDecalId(null)
-      onMeshSelect(e.object.uuid)
-      return
-    }
-    // Calculate rotation based on normal
-    const normal = e.face.normal.clone()
-    // Transform normal to world space if needed, but here we are in local space of the mesh? 
-    // Three.js raycast event usually gives `face` with normal.
-    // We need to align the decal to this normal.
-    // Create a dummy object to look at the normal
-    const n = normal.clone()
-    n.transformDirection(e.object.matrixWorld)
-
-    const dummy = new THREE.Object3D()
-    dummy.lookAt(n)
-    const rotation = dummy.rotation
-
-    // Convert point to local space of the group
-    const point = e.point.clone()
-    if (groupRef.current) {
-      groupRef.current.worldToLocal(point)
-    }
-
-    onDecalPlace(point, rotation, e.object.uuid)
+    onMeshSelect(e.object.uuid)
   }
 
-  // Report target dims and auto-placement info
+  // Report target dims
   useEffect(() => {
     if (targetMesh && targetMesh.geometry) {
       targetMesh.geometry.computeBoundingBox()
@@ -243,180 +257,23 @@ function Model({
         box.getSize(size)
         const center = new THREE.Vector3()
         box.getCenter(center)
-
-        // Calculate auto-placement position/rotation
-        // We need to transform the local center/rotation of the targetMesh into the groupRef space
-        // because decals are children of groupRef.
-
-        let position = center.clone()
-        let rotation = new THREE.Euler(0, 0, 0)
-
-        // This is tricky because the mesh might be untransformed inside normalizedScene
-        // but normalizedScene is scaled/positioned in the primitive.
-        // However, we can approximate valid rotation from the mesh's normal or rotation.
-        // For 'Plane' meshes in these GLBs, they are often flat.
-
-        // Let's attempt to use the mesh's world transform logic but partially simulated
-        // Since we are inside the component loop, we can rely on standard Three.js
-        if (targetMesh.parent) {
-          targetMesh.updateMatrixWorld()
-        }
-
-        // Use the mesh's rotation as a base
-        rotation = targetMesh.rotation.clone()
-
-        // If it's a "Plane", we often want to place it slightly off the surface in the direction of the normal
-        // But Decal component handles projection. We just need a good center point and orientation.
-        // center is in local space of targetMesh (geometry space).
-
-        // We need to map this local point (center) to the <primitive> space?
-        // Wait, <primitive> uses 'normalizedScene' which IS the parent hierarchy root for practical purposes here.
-        // If targetMesh is a child of normalizedScene, we just need its transform relative to normalizedScene.
-        // Then apply primitive's scale/position.
-
-        // Simpler approach: Just pass the mesh properties, let the parent decide?
-        // No, we need to pass ready-to-use values.
-
-        // Let's assume the "Plane" is oriented correctly for the label.
-
-        // Transform center to world space (of the scene graph inside <Model>)
-        // Then transform to local space of `groupRef`.
-        // Since `groupRef` contains `primitive`, and `primitive` has transforms:
-        // P_group = P_primitive_local_space
-        // P_primitive_local = P_mesh_world * ... 
-
-        // Let's do this: calculate it relative to the mesh ID.
-        // The Decal component takes `position` and `rotation`.
-        // If we place the Decal, it will be a child of `groupRef`.
-        // So we need coordinates in `groupRef` space.
-
-        // We can get this by:
-        // 1. targetMesh.updateMatrixWorld()
-        // 2. vector.copy(center).applyMatrix4(targetMesh.matrixWorld) -> World Space
-        // 3. groupRef.current.worldToLocal(vector) -> Group Space
-
-        // We can't easily do updateMatrixWorld inside render loop without side effects, 
-        // but useEffect is fine.
-
-        if (groupRef.current) {
-          // Force update to ensure matrices are correct after load
-          groupRef.current.updateMatrixWorld(true)
-
-          const worldPos = center.clone().applyMatrix4(targetMesh.matrixWorld)
-          const localPosInGroup = groupRef.current.worldToLocal(worldPos.clone())
-
-          position = localPosInGroup
-
-          // For rotation:
-          // The Decal needs an orientation.
-          // If the Plane is the target, we likely want the Decal to match the Plane's orientation.
-          // We can get the quaternion in world space, then convert to group space.
-          const worldQuat = new THREE.Quaternion()
-          targetMesh.getWorldQuaternion(worldQuat)
-
-          // Convert world quat to local quat relative to group
-          // q_local = q_parent_inverse * q_world
-          const groupQuat = new THREE.Quaternion()
-          groupRef.current.getWorldQuaternion(groupQuat)
-          const localQuat = groupQuat.clone().invert().multiply(worldQuat)
-
-          rotation = new THREE.Euler().setFromQuaternion(localQuat)
-        }
-
-        if (onTargetFound) {
-          // @ts-ignore - extending the callback
-          onTargetFound({ center, size, autoPosition: position, autoRotation: rotation, meshId: targetMesh.uuid })
-        }
+        onTargetFound?.({ center, size })
       }
     }
-  }, [targetMesh, onTargetFound, scale, center])
-
+  }, [targetMesh, onTargetFound])
 
   return (
     <group ref={groupRef}>
-      {/* Apply scale and offset to center and normalize the model */}
       <primitive
         object={normalizedScene}
         scale={[scale, scale, scale]}
         position={[-center.x * scale, -center.y * scale, -center.z * scale]}
         onClick={handleMeshClick}
         onPointerMissed={(e: any) => {
-          if (!placementMode) {
-            setSelectedDecalId(null)
-            onMeshSelect(null)
-          }
+          onMeshSelect(null)
         }}
       />
-      {Object.keys(meshes).length > 0 && (
-        <>
-          {decals.map((decal) => {
-            const target = decal.meshId ? meshes[decal.meshId] : targetMesh
-            if (!target) return null
-            return (
-              <DecalItem
-                key={decal.id}
-                decal={decal}
-                isSelected={selectedDecalId === decal.id}
-                onSelect={() => setSelectedDecalId(decal.id)}
-                onUpdate={(updates) => updateDecal(decal.id, updates)}
-                targetMesh={target}
-              />
-            )
-          })}
-        </>
-      )}
     </group>
-  )
-}
-
-function DecalItem({ decal, isSelected, onSelect, onUpdate, targetMesh }: {
-  decal: DecalData,
-  isSelected: boolean,
-  onSelect: () => void,
-  onUpdate: (updates: Partial<DecalData>) => void
-  targetMesh: THREE.Mesh
-}) {
-  const texture = useTexture(decal.url)
-  // Create a stable ref-like object for the Decal component
-  const meshRef = useMemo(() => ({ current: targetMesh }), [targetMesh])
-
-  return (
-    <PivotControls
-      visible={isSelected}
-      activeAxes={[true, true, true]}
-      scale={0.5}
-      onDrag={(l, dl, w, dw) => {
-        // Optional: sync transform back to state
-      }}
-      disableAxes={!isSelected}
-      disableSliders={!isSelected}
-      disableRotations={!isSelected}
-      autoTransform={true}
-      anchor={[0, 0, 0]}
-    >
-      <Decal
-        mesh={meshRef}
-        position={decal.position}
-        rotation={decal.rotation}
-        // Force a deep projection box (Z) to ensure we catch the surface
-        scale={[decal.scale[0], decal.scale[1], 1]}
-        onClick={(e) => {
-          e.stopPropagation()
-          onSelect()
-        }}
-      >
-        <meshPhysicalMaterial
-          map={texture}
-          transparent
-          polygonOffset
-          polygonOffsetFactor={-10} // Stronger offset to prevent z-fighting
-          depthTest={true}
-          depthWrite={false} // Crucial for transparent decals to not occlusion cull things behind them improperly
-          roughness={0.5}
-          metalness={0.1}
-        />
-      </Decal>
-    </PivotControls>
   )
 }
 
@@ -444,13 +301,8 @@ function CameraController({ modelUrl }: { modelUrl: string }) {
 function Scene({
   modelUrl,
   customization,
-  decals,
-  updateDecal,
-  selectedDecalId,
-  setSelectedDecalId,
+  textureCanvas,
   onTargetFound,
-  placementMode,
-  onDecalPlace,
   meshColorOverrides,
   onMeshSelect,
   onMeshesReady,
@@ -459,13 +311,8 @@ function Scene({
 }: {
   modelUrl: string
   customization: CustomizationState
-  decals: DecalData[]
-  updateDecal: (id: string, updates: Partial<DecalData>) => void
-  selectedDecalId: string | null
-  setSelectedDecalId: (id: string | null) => void
-  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3; autoPosition?: THREE.Vector3; autoRotation?: THREE.Euler; meshId?: string }) => void
-  placementMode: 'text' | 'image' | null
-  onDecalPlace: (position: THREE.Vector3, rotation: THREE.Euler, meshId: string) => void
+  textureCanvas: HTMLCanvasElement | null
+  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
   meshColorOverrides: Record<string, string>
   onMeshSelect: (id: string | null) => void
   onMeshesReady?: (meshes: MeshInfo[]) => void
@@ -497,13 +344,8 @@ function Scene({
         <Model
           modelUrl={modelUrl}
           customization={customization}
-          decals={decals}
-          updateDecal={updateDecal}
-          selectedDecalId={selectedDecalId}
-          setSelectedDecalId={setSelectedDecalId}
+          textureCanvas={textureCanvas}
           onTargetFound={onTargetFound}
-          placementMode={placementMode}
-          onDecalPlace={onDecalPlace}
           meshColorOverrides={meshColorOverrides}
           onMeshSelect={onMeshSelect}
           onMeshesReady={onMeshesReady}
@@ -660,133 +502,68 @@ export default function ProductCustomizer() {
 
   const selectedMeshColor = selectedMeshId ? (meshColorOverrides[selectedMeshId] ?? customization.color) : customization.color
 
-  // Decal State
-  const [decals, setDecals] = useState<DecalData[]>([])
-  const [selectedDecalId, setSelectedDecalId] = useState<string | null>(null)
+  // Design/Texture Layers State
+  const [layers, setLayers] = useState<DesignLayer[]>([])
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null)
+  const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(null)
+  const textureEditorRef = useRef<any>(null)
 
   const [targetDims, setTargetDims] = useState<{ center: THREE.Vector3; size: THREE.Vector3 } | null>(null)
-  const [autoPlacement, setAutoPlacement] = useState<{ position: THREE.Vector3; rotation: THREE.Euler; meshId: string } | null>(null)
 
-  // New Decal Inputs
-  const [newText, setNewText] = useState("Your Text")
-  const [newTextColor, setNewTextColor] = useState("#000000")
-  const [placementMode, setPlacementMode] = useState<'text' | 'image' | null>(null)
-  const [pendingDecalPayload, setPendingDecalPayload] = useState<{ type: 'text' | 'image', url: string } | null>(null)
-
-  const initiateAddText = () => {
-    const url = createTextTexture(newText, newTextColor)
-
-    // Check for auto-placement
-    if (autoPlacement) {
-      const id = Math.random().toString(36).substr(2, 9)
-      const scale: [number, number, number] = [0.5, 0.5, 0.5]
-
-      const newDecal: DecalData = {
-        id,
-        type: 'text',
-        url,
-        position: [autoPlacement.position.x, autoPlacement.position.y, autoPlacement.position.z],
-        rotation: [autoPlacement.rotation.x, autoPlacement.rotation.y, autoPlacement.rotation.z],
-        scale,
-        meshId: autoPlacement.meshId
-      }
-
-      setDecals([...decals, newDecal])
-      setSelectedDecalId(id)
-      toast({
-        title: "Text Added",
-        description: "Text automatically placed on the label area.",
-      })
-      return
-    }
-
-    setPendingDecalPayload({ type: 'text', url })
-    setPlacementMode('text')
-    toast({
-      title: "Placement Mode",
-      description: "Click on the model to place your text.",
-    })
-  }
-
-  const handleDecalPlace = (position: THREE.Vector3, rotation: THREE.Euler, meshId: string) => {
-    if (!pendingDecalPayload) return
-
+  // Handlers for Layers
+  const addTextLayer = () => {
     const id = Math.random().toString(36).substr(2, 9)
-    const scale: [number, number, number] = [0.5, 0.5, 0.5] // Default scale
-
-    const newDecal: DecalData = {
+    const newLayer: DesignLayer = {
       id,
-      type: pendingDecalPayload.type,
-      url: pendingDecalPayload.url,
-      position: [position.x, position.y, position.z],
-      rotation: [rotation.x, rotation.y, rotation.z],
-      scale,
-      meshId
+      type: 'text',
+      content: 'Your Text',
+      x: 512, // Center of 1024x1024
+      y: 512,
+      scale: 1,
+      rotation: 0,
+      fontSize: 60,
+      color: '#000000',
+      fontFamily: 'Arial'
     }
-
-    setDecals([...decals, newDecal])
-    setSelectedDecalId(id)
-    setPlacementMode(null)
-    setPendingDecalPayload(null)
-
-    toast({
-      title: "Decal Added",
-      description: "You can now drag, rotate and resize it.",
-    })
+    setLayers([...layers, newLayer])
+    setSelectedLayerId(id)
   }
 
-  // Legacy/Direct add function - kept for reference or direct usage if needed, but we use initiateAddText now.
-  const addTextDecal = () => {
-    initiateAddText()
+  const addImageLayer = (url: string) => {
+    const id = Math.random().toString(36).substr(2, 9)
+    const newLayer: DesignLayer = {
+      id,
+      type: 'image',
+      content: url,
+      x: 512,
+      y: 512,
+      scale: 0.5,
+      rotation: 0
+    }
+    setLayers([...layers, newLayer])
+    setSelectedLayerId(id)
   }
 
-  const handleDecalImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLayerUpdate = (id: string, updates: Partial<DesignLayer>) => {
+    setLayers(layers.map(l => l.id === id ? { ...l, ...updates } : l))
+  }
+
+  const removeLayer = (id: string) => {
+    setLayers(layers.filter(l => l.id !== id))
+    if (selectedLayerId === id) setSelectedLayerId(null)
+  }
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-
     const url = URL.createObjectURL(file)
-
-    // Check for auto-placement
-    if (autoPlacement) {
-      const id = Math.random().toString(36).substr(2, 9)
-      const scale: [number, number, number] = [0.5, 0.5, 0.5]
-
-      const newDecal: DecalData = {
-        id,
-        type: 'image',
-        url,
-        position: [autoPlacement.position.x, autoPlacement.position.y, autoPlacement.position.z],
-        rotation: [autoPlacement.rotation.x, autoPlacement.rotation.y, autoPlacement.rotation.z],
-        scale,
-        meshId: autoPlacement.meshId
-      }
-
-      setDecals([...decals, newDecal])
-      setSelectedDecalId(id)
-      toast({
-        title: "Image Added",
-        description: "Image automatically placed on the label area.",
-      })
-      return
-    }
-
-    setPendingDecalPayload({ type: 'image', url })
-    setPlacementMode('image')
-
-    toast({
-      title: "Placement Mode",
-      description: "Click on the model to place your image.",
-    })
+    addImageLayer(url)
   }
 
-  const updateDecal = (id: string, updates: Partial<DecalData>) => {
-    setDecals(decals.map(d => d.id === id ? { ...d, ...updates } : d))
-  }
+  const handleTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
+    setTextureCanvas(canvas)
+  }, [])
 
-  const removeDecal = (id: string) => {
-    setDecals(decals.filter(d => d.id !== id))
-    if (selectedDecalId === id) setSelectedDecalId(null)
-  }
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -815,6 +592,9 @@ export default function ProductCustomizer() {
   const handleAddToCart = async () => {
     setIsAddingToCart(true)
 
+    // Capture final texture as image for reference
+    const textureDataUrl = textureCanvas?.toDataURL()
+
     const result = await addToCart({
       productId: "custom-product-001",
       variantId: "custom-variant-001",
@@ -831,19 +611,25 @@ export default function ProductCustomizer() {
         material: customization.material,
         roughness: customization.roughness,
         metalness: customization.metalness,
-        decals: decals.map(d => ({
-          type: d.type,
-          content: d.url,
-          position: d.position,
-          rotation: d.rotation,
-          scale: d.scale,
-          meshId: d.meshId
+        // Convert layers to 'decals' format for shopify storage (re-using structure loosely)
+        decals: layers.map(l => ({
+          type: l.type,
+          content: l.content,
+          position: [l.x, l.y, 0], // Store 2D pos in position
+          rotation: [0, 0, l.rotation],
+          scale: [l.scale, l.scale, 1],
+          color: l.color,
+          font: l.fontFamily
         })),
         meshColorOverrides,
         // meshColors required by interface, map overrides to it
         meshColors: meshColorOverrides,
         totalPrice: basePrice,
-        currency: getCurrencyData(locale).code
+        currency: getCurrencyData(locale).code,
+        exports: {
+          imageUrl: textureDataUrl, // Save texture map
+          timestamp: Date.now()
+        }
       },
     })
 
@@ -862,6 +648,10 @@ export default function ProductCustomizer() {
       })
     }
   }
+
+
+  // UI Rendering helpers 
+
 
   const handleExportImage = async () => {
     const canvas = document.querySelector('canvas');
@@ -942,20 +732,10 @@ export default function ProductCustomizer() {
           <Scene
             modelUrl={modelUrl}
             customization={customization}
-            decals={decals}
-            updateDecal={updateDecal}
-            selectedDecalId={selectedDecalId}
-            setSelectedDecalId={setSelectedDecalId}
+            textureCanvas={textureCanvas}
             onTargetFound={(data) => {
               setTargetDims({ center: data.center, size: data.size })
-              if (data.autoPosition && data.autoRotation && data.meshId) {
-                setAutoPlacement({ position: data.autoPosition, rotation: data.autoRotation, meshId: data.meshId })
-              } else {
-                setAutoPlacement(null)
-              }
             }}
-            placementMode={placementMode}
-            onDecalPlace={handleDecalPlace}
             meshColorOverrides={meshColorOverrides}
             onMeshSelect={handleMeshSelection}
             onMeshesReady={handleMeshesDetected}
@@ -1455,89 +1235,98 @@ export default function ProductCustomizer() {
 
             <TabsContent value="decorations" className="space-y-6 mt-4">
 
-              {/* Text Decals */}
-              <div className="space-y-3">
-                {placementMode ? (
-                  <div className="p-4 bg-primary/10 border border-primary rounded-lg text-center animate-pulse">
-                    <p className="font-medium text-primary">Click on the model to place decal</p>
-                    <Button variant="outline" size="sm" className="mt-2" onClick={() => setPlacementMode(null)}>Cancel</Button>
+              <div className="space-y-4">
+                <div className="p-4 bg-secondary/30 rounded-xl border border-border/50">
+                  <h3 className="text-sm font-medium mb-2">Design Editor</h3>
+                  <div className="border border-border/50 rounded-lg overflow-hidden flex justify-center bg-white">
+                    <TextureEditor
+                      ref={textureEditorRef}
+                      width={300} // Preview size
+                      height={300}
+                      layers={layers}
+                      selectedLayerId={selectedLayerId}
+                      onLayerSelect={setSelectedLayerId}
+                      onLayerUpdate={handleLayerUpdate}
+                      onTextureUpdate={handleTextureUpdate}
+                    />
                   </div>
-                ) : (
-                  <>
-                    <Label className="text-sm font-medium">Add Text</Label>
-                    <div className="flex flex-col gap-2">
-                      <Input
-                        value={newText}
-                        onChange={(e) => setNewText(e.target.value)}
-                        placeholder="Enter text..."
-                      />
-                      <div className="flex gap-2">
-                        <input
-                          type="color"
-                          value={newTextColor}
-                          onChange={(e) => setNewTextColor(e.target.value)}
-                          className="h-10 w-10 rounded border cursor-pointer"
-                        />
-                        <Button onClick={initiateAddText} className="flex-1" variant="outline">
-                          <Plus className="w-4 h-4 mr-2" />
-                          Add Text
-                        </Button>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="h-px bg-border" />
-
-              {/* Image Decals */}
-              <div className="space-y-3">
-                <Label className="text-sm font-medium">Add Image</Label>
-                <div className="grid w-full max-w-sm items-center gap-1.5">
-                  <Label htmlFor="decal-upload" className="cursor-pointer border-2 border-dashed border-border p-4 rounded-lg flex items-center justify-center gap-2 hover:border-primary transition-colors">
-                    <ImageIcon className="w-4 h-4" />
-                    <span className="text-sm">Upload PNG/JPG</span>
-                  </Label>
-                  <Input id="decal-upload" type="file" accept="image/*" className="hidden" onChange={handleDecalImageUpload} />
+                  <p className="text-xs text-muted-foreground mt-2 text-center">
+                    Drag, resize and rotate elements on the canvas
+                  </p>
                 </div>
-              </div>
 
-              {/* Decal List */}
-              {decals.length > 0 && (
-                <div className="space-y-2 mt-4">
-                  <Label className="text-sm font-medium">Active Items</Label>
-                  <div className="space-y-2">
-                    {decals.map(decal => (
-                      <div
-                        key={decal.id}
-                        className={`
-                                        flex items-center justify-between p-3 rounded-lg border 
-                                        ${decal.id === selectedDecalId ? 'border-primary bg-primary/5' : 'border-border'}
-                                    `}
-                        onClick={() => setSelectedDecalId(decal.id)}
-                      >
-                        <div className="flex items-center gap-2">
-                          {decal.type === 'text' ? <Type className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
-                          <span className="text-sm truncate w-32">
-                            {decal.type === 'text' ? 'Text Layer' : 'Image Layer'}
-                          </span>
+                {/* Controls */}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button onClick={addTextLayer} variant="outline" className="flex items-center gap-2">
+                    <Type className="w-4 h-4" /> Add Text
+                  </Button>
+                  <Label htmlFor="img-upload-layer" className="cursor-pointer">
+                    <div className="flex items-center justify-center gap-2 h-10 px-4 py-2 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground">
+                      <ImageIcon className="w-4 h-4" /> Add Image
+                    </div>
+                  </Label>
+                  <Input id="img-upload-layer" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                </div>
+
+                {/* Properties Panel for Selected Layer */}
+                {selectedLayerId && (
+                  <div className="p-4 bg-secondary/30 rounded-xl border border-border/50 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-sm font-semibold">Layer Properties</h4>
+                      <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" onClick={() => removeLayer(selectedLayerId)}>
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+
+                    {layers.find(l => l.id === selectedLayerId)?.type === 'text' && (
+                      <div className="space-y-2">
+                        <Label className="text-xs">Text Content</Label>
+                        <Input
+                          value={layers.find(l => l.id === selectedLayerId)?.content}
+                          onChange={(e) => handleLayerUpdate(selectedLayerId, { content: e.target.value })}
+                        />
+                        <div className="flex gap-2">
+                          <input
+                            type="color"
+                            value={layers.find(l => l.id === selectedLayerId)?.color}
+                            onChange={(e) => handleLayerUpdate(selectedLayerId, { color: e.target.value })}
+                            className="h-8 w-8 rounded border cursor-pointer"
+                          />
+                          <Input
+                            type="number"
+                            placeholder="Size"
+                            value={layers.find(l => l.id === selectedLayerId)?.fontSize}
+                            onChange={(e) => handleLayerUpdate(selectedLayerId, { fontSize: Number(e.target.value) })}
+                            className="h-8 flex-1"
+                          />
                         </div>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive hover:text-destructive"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            removeDecal(decal.id)
-                          }}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Layer List */}
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium">Layers</Label>
+                  <div className="space-y-1">
+                    {layers.map((layer, i) => (
+                      <div
+                        key={layer.id}
+                        onClick={() => setSelectedLayerId(layer.id)}
+                        className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer text-sm
+                                  ${selectedLayerId === layer.id ? 'border-primary bg-primary/10' : 'border-border bg-background'}
+                              `}
+                      >
+                        {layer.type === 'text' ? <Type className="w-3 h-3" /> : <ImageIcon className="w-3 h-3" />}
+                        <span className="truncate flex-1">
+                          {layer.type === 'text' ? layer.content : `Image ${i + 1}`}
+                        </span>
                       </div>
                     ))}
                   </div>
                 </div>
-              )}
+
+              </div>
 
             </TabsContent>
           </Tabs>
@@ -1596,7 +1385,7 @@ export default function ProductCustomizer() {
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-muted-foreground">Active Decorations</span>
-                <span className="font-medium">{decals.length}</span>
+                <span className="font-medium">{layers.length}</span>
               </div>
               <div className="flex justify-between items-center pt-2 border-t border-border/50">
                 <span className="text-muted-foreground">Precision Controls</span>
