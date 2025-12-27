@@ -4,7 +4,7 @@ import type React from "react"
 
 import { Canvas, useThree, extend, useFrame, createPortal } from "@react-three/fiber"
 import { OrbitControls, PerspectiveCamera, Environment, useGLTF, Decal, useTexture } from "@react-three/drei"
-import { Suspense, useState, useEffect, useRef, useMemo } from "react"
+import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
@@ -32,6 +32,11 @@ interface CustomizationState {
   material: "standard" | "metallic" | "matte"
   roughness: number
   metalness: number
+}
+
+interface MeshInfo {
+  id: string
+  name: string
 }
 
 // Function to generate text texture
@@ -68,7 +73,10 @@ function Model({
   setSelectedDecalId,
   onTargetFound,
   placementMode,
-  onDecalPlace
+  onDecalPlace,
+  meshColorOverrides,
+  onMeshSelect,
+  onMeshesReady,
 }: {
   modelUrl: string
   customization: CustomizationState
@@ -79,21 +87,14 @@ function Model({
   onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
   placementMode: 'text' | 'image' | null
   onDecalPlace: (position: THREE.Vector3, rotation: THREE.Euler, meshId: string) => void
+  meshColorOverrides: Record<string, string>
+  onMeshSelect: (id: string | null) => void
+  onMeshesReady?: (meshes: MeshInfo[]) => void
 }) {
   const { scene } = useGLTF(modelUrl)
   const groupRef = useRef<THREE.Group>(null)
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({})
 
-  // Index meshes
-  useEffect(() => {
-    const meshMap: { [key: string]: THREE.Mesh } = {}
-    scene.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        meshMap[child.uuid] = child as THREE.Mesh
-      }
-    })
-    setMeshes(meshMap)
-  }, [scene])
 
   // Normalize model: center at origin and scale to fit unit size
   const { normalizedScene, scale, center } = useMemo(() => {
@@ -115,12 +116,35 @@ function Model({
     return { normalizedScene: clonedScene, scale, center }
   }, [scene, modelUrl])
 
+  useEffect(() => {
+    if (!normalizedScene) return
+
+    const meshMap: { [key: string]: THREE.Mesh } = {}
+    const meshInfos: MeshInfo[] = []
+    let meshCounter = 1
+
+    normalizedScene.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh
+        meshMap[mesh.uuid] = mesh
+
+        const defaultName = mesh.name?.trim() || `Mesh ${meshCounter}`
+        meshInfos.push({ id: mesh.uuid, name: defaultName })
+        meshCounter += 1
+      }
+    })
+
+    setMeshes(meshMap)
+    onMeshesReady?.(meshInfos)
+  }, [normalizedScene, onMeshesReady])
+
   // Apply customizations to all meshes
   useEffect(() => {
     normalizedScene.traverse((child: any) => {
       if (child.isMesh) {
         child.material = child.material.clone()
-        child.material.color.set(customization.color)
+        const appliedColor = meshColorOverrides[child.uuid] ?? customization.color
+        child.material.color.set(appliedColor)
 
         if (customization.material === "metallic") {
           child.material.metalness = 0.9
@@ -134,7 +158,7 @@ function Model({
         }
       }
     })
-  }, [normalizedScene, customization])
+  }, [normalizedScene, customization, meshColorOverrides])
 
   // Determine the target mesh for decals (usually the largest mesh or the first one)
   const targetMesh = useMemo((): THREE.Mesh | null => {
@@ -163,13 +187,12 @@ function Model({
   }, [normalizedScene])
 
   const handleMeshClick = (e: any) => {
+    e.stopPropagation()
     if (!placementMode) {
-      e.stopPropagation()
       setSelectedDecalId(null)
+      onMeshSelect(e.object.uuid)
       return
     }
-
-    e.stopPropagation()
     // Calculate rotation based on normal
     const normal = e.face.normal.clone()
     // Transform normal to world space if needed, but here we are in local space of the mesh? 
@@ -220,7 +243,10 @@ function Model({
         position={[-center.x * scale, -center.y * scale, -center.z * scale]}
         onClick={handleMeshClick}
         onPointerMissed={(e: any) => {
-          if (!placementMode) setSelectedDecalId(null)
+          if (!placementMode) {
+            setSelectedDecalId(null)
+            onMeshSelect(null)
+          }
         }}
       />
       {Object.keys(meshes).length > 0 && (
@@ -326,7 +352,10 @@ function Scene({
   setSelectedDecalId,
   onTargetFound,
   placementMode,
-  onDecalPlace
+  onDecalPlace,
+  meshColorOverrides,
+  onMeshSelect,
+  onMeshesReady,
 }: {
   modelUrl: string
   customization: CustomizationState
@@ -337,6 +366,9 @@ function Scene({
   onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
   placementMode: 'text' | 'image' | null
   onDecalPlace: (position: THREE.Vector3, rotation: THREE.Euler, meshId: string) => void
+  meshColorOverrides: Record<string, string>
+  onMeshSelect: (id: string | null) => void
+  onMeshesReady?: (meshes: MeshInfo[]) => void
 }) {
   return (
     <>
@@ -364,6 +396,9 @@ function Scene({
           onTargetFound={onTargetFound}
           placementMode={placementMode}
           onDecalPlace={onDecalPlace}
+          meshColorOverrides={meshColorOverrides}
+          onMeshSelect={onMeshSelect}
+          onMeshesReady={onMeshesReady}
         />
         <CameraController modelUrl={modelUrl} />
       </Suspense>
@@ -378,6 +413,7 @@ const MATERIAL_PRESETS = [
 ]
 
 const COLOR_OPTIONS = [
+  { name: "Stone", hex: "#d1d5db" },
   { name: "Navy", hex: "#1e3a8a" },
   { name: "Red", hex: "#dc2626" },
   { name: "Emerald", hex: "#059669" },
@@ -393,11 +429,46 @@ export default function ProductCustomizer() {
   const { toast } = useToast()
 
   const [customization, setCustomization] = useState<CustomizationState>({
-    color: "#1e3a8a",
+    color: "#d1d5db",
     material: "standard",
     roughness: 0.5,
     metalness: 0.5,
   })
+
+  const [meshList, setMeshList] = useState<MeshInfo[]>([])
+  const [selectedMeshId, setSelectedMeshId] = useState<string | null>(null)
+  const [meshColorOverrides, setMeshColorOverrides] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    setMeshList([])
+    setSelectedMeshId(null)
+    setMeshColorOverrides({})
+  }, [modelUrl])
+
+  const handleMeshesDetected = useCallback((meshes: MeshInfo[]) => {
+    setMeshList(meshes)
+    setSelectedMeshId((prev) => (prev && meshes.some((mesh) => mesh.id === prev) ? prev : null))
+  }, [])
+
+  const handleMeshSelection = useCallback((id: string | null) => {
+    setSelectedMeshId(id)
+  }, [])
+
+  const handleMeshColorChange = (color: string) => {
+    if (!selectedMeshId) return
+    setMeshColorOverrides((prev) => ({ ...prev, [selectedMeshId]: color }))
+  }
+
+  const resetSelectedMeshColor = () => {
+    if (!selectedMeshId) return
+    setMeshColorOverrides((prev) => {
+      const next = { ...prev }
+      delete next[selectedMeshId]
+      return next
+    })
+  }
+
+  const selectedMeshColor = selectedMeshId ? (meshColorOverrides[selectedMeshId] ?? customization.color) : customization.color
 
   // Decal State
   const [decals, setDecals] = useState<DecalData[]>([])
@@ -545,6 +616,9 @@ export default function ProductCustomizer() {
             onTargetFound={setTargetDims}
             placementMode={placementMode}
             onDecalPlace={handleDecalPlace}
+            meshColorOverrides={meshColorOverrides}
+            onMeshSelect={handleMeshSelection}
+            onMeshesReady={handleMeshesDetected}
           />
         </Canvas>
 
@@ -629,6 +703,60 @@ export default function ProductCustomizer() {
                     className="flex-1 h-10 px-3 rounded-md border border-input bg-background text-sm"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-3 border-t border-border pt-4">
+                <div className="flex items-center gap-3">
+                  <Label className="text-sm font-medium">Mesh List</Label>
+                  <p className="text-xs text-muted-foreground flex-1">
+                    Click a mesh in the viewport or pick a name to color it individually.
+                  </p>
+                </div>
+                <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                  {meshList.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">Upload a model to reveal its meshes.</p>
+                  ) : (
+                    meshList.map((mesh) => {
+                      const isActive = mesh.id === selectedMeshId
+                      const indicatorColor = meshColorOverrides[mesh.id] ?? customization.color
+                      return (
+                        <button
+                          key={mesh.id}
+                          type="button"
+                          onClick={() => handleMeshSelection(mesh.id)}
+                          className={`w-full flex items-center justify-between p-3 rounded-lg border text-sm transition-colors ${isActive ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}
+                        >
+                          <span className="truncate">{mesh.name}</span>
+                          <span
+                            className="h-4 w-4 rounded-full border border-border"
+                            style={{ backgroundColor: indicatorColor }}
+                          />
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+                {selectedMeshId && (
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Color for selected mesh</Label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={selectedMeshColor}
+                        onChange={(e) => handleMeshColorChange(e.target.value)}
+                        className="h-10 w-14 rounded border border-border cursor-pointer"
+                      />
+                      <Input
+                        value={selectedMeshColor}
+                        onChange={(e) => handleMeshColorChange(e.target.value)}
+                        className="flex-1 h-10 text-sm"
+                      />
+                      <Button variant="outline" size="sm" onClick={resetSelectedMeshColor}>
+                        Reset
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             </TabsContent>
 
