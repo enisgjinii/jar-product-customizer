@@ -91,7 +91,7 @@ function Model({
   modelUrl: string
   customization: CustomizationState
   textureCanvas: HTMLCanvasElement | null
-  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
+  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3; uvMapUrl?: string }) => void
   meshColorOverrides: Record<string, string>
   onMeshSelect: (id: string | null) => void
   onMeshesReady?: (meshes: MeshInfo[]) => void
@@ -196,7 +196,7 @@ function Model({
         )
         shell.name = 'DecalShell'
         // Slight scale up to avoid z-fighting on curved surfaces where logic offset might fail
-        // shell.scale.setScalar(1.001) 
+        shell.scale.setScalar(1.001)
         targetMesh.add(shell)
       } else {
         const mat = shell.material as THREE.MeshStandardMaterial
@@ -205,8 +205,60 @@ function Model({
           mat.needsUpdate = true
         }
       }
+
+
     }
   }, [targetMesh, textureCanvas])
+
+
+  // Helper to extract UV wireframe
+  const extractUVMap = (mesh: THREE.Mesh): string | null => {
+    if (!mesh.geometry) return null
+    const geom = mesh.geometry
+    const uvs = geom.attributes.uv
+    const index = geom.index
+    if (!uvs) return null
+
+    const size = 1024
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+
+    // Draw logic
+    const drawLine = (a: number, b: number) => {
+      const ax = uvs.getX(a) * size
+      const ay = (1 - uvs.getY(a)) * size // Flip Y for canvas
+      const bx = uvs.getX(b) * size
+      const by = (1 - uvs.getY(b)) * size
+      ctx.moveTo(ax, ay)
+      ctx.lineTo(bx, by)
+    }
+
+    if (index) {
+      for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i)
+        const b = index.getX(i + 1)
+        const c = index.getX(i + 2)
+        drawLine(a, b)
+        drawLine(b, c)
+        drawLine(c, a)
+      }
+    } else {
+      for (let i = 0; i < uvs.count; i += 3) {
+        drawLine(i, i + 1)
+        drawLine(i + 1, i + 2)
+        drawLine(i + 2, i)
+      }
+    }
+    ctx.stroke()
+    return canvas.toDataURL()
+  }
 
 
   const handleMeshClick = (e: any) => {
@@ -214,7 +266,7 @@ function Model({
     onMeshSelect(e.object.uuid)
   }
 
-  // Report target dims
+  // Report target dims & extract UVs
   useEffect(() => {
     if (targetMesh && targetMesh.geometry) {
       targetMesh.geometry.computeBoundingBox()
@@ -224,7 +276,21 @@ function Model({
         box.getSize(size)
         const center = new THREE.Vector3()
         box.getCenter(center)
-        onTargetFound?.({ center, size })
+
+        // Generate UV Map overlay if not already done
+        if (targetMesh.userData.uvMapUrl === undefined) {
+          try {
+            console.log('[UV DEBUG] Extracting UVs from targetMesh:', targetMesh.name, targetMesh.geometry?.attributes?.uv ? 'Has UVs' : 'NO UVs')
+            targetMesh.userData.uvMapUrl = extractUVMap(targetMesh)
+            console.log('[UV DEBUG] Extracted URL:', targetMesh.userData.uvMapUrl ? 'SUCCESS' : 'FAILED/NULL')
+          } catch (e) {
+            console.error("Failed to extract UVs", e)
+            targetMesh.userData.uvMapUrl = null
+          }
+        }
+
+        console.log('[UV DEBUG] Calling onTargetFound with uvMapUrl:', targetMesh.userData.uvMapUrl ? 'Present' : 'Missing')
+        onTargetFound?.({ center, size, uvMapUrl: targetMesh.userData.uvMapUrl })
       }
     }
   }, [targetMesh, onTargetFound])
@@ -470,12 +536,21 @@ export default function ProductCustomizer() {
   const selectedMeshColor = selectedMeshId ? (meshColorOverrides[selectedMeshId] ?? customization.color) : customization.color
 
   // Design/Texture Layers State
+  const TEXTURE_SIZE = 1024
   const [layers, setLayers] = useState<DesignLayer[]>([])
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null)
   const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(null)
   const textureEditorRef = useRef<any>(null)
 
   const [targetDims, setTargetDims] = useState<{ center: THREE.Vector3; size: THREE.Vector3 } | null>(null)
+  const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null)
+
+  // Memoized callback to prevent infinite useEffect loop
+  const handleTargetFound = useCallback((data: { center: THREE.Vector3; size: THREE.Vector3; uvMapUrl?: string }) => {
+    console.log('[UV DEBUG] ProductCustomizer received onTargetFound, uvMapUrl:', data.uvMapUrl ? 'Present' : 'Missing')
+    setTargetDims({ center: data.center, size: data.size })
+    if (data.uvMapUrl) setUvOverlayUrl(data.uvMapUrl)
+  }, [])
 
   // Handlers for Layers
   const addTextLayer = () => {
@@ -484,8 +559,8 @@ export default function ProductCustomizer() {
       id,
       type: 'text',
       content: 'Your Text',
-      x: 512, // Center of 1024x1024
-      y: 512,
+      x: TEXTURE_SIZE / 2,
+      y: TEXTURE_SIZE / 2,
       scale: 1,
       rotation: 0,
       fontSize: 60,
@@ -502,8 +577,8 @@ export default function ProductCustomizer() {
       id,
       type: 'image',
       content: url,
-      x: 512,
-      y: 512,
+      x: TEXTURE_SIZE / 2,
+      y: TEXTURE_SIZE / 2,
       scale: 0.5,
       rotation: 0
     }
@@ -700,9 +775,7 @@ export default function ProductCustomizer() {
             modelUrl={modelUrl}
             customization={customization}
             textureCanvas={textureCanvas}
-            onTargetFound={(data) => {
-              setTargetDims({ center: data.center, size: data.size })
-            }}
+            onTargetFound={handleTargetFound}
             meshColorOverrides={meshColorOverrides}
             onMeshSelect={handleMeshSelection}
             onMeshesReady={handleMeshesDetected}
@@ -1205,17 +1278,20 @@ export default function ProductCustomizer() {
               <div className="space-y-4">
                 <div className="p-4 bg-secondary/30 rounded-xl border border-border/50">
                   <h3 className="text-sm font-medium mb-2">Design Editor</h3>
-                  <div className="border border-border/50 rounded-lg overflow-hidden flex justify-center bg-white">
-                    <TextureEditor
-                      ref={textureEditorRef}
-                      width={300} // Preview size
-                      height={300}
-                      layers={layers}
-                      selectedLayerId={selectedLayerId}
-                      onLayerSelect={setSelectedLayerId}
-                      onLayerUpdate={handleLayerUpdate}
-                      onTextureUpdate={handleTextureUpdate}
-                    />
+                  <div className="border border-border/50 rounded-lg overflow-hidden flex justify-center bg-white relative" style={{ width: 300, height: 300 }}>
+                    <div style={{ transform: `scale(${300 / TEXTURE_SIZE})`, transformOrigin: 'top left', width: TEXTURE_SIZE, height: TEXTURE_SIZE }}>
+                      <TextureEditor
+                        ref={textureEditorRef}
+                        width={TEXTURE_SIZE} // Texture generation size
+                        height={TEXTURE_SIZE}
+                        layers={layers}
+                        selectedLayerId={selectedLayerId}
+                        onLayerSelect={setSelectedLayerId}
+                        onLayerUpdate={handleLayerUpdate}
+                        onTextureUpdate={handleTextureUpdate}
+                        uvOverlayUrl={uvOverlayUrl || undefined}
+                      />
+                    </div>
                   </div>
                   <p className="text-xs text-muted-foreground mt-2 text-center">
                     Drag, resize and rotate elements on the canvas

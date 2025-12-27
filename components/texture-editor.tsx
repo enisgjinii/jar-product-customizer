@@ -26,10 +26,16 @@ interface TextureEditorProps {
     onLayerSelect: (id: string | null) => void
     onLayerUpdate: (id: string, newAttrs: Partial<DesignLayer>) => void
     onTextureUpdate: (canvas: HTMLCanvasElement) => void
+    uvOverlayUrl?: string
 }
 
 const URLImage = ({ src, ...props }: any) => {
-    const [image] = useImage(src, 'anonymous')
+    const [image, status] = useImage(src, 'anonymous')
+
+    useEffect(() => {
+        console.log('[UV DEBUG] URLImage status:', status, 'has image:', !!image)
+    }, [status, image])
+
     return <KonvaImage image={image} {...props} />
 }
 
@@ -42,7 +48,8 @@ export const TextureEditor = forwardRef<{
     selectedLayerId,
     onLayerSelect,
     onLayerUpdate,
-    onTextureUpdate
+    onTextureUpdate,
+    uvOverlayUrl
 }, ref) => {
     const stageRef = useRef<Konva.Stage>(null)
     const transformerRef = useRef<Konva.Transformer>(null)
@@ -51,6 +58,12 @@ export const TextureEditor = forwardRef<{
         getCanvas: () => stageRef.current?.toCanvas() || null
     }))
 
+    // Debug: Log uvOverlayUrl once when it changes
+    useEffect(() => {
+        if (uvOverlayUrl) {
+            console.log('[UV DEBUG] TextureEditor uvOverlayUrl received, length:', uvOverlayUrl.length)
+        }
+    }, [uvOverlayUrl])
     useEffect(() => {
         if (stageRef.current) {
             // Small timeout to ensure render is done
@@ -62,6 +75,7 @@ export const TextureEditor = forwardRef<{
         }
     }, [layers, onTextureUpdate])
 
+    // Manage transformer selection
     useEffect(() => {
         if (stageRef.current && transformerRef.current) {
             const transformer = transformerRef.current
@@ -100,6 +114,15 @@ export const TextureEditor = forwardRef<{
             >
                 <Layer>
                     {/* Background color placeholder/visualizer could go here if needed */}
+                    {uvOverlayUrl && (
+                        <URLImage
+                            src={uvOverlayUrl}
+                            width={width}
+                            height={height}
+                            opacity={0.3}
+                            listening={false}
+                        />
+                    )}
 
                     {layers.map((layer, i) => {
                         const isSelected = layer.id === selectedLayerId
