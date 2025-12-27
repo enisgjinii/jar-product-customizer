@@ -230,13 +230,13 @@ export function ColorHarmonyAnalyzer({
 
       <div className="space-y-2">
         {filteredColors.map((color, idx) => (
-          <button
+          <div
             key={`${color.hex}-${idx}`}
             onClick={() => onColorSelect(color.hex)}
-            className="w-full flex items-center gap-3 p-3 rounded-lg border border-border/50 hover:border-primary/50 hover:bg-secondary/50 transition group"
+            className="w-full flex items-center gap-3 p-3 rounded-lg border border-border/50 hover:border-primary/50 hover:bg-secondary/50 transition group cursor-pointer"
           >
             <div
-              className="flex-shrink-0 h-10 w-14 rounded border border-border hover:ring-2 ring-primary transition cursor-pointer"
+              className="flex-shrink-0 h-10 w-14 rounded border border-border hover:ring-2 ring-primary transition"
               style={{ backgroundColor: color.hex }}
             />
             <div className="flex-1 text-left">
@@ -265,7 +265,7 @@ export function ColorHarmonyAnalyzer({
                 )}
               </Button>
             </div>
-          </button>
+          </div>
         ))}
       </div>
 

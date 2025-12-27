@@ -83,8 +83,8 @@ export function ColorHistory({ onColorSelect, maxItems = 12 }: ColorHistoryProps
       </div>
 
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-        {history.map(({ hex }) => (
-          <div key={hex} className="group">
+        {history.map(({ hex }, idx) => (
+          <div key={`${hex}-${idx}`} className="group">
             <button
               onClick={() => {
                 onColorSelect(hex)
@@ -104,9 +104,9 @@ export function ColorHistory({ onColorSelect, maxItems = 12 }: ColorHistoryProps
       </div>
 
       <div className="grid grid-cols-1 gap-1 max-h-24 overflow-y-auto text-xs">
-        {history.slice(0, 3).map(({ hex, timestamp }) => (
+        {history.slice(0, 3).map(({ hex, timestamp }, idx) => (
           <div
-            key={hex}
+            key={`history-list-${idx}`}
             className="flex items-center justify-between p-1.5 rounded bg-secondary/50 group hover:bg-secondary transition"
           >
             <div className="flex items-center gap-2">

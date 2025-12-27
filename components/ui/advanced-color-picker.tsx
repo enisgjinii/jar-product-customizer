@@ -284,7 +284,6 @@ export function AdvancedColorPicker({
       "#8338EC",
       "#3A86FF",
       "#06FFA5",
-      "#FF006E",
       "#C1121F",
     ],
     earth: [
@@ -526,9 +525,9 @@ export function AdvancedColorPicker({
                 {paletteName}
               </p>
               <div className="grid grid-cols-4 gap-2">
-                {colors.map((color) => (
+                {colors.map((color, idx) => (
                   <button
-                    key={color}
+                    key={`${paletteName}-${color}-${idx}`}
                     onClick={() => onChange(color)}
                     className={`h-10 rounded-lg border-2 transition-all ${
                       value === color
