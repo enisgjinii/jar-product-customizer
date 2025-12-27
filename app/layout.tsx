@@ -9,8 +9,8 @@ const _geist = Geist({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "3D Product Customizer - Configure Your Perfect Product",
-  description: "Interactive 3D product customization with real-time material, color, and texture changes",
+  title: "Enterprise 3D Product Customizer | Precision Visualizer",
+  description: "Advanced 3D product customization platform with high-fidelity rendering, real-time localization, and seamless e-commerce integration.",
   generator: "v0.app",
   icons: {
     icon: [

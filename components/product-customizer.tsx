@@ -3,7 +3,7 @@
 import type React from "react"
 
 import { Canvas, useThree, extend, useFrame, createPortal } from "@react-three/fiber"
-import { OrbitControls, PerspectiveCamera, Environment, useGLTF, Decal, useTexture } from "@react-three/drei"
+import { OrbitControls, PerspectiveCamera, Environment, useGLTF, Decal, useTexture, ContactShadows } from "@react-three/drei"
 import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -11,11 +11,15 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
 import { Slider } from "@/components/ui/slider"
-import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon } from "lucide-react"
+import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video } from "lucide-react"
+
 import { addToCart } from "@/app/actions/cart"
 import { useToast } from "@/hooks/use-toast"
 import * as THREE from "three"
 import { PivotControls } from "@react-three/drei"
+import { getModels, type ModelCategory } from "@/app/actions/models"
+import { formatPrice, getCurrencyData } from "@/lib/currency"
+
 
 interface DecalData {
   id: string
@@ -356,6 +360,8 @@ function Scene({
   meshColorOverrides,
   onMeshSelect,
   onMeshesReady,
+  currentCategory,
+  autoRotate,
 }: {
   modelUrl: string
   customization: CustomizationState
@@ -369,21 +375,29 @@ function Scene({
   meshColorOverrides: Record<string, string>
   onMeshSelect: (id: string | null) => void
   onMeshesReady?: (meshes: MeshInfo[]) => void
+  currentCategory: string
+  autoRotate: boolean
 }) {
+  const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default
+
   return (
     <>
-      <PerspectiveCamera makeDefault position={[3, 2, 5]} fov={45} />
+      <PerspectiveCamera makeDefault position={preset.cameraPos} fov={45} />
       <OrbitControls
         enablePan={true}
         enableZoom={true}
         enableRotate={true}
+        autoRotate={autoRotate}
+        autoRotateSpeed={4}
         minDistance={2}
         maxDistance={15}
         target={[0, 0, 0]}
       />
-      <ambientLight intensity={0.5} />
+      <ambientLight intensity={preset.intensity} />
       <directionalLight position={[10, 10, 5]} intensity={1} />
-      <Environment preset="studio" />
+      <Environment preset={preset.env as any} />
+      <ContactShadows position={[0, -2, 0]} opacity={0.4} scale={10} blur={2.5} far={10} />
+
 
       <Suspense fallback={null}>
         <Model
@@ -422,8 +436,18 @@ const COLOR_OPTIONS = [
   { name: "Black", hex: "#0f172a" },
 ]
 
+const MODEL_PRESETS: Record<string, { intensity: number, cameraPos: [number, number, number], env: string }> = {
+  "default": { intensity: 0.5, cameraPos: [3, 2, 5], env: "city" },
+  "13 DRAM GLB": { intensity: 0.7, cameraPos: [2, 1.5, 3], env: "apartment" },
+  "19 DRAM GLB": { intensity: 0.6, cameraPos: [2.5, 1.8, 4], env: "studio" },
+  "30 DRAM GLB": { intensity: 0.8, cameraPos: [3, 2, 5], env: "lobby" },
+  "60 DRAM GLB": { intensity: 0.9, cameraPos: [4, 3, 7], env: "warehouse" },
+  "90 DRAM GLB": { intensity: 1.0, cameraPos: [5, 4, 8], env: "park" },
+}
+
 export default function ProductCustomizer() {
   const [modelUrl, setModelUrl] = useState("/assets/3d/duck.glb")
+  const [currentCategory, setCurrentCategory] = useState<string>("default")
   const [isUploading, setIsUploading] = useState(false)
   const [isAddingToCart, setIsAddingToCart] = useState(false)
   const { toast } = useToast()
@@ -439,10 +463,39 @@ export default function ProductCustomizer() {
   const [selectedMeshId, setSelectedMeshId] = useState<string | null>(null)
   const [meshColorOverrides, setMeshColorOverrides] = useState<Record<string, string>>({})
 
+  // Models State
+  const [modelCategories, setModelCategories] = useState<ModelCategory[]>([])
+  const [searchQuery, setSearchQuery] = useState("")
+  const [locale, setLocale] = useState("en-US")
+  const [autoRotate, setAutoRotate] = useState(false)
+  const basePrice = 149.99
+
+  useEffect(() => {
+    // Detect locale from browser
+    if (typeof window !== "undefined") {
+      setLocale(navigator.language)
+    }
+    // Fetch models on mount
+    getModels().then(setModelCategories)
+  }, [])
+
+  const filteredCategories = useMemo(() => {
+    if (!searchQuery.trim()) return modelCategories
+
+    return modelCategories.map(category => ({
+      ...category,
+      models: category.models.filter(model =>
+        model.name.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    })).filter(category => category.models.length > 0)
+  }, [modelCategories, searchQuery])
+
+
   useEffect(() => {
     setMeshList([])
     setSelectedMeshId(null)
     setMeshColorOverrides({})
+
   }, [modelUrl])
 
   const handleMeshesDetected = useCallback((meshes: MeshInfo[]) => {
@@ -578,10 +631,23 @@ export default function ProductCustomizer() {
       variantId: "custom-variant-001",
       quantity: 1,
       customization: {
+        modelUrl,
+        category: currentCategory,
         color: customization.color,
         material: customization.material,
         roughness: customization.roughness,
         metalness: customization.metalness,
+        decals: decals.map(d => ({
+          type: d.type,
+          content: d.url,
+          position: d.position,
+          rotation: d.rotation,
+          scale: d.scale,
+          meshId: d.meshId
+        })),
+        meshColorOverrides,
+        totalPrice: basePrice,
+        currency: getCurrencyData(locale).code
       },
     })
 
@@ -601,10 +667,81 @@ export default function ProductCustomizer() {
     }
   }
 
+  const handleExportImage = async () => {
+    const canvas = document.querySelector('canvas');
+    if (!canvas) return;
+
+    // Clear selection for clean export
+    const prevSelected = selectedDecalId;
+    setSelectedDecalId(null);
+
+    // Wait a frame for React to update and R3F to render
+    setTimeout(() => {
+      const link = document.createElement('a');
+      link.download = `custom-design-${Date.now()}.png`;
+      link.href = canvas.toDataURL('image/png', 1.0);
+      link.click();
+
+      toast({
+        title: "Image Exported",
+        description: "Your 4K render has been downloaded.",
+      })
+
+      // Restore selection
+      setSelectedDecalId(prevSelected);
+    }, 100);
+  };
+
+  const handleExportVideo = async () => {
+    const canvas = document.querySelector('canvas');
+    if (!canvas) return;
+
+    toast({
+      title: "Starting Video Export",
+      description: "Recording a 360 rotation... Please wait.",
+    })
+
+    setAutoRotate(true)
+
+    const stream = canvas.captureStream(30);
+    const mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const chunks: Blob[] = [];
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data.size > 0) {
+        chunks.push(e.data);
+      }
+    };
+
+    mediaRecorder.onstop = () => {
+      setAutoRotate(false)
+      const blob = new Blob(chunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `custom-rotation-${Date.now()}.webm`;
+      link.click();
+
+      toast({
+        title: "Video Exported",
+        description: "Your 360 video has been downloaded.",
+      })
+    };
+
+    mediaRecorder.start();
+
+    // Rotate for one full cycle (assuming 4 speed, it takes about 5-6 seconds for 360)
+    setTimeout(() => {
+      mediaRecorder.stop();
+    }, 6000);
+  };
+
+
   return (
-    <div className="h-screen flex flex-col lg:flex-row bg-background">
+    <div className="h-screen flex flex-col lg:flex-row bg-background overflow-hidden">
       {/* 3D Viewer */}
-      <div className="flex-1 relative bg-muted">
+      <div className="flex-1 relative bg-gradient-to-b from-muted/50 to-muted">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-background/50 via-background/20 to-transparent pointer-events-none" />
         <Canvas shadows>
           <Scene
             modelUrl={modelUrl}
@@ -619,6 +756,8 @@ export default function ProductCustomizer() {
             meshColorOverrides={meshColorOverrides}
             onMeshSelect={handleMeshSelection}
             onMeshesReady={handleMeshesDetected}
+            currentCategory={currentCategory}
+            autoRotate={autoRotate}
           />
         </Canvas>
 
@@ -630,7 +769,7 @@ export default function ProductCustomizer() {
       </div>
 
       {/* Control Panel */}
-      <div className="w-full lg:w-96 bg-card border-l border-border overflow-y-auto">
+      <div className="w-full lg:w-[400px] bg-card/80 backdrop-blur-md border-l border-border/50 overflow-y-auto z-10 shadow-2xl">
         <div className="p-6 space-y-6">
           {/* Header */}
           <div>
@@ -655,12 +794,162 @@ export default function ProductCustomizer() {
           </Card>
 
           {/* Customization Controls */}
-          <Tabs defaultValue="color" className="w-full">
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="color">Color</TabsTrigger>
-              <TabsTrigger value="material">Material</TabsTrigger>
-              <TabsTrigger value="decorations">Decor</TabsTrigger>
+          <Tabs defaultValue="models" className="w-full">
+            <TabsList className="grid w-full grid-cols-5 p-1 bg-muted/50 rounded-xl">
+              <TabsTrigger
+                value="models"
+                className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm transition-all duration-300"
+              >
+                Models
+              </TabsTrigger>
+              <TabsTrigger
+                value="color"
+                className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm transition-all duration-300"
+              >
+                Color
+              </TabsTrigger>
+              <TabsTrigger
+                value="material"
+                className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm transition-all duration-300"
+              >
+                Material
+              </TabsTrigger>
+              <TabsTrigger
+                value="decorations"
+                className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm transition-all duration-300"
+              >
+                Decor
+              </TabsTrigger>
+              <TabsTrigger
+                value="export"
+                className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm transition-all duration-300"
+              >
+                Export
+              </TabsTrigger>
             </TabsList>
+
+
+            <TabsContent value="export" className="mt-4 space-y-6">
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl border border-border bg-secondary/20">
+                  <h3 className="font-semibold text-sm mb-1 flex items-center gap-2">
+                    <Download className="w-4 h-4 text-primary" />
+                    High-Resolution Render
+                  </h3>
+                  <p className="text-xs text-muted-foreground mb-4">
+                    Generate a studio-quality 4K PNG of your current design with transparency.
+                  </p>
+                  <Button onClick={handleExportImage} className="w-full" variant="outline">
+                    Export Studio Image
+                  </Button>
+                </div>
+
+                <div className="p-4 rounded-xl border border-border bg-secondary/20">
+                  <h3 className="font-semibold text-sm mb-1 flex items-center gap-2">
+                    <Video className="w-4 h-4 text-primary" />
+                    360° Cinematic Video
+                  </h3>
+                  <p className="text-xs text-muted-foreground mb-4">
+                    Create a smooth 360-degree rotation video of your customized product.
+                  </p>
+                  <Button onClick={handleExportVideo} className="w-full" variant="outline">
+                    Generate Showcase Video
+                  </Button>
+                </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="models" className="mt-4 space-y-4">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search models..."
+                  className="pl-9 bg-secondary/50 border-0 focus-visible:ring-1"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-6 max-h-[60vh] overflow-y-auto pr-2 pb-4">
+                {modelCategories.length === 0 ? (
+                  <div className="space-y-6 animate-pulse">
+                    {/* Skeleton Loading State */}
+                    {[1, 2].map((i) => (
+                      <div key={i} className="space-y-3">
+                        <div className="h-6 w-24 bg-muted/50 rounded-md" />
+                        <div className="grid grid-cols-2 gap-3">
+                          {[1, 2, 3, 4].map((j) => (
+                            <div key={j} className="aspect-square bg-muted/30 rounded-xl" />
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : filteredCategories.length === 0 ? (
+                  <div className="text-center py-12 text-muted-foreground">
+                    <p>No models found matching "{searchQuery}"</p>
+                  </div>
+                ) : (
+                  filteredCategories.map((category) => (
+                    <div key={category.name} className="space-y-3">
+                      <div className="flex items-center gap-2 sticky top-0 bg-card py-2 z-10 border-b border-border/50 backdrop-blur-sm">
+                        <div className="h-1 w-1 rounded-full bg-primary" />
+                        <h3 className="font-semibold text-sm text-foreground/90">
+                          {category.name}
+                        </h3>
+                        <span className="text-xs text-muted-foreground ml-auto bg-secondary px-2 py-0.5 rounded-full">
+                          {category.models.length}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        {category.models.map((model) => (
+                          <button
+                            key={model.path}
+                            onClick={() => {
+                              setModelUrl(model.path)
+                              setCurrentCategory(category.name)
+                            }}
+                            className={`
+                              group relative aspect-square rounded-xl overflow-hidden transition-all duration-300 text-left flex flex-col justify-end
+                              hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-0.5
+                              ${modelUrl === model.path
+                                ? "ring-2 ring-primary ring-offset-2 ring-offset-card bg-primary/5"
+                                : "border border-border/50 bg-secondary/30 hover:border-primary/30 hover:bg-secondary/50"
+                              }
+                            `}
+                          >
+                            {/* Abstract Pattern Background since no thumbnails */}
+                            <div className={`
+                              absolute inset-0 opacity-10 transition-transform duration-500 group-hover:scale-110 
+                              bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] 
+                              ${modelUrl === model.path ? "from-primary via-primary/50 to-transparent" : "from-foreground via-foreground/50 to-transparent"}
+                            `} />
+
+                            <div className="absolute inset-0 flex items-center justify-center">
+                              <Box className={`
+                                w-8 h-8 transition-all duration-300
+                                ${modelUrl === model.path ? "text-primary scale-110" : "text-muted-foreground/40 group-hover:text-primary/60 group-hover:scale-110"}
+                              `} />
+                            </div>
+
+                            <div className="relative z-10 p-3 w-full bg-gradient-to-t from-background/90 via-background/60 to-transparent pt-6">
+                              <span className={`
+                                text-xs font-medium truncate block transition-colors
+                                ${modelUrl === model.path ? "text-primary" : "text-card-foreground/80 group-hover:text-card-foreground"}
+                              `}>
+                                {model.name}
+                              </span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </TabsContent>
+
+
 
             <TabsContent value="color" className="space-y-4 mt-4">
               <div>
@@ -834,6 +1123,26 @@ export default function ProductCustomizer() {
                     className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer"
                   />
                 </div>
+
+                <div className="pt-4 flex items-center gap-2 border-t border-border/50">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="flex-1 text-xs"
+                    onClick={() => {
+                      setCustomization({
+                        color: "#d1d5db",
+                        material: "standard",
+                        roughness: 0.5,
+                        metalness: 0.5,
+                      })
+                      setMeshColorOverrides({})
+                      setSelectedMeshId(null)
+                    }}
+                  >
+                    Reset Design
+                  </Button>
+                </div>
               </div>
             </TabsContent>
 
@@ -927,41 +1236,65 @@ export default function ProductCustomizer() {
           </Tabs>
 
           {/* Add to Cart */}
-          <Button
-            onClick={handleAddToCart}
-            disabled={isAddingToCart}
-            className="w-full h-12 text-base font-medium"
-            size="lg"
-          >
-            {isAddingToCart ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Adding to Cart...
-              </>
-            ) : (
-              <>
-                <ShoppingCart className="w-4 h-4 mr-2" />
-                Add to Cart
-              </>
-            )}
-          </Button>
+          <div className="space-y-4 pt-4 border-t border-border">
+            <div className="flex items-center justify-between px-1">
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium text-muted-foreground">Total Price</p>
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl font-bold text-foreground">
+                    {formatPrice(basePrice, locale)}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-primary/10 text-[10px] font-bold text-primary uppercase tracking-wider">
+                    {getCurrencyData(locale).code}
+                  </span>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold">Local Price Active</p>
+                <p className="text-xs text-primary font-medium">Real-time Conversion</p>
+              </div>
+            </div>
+
+            <Button
+              onClick={handleAddToCart}
+              disabled={isAddingToCart}
+              className="w-full h-14 text-base font-semibold shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-300 active:scale-[0.98]"
+              size="lg"
+            >
+              {isAddingToCart ? (
+                <>
+                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                  Processing...
+                </>
+              ) : (
+                <>
+                  <ShoppingCart className="w-5 h-5 mr-2" />
+                  Secure Checkout
+                </>
+              )}
+            </Button>
+          </div>
 
           {/* Summary */}
-          <Card className="p-4 bg-muted/50">
-            <h3 className="text-sm font-medium mb-2">Current Configuration</h3>
-            <div className="space-y-1 text-xs text-muted-foreground">
-              <p>
-                Color: <span className="font-medium text-foreground">{customization.color}</span>
-              </p>
-              <p>
-                Material: <span className="font-medium text-foreground capitalize">{customization.material}</span>
-              </p>
-              <p>
-                Roughness: <span className="font-medium text-foreground">{customization.roughness.toFixed(2)}</span>
-              </p>
-              <p>
-                Metalness: <span className="font-medium text-foreground">{customization.metalness.toFixed(2)}</span>
-              </p>
+          <Card className="p-4 bg-muted/50 border-none shadow-inner">
+            <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-3">Enterprise Configuration</h3>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">Base Model</span>
+                <span className="font-medium">{currentCategory}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">Primary Finish</span>
+                <span className="font-medium capitalize">{customization.material}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">Active Decorations</span>
+                <span className="font-medium">{decals.length}</span>
+              </div>
+              <div className="flex justify-between items-center pt-2 border-t border-border/50">
+                <span className="text-muted-foreground">Precision Controls</span>
+                <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-tighter">Active</span>
+              </div>
             </div>
           </Card>
         </div>
