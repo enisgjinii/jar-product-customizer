@@ -15,6 +15,9 @@ import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as Image
 
 import { addToCart } from "@/app/actions/cart"
 import { useToast } from "@/hooks/use-toast"
+import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker"
+import { GradientPicker } from "@/components/ui/gradient-picker"
+import { ColorRecommender } from "@/components/ui/color-recommender"
 import * as THREE from "three"
 import { PivotControls } from "@react-three/drei"
 import { getModels, type ModelCategory } from "@/app/actions/models"
@@ -36,6 +39,8 @@ interface CustomizationState {
   material: "standard" | "metallic" | "matte"
   roughness: number
   metalness: number
+  useGradient: boolean
+  gradient?: { stops: Array<{ color: string; position: number }>; angle: number }
 }
 
 interface MeshInfo {
@@ -457,6 +462,14 @@ export default function ProductCustomizer() {
     material: "standard",
     roughness: 0.5,
     metalness: 0.5,
+    useGradient: false,
+    gradient: {
+      stops: [
+        { color: "#d1d5db", position: 0 },
+        { color: "#1e3a8a", position: 100 },
+      ],
+      angle: 90,
+    },
   })
 
   const [meshList, setMeshList] = useState<MeshInfo[]>([])
@@ -738,9 +751,9 @@ export default function ProductCustomizer() {
 
 
   return (
-    <div className="h-screen flex flex-col lg:flex-row bg-background overflow-hidden">
+    <div className="h-screen w-screen flex flex-col lg:flex-row bg-background overflow-hidden">
       {/* 3D Viewer */}
-      <div className="flex-1 relative bg-gradient-to-b from-muted/50 to-muted">
+      <div className="flex-1 relative bg-gradient-to-b from-muted/50 to-muted min-h-[50vh] lg:min-h-screen">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-background/50 via-background/20 to-transparent pointer-events-none" />
         <Canvas shadows>
           <Scene
@@ -769,8 +782,8 @@ export default function ProductCustomizer() {
       </div>
 
       {/* Control Panel */}
-      <div className="w-full lg:w-[400px] bg-card/80 backdrop-blur-md border-l border-border/50 overflow-y-auto z-10 shadow-2xl">
-        <div className="p-6 space-y-6">
+      <div className="w-full lg:w-[420px] bg-card/80 backdrop-blur-md border-l border-border/50 overflow-y-auto z-10 shadow-2xl max-h-screen lg:max-h-screen">
+        <div className="p-6 space-y-6 pb-24 lg:pb-6">
           {/* Header */}
           <div>
             <h1 className="text-2xl font-bold text-foreground">Customize Your Product</h1>
@@ -952,51 +965,77 @@ export default function ProductCustomizer() {
 
 
             <TabsContent value="color" className="space-y-4 mt-4">
+              {/* Advanced Color Picker */}
+              <AdvancedColorPicker
+                value={customization.color}
+                onChange={(color) => {
+                  setCustomization((prev) => ({
+                    ...prev,
+                    color,
+                    useGradient: false,
+                  }))
+                }}
+                label="Advanced Color Picker"
+              />
+
+              {/* Quick Presets */}
               <div>
-                <Label className="text-sm font-medium mb-3 block">Select Color</Label>
-                <div className="grid grid-cols-3 gap-3">
+                <Label className="text-sm font-medium mb-3 block">Quick Color Presets</Label>
+                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
                   {COLOR_OPTIONS.map((color) => (
                     <button
                       key={color.hex}
-                      onClick={() => setCustomization((prev) => ({ ...prev, color: color.hex }))}
+                      onClick={() => setCustomization((prev) => ({ ...prev, color: color.hex, useGradient: false }))}
                       className={`
-                        h-16 rounded-lg border-2 transition-all
-                        ${customization.color === color.hex
+                        h-12 rounded-lg border-2 transition-all text-xs
+                        ${customization.color === color.hex && !customization.useGradient
                           ? "border-primary scale-105 shadow-lg"
                           : "border-border hover:border-primary/50"
                         }
                       `}
                       style={{ backgroundColor: color.hex }}
                       title={color.name}
-                    />
+                    >
+                      <span className="text-white drop-shadow">{color.name}</span>
+                    </button>
                   ))}
                 </div>
               </div>
 
-              <div>
-                <Label htmlFor="custom-color" className="text-sm font-medium mb-2 block">
-                  Custom Color
-                </Label>
-                <div className="flex gap-2">
+              {/* Gradient Option */}
+              <div className="border-t pt-4">
+                <div className="flex items-center gap-2 mb-4">
                   <input
-                    id="custom-color"
-                    type="color"
-                    value={customization.color}
-                    onChange={(e) => setCustomization((prev) => ({ ...prev, color: e.target.value }))}
-                    className="h-10 w-20 rounded border border-border cursor-pointer"
+                    type="checkbox"
+                    id="use-gradient"
+                    checked={customization.useGradient}
+                    onChange={(e) =>
+                      setCustomization((prev) => ({
+                        ...prev,
+                        useGradient: e.target.checked,
+                      }))
+                    }
+                    className="w-4 h-4 rounded"
                   />
-                  <input
-                    type="text"
-                    value={customization.color}
-                    onChange={(e) => setCustomization((prev) => ({ ...prev, color: e.target.value }))}
-                    className="flex-1 h-10 px-3 rounded-md border border-input bg-background text-sm"
-                  />
+                  <Label htmlFor="use-gradient" className="text-sm font-medium cursor-pointer">
+                    Use Gradient Color
+                  </Label>
                 </div>
+
+                {customization.useGradient && customization.gradient && (
+                  <GradientPicker
+                    value={customization.gradient}
+                    onChange={(gradient) =>
+                      setCustomization((prev) => ({ ...prev, gradient }))
+                    }
+                  />
+                )}
               </div>
 
+              {/* Per-Mesh Color Customization */}
               <div className="space-y-3 border-t border-border pt-4">
                 <div className="flex items-center gap-3">
-                  <Label className="text-sm font-medium">Mesh List</Label>
+                  <Label className="text-sm font-medium">Mesh-Specific Colors</Label>
                   <p className="text-xs text-muted-foreground flex-1">
                     Click a mesh in the viewport or pick a name to color it individually.
                   </p>
@@ -1046,6 +1085,21 @@ export default function ProductCustomizer() {
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Color Recommendations */}
+              <div className="border-t pt-4">
+                <ColorRecommender
+                  currentColor={customization.color}
+                  onColorSelect={(color) =>
+                    setCustomization((prev) => ({
+                      ...prev,
+                      color,
+                      useGradient: false,
+                    }))
+                  }
+                  material={customization.material}
+                />
               </div>
             </TabsContent>
 
