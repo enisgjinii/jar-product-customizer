@@ -134,7 +134,7 @@ export function extractMeshes(object: THREE.Object3D): Array<{
  */
 export function cloneMaterial(material: THREE.Material): THREE.Material {
   const cloned = material.clone()
-  
+
   // Ensure textures are not shared
   if ("map" in cloned && cloned.map) {
     // Keep reference but mark as needing update
@@ -159,7 +159,7 @@ export function calculateBoundingSphere(mesh: THREE.Mesh): THREE.Sphere {
 export function optimizeGeometry(geometry: THREE.BufferGeometry): void {
   // Remove duplicate vertices
   geometry.toNonIndexed()
-  
+
   // Merge vertices
   geometry.deleteAttribute("normal")
   geometry.computeVertexNormals()
@@ -181,7 +181,7 @@ export function screenToWorld(
   const raycaster = new THREE.Raycaster()
   const target = new THREE.Vector3()
 
-  raycaster.setFromCamera(mouse, camera)
+  raycaster.setFromCamera(new THREE.Vector2(mouse.x, mouse.y), camera)
   raycaster.ray.intersectPlane(plane, target)
 
   return target
@@ -214,7 +214,7 @@ export async function exportMesh(
  */
 export function setupShadows(renderer: THREE.WebGLRenderer): void {
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.shadowMap.autoUpdate = true
 }
 

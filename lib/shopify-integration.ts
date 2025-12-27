@@ -9,12 +9,12 @@ export interface CustomizationData {
   material: "standard" | "metallic" | "matte"
   roughness: number
   metalness: number
-  
+
   // Mesh-specific colors
-  meshColors: Record<string, string>
-  
+  meshColors?: Record<string, string>
+
   // Decals (text and images)
-  decals: Array<{
+  decals?: Array<{
     type: "text" | "image"
     content: string
     position: [number, number, number]
@@ -23,7 +23,7 @@ export interface CustomizationData {
     color?: string
     font?: string
   }>
-  
+
   // Export data
   exports?: {
     imageUrl?: string
@@ -106,7 +106,7 @@ export function validateCustomizationData(data: CustomizationData): { valid: boo
     errors.push("Metalness must be between 0 and 1")
   }
 
-  if (data.decals.length > 20) {
+  if (data.decals && data.decals.length > 20) {
     errors.push("Maximum 20 decals allowed")
   }
 
@@ -133,9 +133,9 @@ export function calculateCustomizationPrice(
   }
 
   // Decal charges
-  const textDecals = customization.decals.filter(d => d.type === "text").length
-  const imageDecals = customization.decals.filter(d => d.type === "image").length
-  
+  const textDecals = (customization.decals || []).filter(d => d.type === "text").length
+  const imageDecals = (customization.decals || []).filter(d => d.type === "image").length
+
   totalPrice += textDecals * 5 // $5 per text decal
   totalPrice += imageDecals * 10 // $10 per image decal
 

@@ -96,7 +96,7 @@ function Model({
   updateDecal: (id: string, updates: Partial<DecalData>) => void
   selectedDecalId: string | null
   setSelectedDecalId: (id: string | null) => void
-  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
+  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3; autoPosition?: THREE.Vector3; autoRotation?: THREE.Euler; meshId?: string }) => void
   placementMode: 'text' | 'image' | null
   onDecalPlace: (position: THREE.Vector3, rotation: THREE.Euler, meshId: string) => void
   meshColorOverrides: Record<string, string>
@@ -176,9 +176,15 @@ function Model({
   const targetMesh = useMemo((): THREE.Mesh | null => {
     let target: THREE.Mesh | null = null
     let maxVolume = 0
+    let planeMesh: THREE.Mesh | null = null
 
     normalizedScene.traverse((child: any) => {
       if (child.isMesh) {
+        // Prioritize mesh with 'Plane' in name (case insensitive)
+        if (child.name && child.name.toLowerCase().includes('plane')) {
+          planeMesh = child
+        }
+
         // Simple heuristic: largest geometry box
         if (child.geometry) {
           child.geometry.computeBoundingBox()
@@ -195,7 +201,7 @@ function Model({
         if (!target) target = child
       }
     })
-    return target
+    return planeMesh || target
   }, [normalizedScene])
 
   const handleMeshClick = (e: any) => {
@@ -227,7 +233,7 @@ function Model({
     onDecalPlace(point, rotation, e.object.uuid)
   }
 
-  // Report target dims
+  // Report target dims and auto-placement info
   useEffect(() => {
     if (targetMesh && targetMesh.geometry) {
       targetMesh.geometry.computeBoundingBox()
@@ -238,12 +244,92 @@ function Model({
         const center = new THREE.Vector3()
         box.getCenter(center)
 
+        // Calculate auto-placement position/rotation
+        // We need to transform the local center/rotation of the targetMesh into the groupRef space
+        // because decals are children of groupRef.
+
+        let position = center.clone()
+        let rotation = new THREE.Euler(0, 0, 0)
+
+        // This is tricky because the mesh might be untransformed inside normalizedScene
+        // but normalizedScene is scaled/positioned in the primitive.
+        // However, we can approximate valid rotation from the mesh's normal or rotation.
+        // For 'Plane' meshes in these GLBs, they are often flat.
+
+        // Let's attempt to use the mesh's world transform logic but partially simulated
+        // Since we are inside the component loop, we can rely on standard Three.js
+        if (targetMesh.parent) {
+          targetMesh.updateMatrixWorld()
+        }
+
+        // Use the mesh's rotation as a base
+        rotation = targetMesh.rotation.clone()
+
+        // If it's a "Plane", we often want to place it slightly off the surface in the direction of the normal
+        // But Decal component handles projection. We just need a good center point and orientation.
+        // center is in local space of targetMesh (geometry space).
+
+        // We need to map this local point (center) to the <primitive> space?
+        // Wait, <primitive> uses 'normalizedScene' which IS the parent hierarchy root for practical purposes here.
+        // If targetMesh is a child of normalizedScene, we just need its transform relative to normalizedScene.
+        // Then apply primitive's scale/position.
+
+        // Simpler approach: Just pass the mesh properties, let the parent decide?
+        // No, we need to pass ready-to-use values.
+
+        // Let's assume the "Plane" is oriented correctly for the label.
+
+        // Transform center to world space (of the scene graph inside <Model>)
+        // Then transform to local space of `groupRef`.
+        // Since `groupRef` contains `primitive`, and `primitive` has transforms:
+        // P_group = P_primitive_local_space
+        // P_primitive_local = P_mesh_world * ... 
+
+        // Let's do this: calculate it relative to the mesh ID.
+        // The Decal component takes `position` and `rotation`.
+        // If we place the Decal, it will be a child of `groupRef`.
+        // So we need coordinates in `groupRef` space.
+
+        // We can get this by:
+        // 1. targetMesh.updateMatrixWorld()
+        // 2. vector.copy(center).applyMatrix4(targetMesh.matrixWorld) -> World Space
+        // 3. groupRef.current.worldToLocal(vector) -> Group Space
+
+        // We can't easily do updateMatrixWorld inside render loop without side effects, 
+        // but useEffect is fine.
+
+        if (groupRef.current) {
+          // Force update to ensure matrices are correct after load
+          groupRef.current.updateMatrixWorld(true)
+
+          const worldPos = center.clone().applyMatrix4(targetMesh.matrixWorld)
+          const localPosInGroup = groupRef.current.worldToLocal(worldPos.clone())
+
+          position = localPosInGroup
+
+          // For rotation:
+          // The Decal needs an orientation.
+          // If the Plane is the target, we likely want the Decal to match the Plane's orientation.
+          // We can get the quaternion in world space, then convert to group space.
+          const worldQuat = new THREE.Quaternion()
+          targetMesh.getWorldQuaternion(worldQuat)
+
+          // Convert world quat to local quat relative to group
+          // q_local = q_parent_inverse * q_world
+          const groupQuat = new THREE.Quaternion()
+          groupRef.current.getWorldQuaternion(groupQuat)
+          const localQuat = groupQuat.clone().invert().multiply(worldQuat)
+
+          rotation = new THREE.Euler().setFromQuaternion(localQuat)
+        }
+
         if (onTargetFound) {
-          onTargetFound({ center, size })
+          // @ts-ignore - extending the callback
+          onTargetFound({ center, size, autoPosition: position, autoRotation: rotation, meshId: targetMesh.uuid })
         }
       }
     }
-  }, [targetMesh, onTargetFound])
+  }, [targetMesh, onTargetFound, scale, center])
 
 
   return (
@@ -377,7 +463,7 @@ function Scene({
   updateDecal: (id: string, updates: Partial<DecalData>) => void
   selectedDecalId: string | null
   setSelectedDecalId: (id: string | null) => void
-  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
+  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3; autoPosition?: THREE.Vector3; autoRotation?: THREE.Euler; meshId?: string }) => void
   placementMode: 'text' | 'image' | null
   onDecalPlace: (position: THREE.Vector3, rotation: THREE.Euler, meshId: string) => void
   meshColorOverrides: Record<string, string>
@@ -441,28 +527,28 @@ const COLOR_OPTIONS = [
   { name: "Black", hex: "#0f172a" },
   { name: "Charcoal", hex: "#1f2937" },
   { name: "Gray", hex: "#6b7280" },
-  
+
   // Blues
   { name: "Navy", hex: "#1e3a8a" },
   { name: "Blue", hex: "#3b82f6" },
   { name: "Sky", hex: "#0ea5e9" },
   { name: "Cyan", hex: "#06b6d4" },
-  
+
   // Greens
   { name: "Emerald", hex: "#059669" },
   { name: "Green", hex: "#10b981" },
   { name: "Mint", hex: "#6ee7b7" },
-  
+
   // Reds & Pinks
   { name: "Red", hex: "#dc2626" },
   { name: "Crimson", hex: "#e11d48" },
   { name: "Rose", hex: "#f472b6" },
-  
+
   // Yellows & Oranges
   { name: "Amber", hex: "#f59e0b" },
   { name: "Orange", hex: "#f97316" },
   { name: "Yellow", hex: "#eab308" },
-  
+
   // Purples
   { name: "Purple", hex: "#9333ea" },
   { name: "Violet", hex: "#7c3aed" },
@@ -577,7 +663,9 @@ export default function ProductCustomizer() {
   // Decal State
   const [decals, setDecals] = useState<DecalData[]>([])
   const [selectedDecalId, setSelectedDecalId] = useState<string | null>(null)
+
   const [targetDims, setTargetDims] = useState<{ center: THREE.Vector3; size: THREE.Vector3 } | null>(null)
+  const [autoPlacement, setAutoPlacement] = useState<{ position: THREE.Vector3; rotation: THREE.Euler; meshId: string } | null>(null)
 
   // New Decal Inputs
   const [newText, setNewText] = useState("Your Text")
@@ -587,6 +675,31 @@ export default function ProductCustomizer() {
 
   const initiateAddText = () => {
     const url = createTextTexture(newText, newTextColor)
+
+    // Check for auto-placement
+    if (autoPlacement) {
+      const id = Math.random().toString(36).substr(2, 9)
+      const scale: [number, number, number] = [0.5, 0.5, 0.5]
+
+      const newDecal: DecalData = {
+        id,
+        type: 'text',
+        url,
+        position: [autoPlacement.position.x, autoPlacement.position.y, autoPlacement.position.z],
+        rotation: [autoPlacement.rotation.x, autoPlacement.rotation.y, autoPlacement.rotation.z],
+        scale,
+        meshId: autoPlacement.meshId
+      }
+
+      setDecals([...decals, newDecal])
+      setSelectedDecalId(id)
+      toast({
+        title: "Text Added",
+        description: "Text automatically placed on the label area.",
+      })
+      return
+    }
+
     setPendingDecalPayload({ type: 'text', url })
     setPlacementMode('text')
     toast({
@@ -632,6 +745,31 @@ export default function ProductCustomizer() {
     if (!file) return
 
     const url = URL.createObjectURL(file)
+
+    // Check for auto-placement
+    if (autoPlacement) {
+      const id = Math.random().toString(36).substr(2, 9)
+      const scale: [number, number, number] = [0.5, 0.5, 0.5]
+
+      const newDecal: DecalData = {
+        id,
+        type: 'image',
+        url,
+        position: [autoPlacement.position.x, autoPlacement.position.y, autoPlacement.position.z],
+        rotation: [autoPlacement.rotation.x, autoPlacement.rotation.y, autoPlacement.rotation.z],
+        scale,
+        meshId: autoPlacement.meshId
+      }
+
+      setDecals([...decals, newDecal])
+      setSelectedDecalId(id)
+      toast({
+        title: "Image Added",
+        description: "Image automatically placed on the label area.",
+      })
+      return
+    }
+
     setPendingDecalPayload({ type: 'image', url })
     setPlacementMode('image')
 
@@ -681,6 +819,11 @@ export default function ProductCustomizer() {
       productId: "custom-product-001",
       variantId: "custom-variant-001",
       quantity: 1,
+      title: "Custom 3D Model",
+      modelCategory: currentCategory,
+      modelName: modelUrl,
+      basePrice: basePrice,
+      currency: getCurrencyData(locale).code,
       customization: {
         modelUrl,
         category: currentCategory,
@@ -697,6 +840,8 @@ export default function ProductCustomizer() {
           meshId: d.meshId
         })),
         meshColorOverrides,
+        // meshColors required by interface, map overrides to it
+        meshColors: meshColorOverrides,
         totalPrice: basePrice,
         currency: getCurrencyData(locale).code
       },
@@ -801,7 +946,14 @@ export default function ProductCustomizer() {
             updateDecal={updateDecal}
             selectedDecalId={selectedDecalId}
             setSelectedDecalId={setSelectedDecalId}
-            onTargetFound={setTargetDims}
+            onTargetFound={(data) => {
+              setTargetDims({ center: data.center, size: data.size })
+              if (data.autoPosition && data.autoRotation && data.meshId) {
+                setAutoPlacement({ position: data.autoPosition, rotation: data.autoRotation, meshId: data.meshId })
+              } else {
+                setAutoPlacement(null)
+              }
+            }}
             placementMode={placementMode}
             onDecalPlace={handleDecalPlace}
             meshColorOverrides={meshColorOverrides}
@@ -1289,6 +1441,7 @@ export default function ProductCustomizer() {
                         material: "standard",
                         roughness: 0.5,
                         metalness: 0.5,
+                        useGradient: false,
                       })
                       setMeshColorOverrides({})
                       setSelectedMeshId(null)

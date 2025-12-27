@@ -8,6 +8,11 @@ interface CustomizationData {
   roughness: number
   metalness: number
   meshColors?: Record<string, string>
+  meshColorOverrides?: Record<string, string>
+  modelUrl?: string
+  category?: string
+  totalPrice?: number
+  currency?: string
   decals?: Array<{
     type: "text" | "image"
     content: string
@@ -16,6 +21,7 @@ interface CustomizationData {
     scale: [number, number, number]
     color?: string
     font?: string
+    meshId?: string
   }>
   exports?: {
     imageUrl?: string
@@ -24,7 +30,19 @@ interface CustomizationData {
   }
 }
 
-interface CartItem {
+type CartResult =
+  | { success: false; error: string }
+  | {
+    success: true;
+    message: string;
+    cartData: any;
+    pricing: any;
+    cartItemId: string;
+    note?: string;
+    shopifyResponse?: any
+  }
+
+export interface CartItem {
   productId: string
   variantId: string
   quantity: number
@@ -40,7 +58,7 @@ interface CartItem {
  * Add customized product to Shopify cart
  * Captures all customization data for fulfillment
  */
-export async function addToCart(item: CartItem) {
+export async function addToCart(item: CartItem): Promise<CartResult> {
   try {
     // Validate customization data
     const validation = validateCustomizationData(item.customization)
@@ -114,9 +132,9 @@ export async function addToCart(item: CartItem) {
     }
   } catch (error) {
     console.error("Error in addToCart:", error)
-    
+
     const errorMessage = error instanceof Error ? error.message : "Unknown error occurred"
-    
+
     return {
       success: false,
       error: `Failed to add item to cart: ${errorMessage}`
@@ -128,7 +146,7 @@ export async function addToCart(item: CartItem) {
  * Integrate with Shopify Storefront API
  * Sends cart data to Shopify when credentials are configured
  */
-async function integrateWithShopify(cartLineData: any, item: CartItem) {
+async function integrateWithShopify(cartLineData: any, item: CartItem): Promise<CartResult> {
   try {
     const ADD_TO_CART_MUTATION = `
       mutation AddToCart($input: CartLineInput!) {

@@ -77,7 +77,7 @@ export function setupWebVitals(): void {
     try {
       const observer = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          console.debug("[Web Vitals] FID:", entry.processingDuration)
+          console.debug("[Web Vitals] FID:", (entry as any).processingDuration)
         }
       })
       observer.observe({ type: "first-input", buffered: true })

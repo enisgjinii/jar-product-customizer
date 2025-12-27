@@ -6,8 +6,8 @@
 import * as THREE from "three"
 
 export interface ExportOptions {
-  width: number
-  height: number
+  width?: number
+  height?: number
   pixelRatio?: number
   transparent?: boolean
   quality?: number

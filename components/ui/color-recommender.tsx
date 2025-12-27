@@ -20,13 +20,13 @@ import { Copy, Lightbulb, Check } from "lucide-react"
 interface ColorRecommenderProps {
   currentColor: string
   onColorSelect: (color: string) => void
-  material?: "metallic" | "matte" | "glossy"
+  material?: "standard" | "metallic" | "matte" | "glossy"
 }
 
 export function ColorRecommender({
   currentColor,
   onColorSelect,
-  material = "metallic",
+  material = "standard",
 }: ColorRecommenderProps) {
   const [activeTab, setActiveTab] = useState<
     "recommendations" | "seasonal" | "brand" | "shades" | "accessibility"
@@ -69,11 +69,11 @@ export function ColorRecommender({
               onClick={() =>
                 setActiveTab(
                   tab as
-                    | "recommendations"
-                    | "seasonal"
-                    | "brand"
-                    | "shades"
-                    | "accessibility"
+                  | "recommendations"
+                  | "seasonal"
+                  | "brand"
+                  | "shades"
+                  | "accessibility"
                 )
               }
               className="text-xs whitespace-nowrap"
@@ -249,13 +249,12 @@ export function ColorRecommender({
               </div>
             </div>
             <div
-              className={`text-xs p-2 rounded ${
-                wcagCheck.level === "AAA"
-                  ? "bg-green-500/20 text-green-700"
-                  : wcagCheck.level === "AA"
-                    ? "bg-yellow-500/20 text-yellow-700"
-                    : "bg-red-500/20 text-red-700"
-              }`}
+              className={`text-xs p-2 rounded ${wcagCheck.level === "AAA"
+                ? "bg-green-500/20 text-green-700"
+                : wcagCheck.level === "AA"
+                  ? "bg-yellow-500/20 text-yellow-700"
+                  : "bg-red-500/20 text-red-700"
+                }`}
             >
               WCAG {wcagCheck.level} - {wcagCheck.ratio.toFixed(2)}:1 contrast ratio
             </div>
