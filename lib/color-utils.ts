@@ -193,7 +193,7 @@ export function generateShades(hex: string, steps: number = 5): string[] {
 
   const [, r, g, b] = rgb.map((x) => parseInt(x, 16))
 
-  for (let i = 0; i <= steps; i++) {
+  for (let i = 1; i <= steps; i++) {
     const factor = i / steps
     const shade = {
       r: Math.round(r + (0 - r) * factor),
@@ -219,7 +219,7 @@ export function generateTints(hex: string, steps: number = 5): string[] {
 
   const [, r, g, b] = rgb.map((x) => parseInt(x, 16))
 
-  for (let i = 0; i <= steps; i++) {
+  for (let i = 1; i <= steps; i++) {
     const factor = i / steps
     const tint = {
       r: Math.round(r + (255 - r) * factor),
@@ -257,8 +257,11 @@ export function getColorRecommendations(baseColor: string): {
   const shades = generateShades(baseColor, 3)
   const tints = generateTints(baseColor, 3)
 
+  // Deduplicate colors while preserving order
+  const uniqueColors = Array.from(new Set([baseColor, ...shades, ...tints]))
+
   return {
-    palette: [baseColor, ...shades, ...tints].slice(0, 8),
+    palette: uniqueColors.slice(0, 8),
     description: isLight
       ? "Light base - pairs well with darker accents"
       : "Dark base - pairs well with lighter accents",

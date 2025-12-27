@@ -18,6 +18,9 @@ import { useToast } from "@/hooks/use-toast"
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker"
 import { GradientPicker } from "@/components/ui/gradient-picker"
 import { ColorRecommender } from "@/components/ui/color-recommender"
+import { ColorHarmonyAnalyzer } from "@/components/ui/color-harmony-analyzer"
+import { ColorPaletteManager } from "@/components/ui/color-palette-manager"
+import { ColorHistory } from "@/components/ui/color-history"
 import * as THREE from "three"
 import { PivotControls } from "@react-three/drei"
 import { getModels, type ModelCategory } from "@/app/actions/models"
@@ -432,13 +435,38 @@ const MATERIAL_PRESETS = [
 ]
 
 const COLOR_OPTIONS = [
+  // Neutrals
   { name: "Stone", hex: "#d1d5db" },
-  { name: "Navy", hex: "#1e3a8a" },
-  { name: "Red", hex: "#dc2626" },
-  { name: "Emerald", hex: "#059669" },
-  { name: "Amber", hex: "#f59e0b" },
   { name: "White", hex: "#f8fafc" },
   { name: "Black", hex: "#0f172a" },
+  { name: "Charcoal", hex: "#1f2937" },
+  { name: "Gray", hex: "#6b7280" },
+  
+  // Blues
+  { name: "Navy", hex: "#1e3a8a" },
+  { name: "Blue", hex: "#3b82f6" },
+  { name: "Sky", hex: "#0ea5e9" },
+  { name: "Cyan", hex: "#06b6d4" },
+  
+  // Greens
+  { name: "Emerald", hex: "#059669" },
+  { name: "Green", hex: "#10b981" },
+  { name: "Mint", hex: "#6ee7b7" },
+  
+  // Reds & Pinks
+  { name: "Red", hex: "#dc2626" },
+  { name: "Crimson", hex: "#e11d48" },
+  { name: "Rose", hex: "#f472b6" },
+  
+  // Yellows & Oranges
+  { name: "Amber", hex: "#f59e0b" },
+  { name: "Orange", hex: "#f97316" },
+  { name: "Yellow", hex: "#eab308" },
+  
+  // Purples
+  { name: "Purple", hex: "#9333ea" },
+  { name: "Violet", hex: "#7c3aed" },
+  { name: "Pink", hex: "#ec4899" },
 ]
 
 const MODEL_PRESETS: Record<string, { intensity: number, cameraPos: [number, number, number], env: string }> = {
@@ -481,12 +509,22 @@ export default function ProductCustomizer() {
   const [searchQuery, setSearchQuery] = useState("")
   const [locale, setLocale] = useState("en-US")
   const [autoRotate, setAutoRotate] = useState(false)
+  const [customPalette, setCustomPalette] = useState<Array<{ name: string; hex: string; isFavorite?: boolean }>>([])
   const basePrice = 149.99
 
   useEffect(() => {
     // Detect locale from browser
     if (typeof window !== "undefined") {
       setLocale(navigator.language)
+      // Load custom palette from localStorage
+      const saved = localStorage.getItem("customColorPalette")
+      if (saved) {
+        try {
+          setCustomPalette(JSON.parse(saved))
+        } catch {
+          setCustomPalette([])
+        }
+      }
     }
     // Fetch models on mount
     getModels().then(setModelCategories)
@@ -964,7 +1002,7 @@ export default function ProductCustomizer() {
 
 
 
-            <TabsContent value="color" className="space-y-4 mt-4">
+            <TabsContent value="color" className="space-y-4 mt-4 max-h-screen overflow-y-auto">
               {/* Advanced Color Picker */}
               <AdvancedColorPicker
                 value={customization.color}
@@ -974,20 +1012,48 @@ export default function ProductCustomizer() {
                     color,
                     useGradient: false,
                   }))
+                  window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
                 }}
                 label="Advanced Color Picker"
+              />
+
+              {/* Color History */}
+              <ColorHistory
+                onColorSelect={(color) => {
+                  setCustomization((prev) => ({
+                    ...prev,
+                    color,
+                    useGradient: false,
+                  }))
+                }}
+              />
+
+              {/* Color Harmony Analyzer */}
+              <ColorHarmonyAnalyzer
+                baseColor={customization.color}
+                onColorSelect={(color) => {
+                  setCustomization((prev) => ({
+                    ...prev,
+                    color,
+                    useGradient: false,
+                  }))
+                  window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
+                }}
               />
 
               {/* Quick Presets */}
               <div>
                 <Label className="text-sm font-medium mb-3 block">Quick Color Presets</Label>
-                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
                   {COLOR_OPTIONS.map((color) => (
                     <button
                       key={color.hex}
-                      onClick={() => setCustomization((prev) => ({ ...prev, color: color.hex, useGradient: false }))}
+                      onClick={() => {
+                        setCustomization((prev) => ({ ...prev, color: color.hex, useGradient: false }))
+                        window.dispatchEvent(new CustomEvent("colorSelected", { detail: color.hex }))
+                      }}
                       className={`
-                        h-12 rounded-lg border-2 transition-all text-xs
+                        h-10 rounded-lg border-2 transition-all text-xs
                         ${customization.color === color.hex && !customization.useGradient
                           ? "border-primary scale-105 shadow-lg"
                           : "border-border hover:border-primary/50"
@@ -995,12 +1061,45 @@ export default function ProductCustomizer() {
                       `}
                       style={{ backgroundColor: color.hex }}
                       title={color.name}
-                    >
-                      <span className="text-white drop-shadow">{color.name}</span>
-                    </button>
+                    />
                   ))}
                 </div>
+                <p className="text-xs text-muted-foreground mt-2">
+                  {COLOR_OPTIONS.find(c => c.hex === customization.color)?.name || "Custom"}
+                </p>
               </div>
+
+              {/* Custom Palette Manager */}
+              <ColorPaletteManager
+                colors={customPalette}
+                onAddColor={(color) => {
+                  const updated = [...customPalette, { ...color, isFavorite: false }]
+                  setCustomPalette(updated)
+                  localStorage.setItem("customColorPalette", JSON.stringify(updated))
+                }}
+                onRemoveColor={(hex) => {
+                  const updated = customPalette.filter(c => c.hex !== hex)
+                  setCustomPalette(updated)
+                  localStorage.setItem("customColorPalette", JSON.stringify(updated))
+                }}
+                onToggleFavorite={(hex) => {
+                  const updated = customPalette.map(c =>
+                    c.hex === hex ? { ...c, isFavorite: !c.isFavorite } : c
+                  )
+                  setCustomPalette(updated)
+                  localStorage.setItem("customColorPalette", JSON.stringify(updated))
+                }}
+                onSelectColor={(color) => {
+                  setCustomization((prev) => ({
+                    ...prev,
+                    color,
+                    useGradient: false,
+                  }))
+                  window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
+                }}
+                title="My Color Palette"
+                showFavorites={true}
+              />
 
               {/* Gradient Option */}
               <div className="border-t pt-4">
@@ -1091,13 +1190,14 @@ export default function ProductCustomizer() {
               <div className="border-t pt-4">
                 <ColorRecommender
                   currentColor={customization.color}
-                  onColorSelect={(color) =>
+                  onColorSelect={(color) => {
                     setCustomization((prev) => ({
                       ...prev,
                       color,
                       useGradient: false,
                     }))
-                  }
+                    window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
+                  }}
                   material={customization.material}
                 />
               </div>

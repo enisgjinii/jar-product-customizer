@@ -91,9 +91,9 @@ export function ColorRecommender({
             {recommendations.description}
           </p>
           <div className="space-y-2">
-            {recommendations.palette.map((color) => (
+            {recommendations.palette.map((color, idx) => (
               <button
-                key={color}
+                key={`rec-${idx}`}
                 onClick={() => handleColorSelect(color)}
                 className="w-full flex items-center gap-3 p-3 rounded-lg border border-border hover:border-primary/50 transition"
               >
@@ -124,9 +124,9 @@ export function ColorRecommender({
             <div className="space-y-2">
               <p className="text-xs font-medium">Best for {material} materials:</p>
               <div className="flex gap-2 flex-wrap">
-                {materialColors.map((color) => (
+                {materialColors.map((color, idx) => (
                   <button
-                    key={color}
+                    key={`mat-${idx}`}
                     onClick={() => handleColorSelect(color)}
                     className="h-8 w-12 rounded border border-border hover:ring-2 ring-primary transition"
                     style={{ backgroundColor: color }}
@@ -147,9 +147,9 @@ export function ColorRecommender({
               <p className="text-sm font-semibold">{palette.season}</p>
               <p className="text-xs text-muted-foreground">{palette.description}</p>
               <div className="grid grid-cols-5 gap-2">
-                {palette.colors.map((color) => (
+                {palette.colors.map((color, idx) => (
                   <button
-                    key={color}
+                    key={`${palette.season}-${idx}`}
                     onClick={() => handleColorSelect(color)}
                     className="aspect-square rounded-lg border border-border hover:ring-2 ring-primary transition"
                     style={{ backgroundColor: color }}
@@ -169,9 +169,9 @@ export function ColorRecommender({
             <Card key={brandName} className="p-3 space-y-2">
               <p className="text-sm font-semibold capitalize">{brandName}</p>
               <div className="flex gap-2">
-                {colors.map((color) => (
+                {colors.map((color, idx) => (
                   <button
-                    key={color}
+                    key={`${brandName}-${idx}`}
                     onClick={() => handleColorSelect(color)}
                     className="flex-1 h-8 rounded border border-border hover:ring-2 ring-primary transition"
                     style={{ backgroundColor: color }}
@@ -190,9 +190,9 @@ export function ColorRecommender({
           <Card className="p-3 space-y-2">
             <p className="text-sm font-semibold">Shades (Darker)</p>
             <div className="flex gap-2">
-              {shades.map((color) => (
+              {shades.map((color, idx) => (
                 <button
-                  key={color}
+                  key={`shade-${idx}`}
                   onClick={() => handleColorSelect(color)}
                   className="flex-1 h-8 rounded border border-border hover:ring-2 ring-primary transition"
                   style={{ backgroundColor: color }}
@@ -205,9 +205,9 @@ export function ColorRecommender({
           <Card className="p-3 space-y-2">
             <p className="text-sm font-semibold">Tints (Lighter)</p>
             <div className="flex gap-2">
-              {tints.map((color) => (
+              {tints.map((color, idx) => (
                 <button
-                  key={color}
+                  key={`tint-${idx}`}
                   onClick={() => handleColorSelect(color)}
                   className="flex-1 h-8 rounded border border-border hover:ring-2 ring-primary transition"
                   style={{ backgroundColor: color }}
@@ -267,9 +267,9 @@ export function ColorRecommender({
               {[
                 { color: isLightColor(currentColor) ? "#000000" : "#FFFFFF", label: "High Contrast" },
                 { color: isLightColor(currentColor) ? "#1F2937" : "#F3F4F6", label: "Safe Contrast" },
-              ].map((alt) => (
+              ].map((alt, idx) => (
                 <button
-                  key={alt.color}
+                  key={`alt-${idx}`}
                   onClick={() => handleColorSelect(alt.color)}
                   className="w-full flex items-center gap-3 p-3 rounded-lg border border-border hover:border-primary/50 transition"
                 >
