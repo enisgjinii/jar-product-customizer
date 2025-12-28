@@ -739,7 +739,7 @@ function Scene({
 
 
       <Suspense fallback={<Html center><div className="flex flex-col items-center gap-2"><Loader2 className="w-8 h-8 animate-spin text-foreground" /><span className="text-xs font-medium text-muted-foreground">Loading 3D Model...</span></div></Html>}>
-        <Bounds fit clip observe margin={1.2}>
+        <Bounds fit clip observe margin={1.5}>
           <Center>
             <Model
               modelUrl={modelUrl}
