@@ -31,6 +31,7 @@ import { TextureEditor } from "@/components/texture-editor"
 import { getModels, type ModelCategory } from "@/app/actions/models"
 import { formatPrice, getCurrencyData } from "@/lib/currency"
 import { getLiveCurrencyRate } from "@/app/actions/currency"
+import { detectUserCurrency } from "@/app/actions/location"
 
 
 interface DesignLayer {
@@ -900,7 +901,6 @@ export default function ProductCustomizer() {
   useEffect(() => {
     if (showMenu) {
       const currencies = ["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "SGD", "KRW"]
-      // Fetch concurrently from server action (Base 1 USD for reference rates)
       Promise.all(currencies.map(c => getLiveCurrencyRate(1, c)))
         .then((results) => {
           const newRates: Record<string, string | undefined> = {}
@@ -912,11 +912,11 @@ export default function ProductCustomizer() {
     }
   }, [showMenu, basePrice])
 
+  // Auto-Detect Currency on Mount
   useEffect(() => {
-    // Detect locale from browser
+    // 1. Browser Locale
     if (typeof window !== "undefined") {
       setLocale(navigator.language)
-      // Load custom palette from localStorage
       const saved = localStorage.getItem("customColorPalette")
       if (saved) {
         try {
@@ -926,6 +926,25 @@ export default function ProductCustomizer() {
         }
       }
     }
+
+    // 2. IP-based Currency Detection
+    detectUserCurrency().then((currency) => {
+      console.log("Detected user currency:", currency)
+      // Map currency to a likely locale for formatting
+      const currencyLocales: Record<string, string> = {
+        EUR: 'de-DE', GBP: 'en-GB', JPY: 'ja-JP', CN: 'zh-CN',
+        INR: 'en-IN', CAD: 'en-CA', AUD: 'en-AU', CHF: 'de-CH'
+      }
+      if (currencyLocales[currency]) {
+        setLocale(currencyLocales[currency])
+        toast({
+          title: "Location Detected",
+          description: `Currency updated to ${currency}`,
+          duration: 3000
+        })
+      }
+    })
+
     // Fetch models on mount
     getModels().then(setModelCategories)
   }, [])
