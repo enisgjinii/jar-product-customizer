@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Slider } from "@/components/ui/slider"
 
 import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video, Copy, RotateCw, ChevronDown, X, Palette, Layers, ChevronLeft, ChevronRight, Menu, Share2 } from "lucide-react"
 import { ModeToggle } from "@/components/ui/mode-toggle"
@@ -2094,13 +2095,13 @@ export default function ProductCustomizer() {
                                 <option key={f} value={f}>{f}</option>
                               ))}
                             </select>
-                            <div className="flex items-center gap-1 bg-muted/30 rounded-md px-2 h-7">
-                              <span className="text-[10px] text-muted-foreground">{layer.fontSize || 40}</span>
-                              <input
-                                type="range" min="16" max="100" step="4"
-                                value={layer.fontSize || 40}
-                                onChange={(e) => handleLayerUpdate(layer.id, { fontSize: Number(e.target.value) })}
-                                className="w-16 h-1 bg-muted rounded appearance-none cursor-pointer accent-primary"
+                            <div className="flex items-center gap-1 bg-muted/30 rounded-md px-2 h-7 min-w-[80px]">
+                              <span className="text-[10px] text-muted-foreground w-5">{layer.fontSize || 40}</span>
+                              <Slider
+                                min={16} max={100} step={4}
+                                value={[layer.fontSize || 40]}
+                                onValueChange={([v]) => handleLayerUpdate(layer.id, { fontSize: v })}
+                                className="w-12"
                               />
                             </div>
                           </div>
@@ -2111,21 +2112,21 @@ export default function ProductCustomizer() {
                       <div className="flex items-center gap-3 pt-1 border-t border-border/30">
                         <div className="flex-1 flex items-center gap-1.5">
                           <span className="text-[9px] text-muted-foreground uppercase w-8">Scale</span>
-                          <input
-                            type="range" min="0.2" max="2.5" step="0.1"
-                            value={layer.scale}
-                            onChange={(e) => handleLayerUpdate(layer.id, { scale: parseFloat(e.target.value) })}
-                            className="flex-1 h-1 bg-muted rounded appearance-none cursor-pointer accent-primary"
+                          <Slider
+                            min={0.2} max={2.5} step={0.1}
+                            value={[layer.scale]}
+                            onValueChange={([v]) => handleLayerUpdate(layer.id, { scale: v })}
+                            className="flex-1"
                           />
                           <span className="text-[10px] font-mono w-6 text-right">{layer.scale.toFixed(1)}</span>
                         </div>
                         <div className="flex-1 flex items-center gap-1.5">
                           <span className="text-[9px] text-muted-foreground uppercase w-6">Rot</span>
-                          <input
-                            type="range" min="0" max="360" step="5"
-                            value={layer.rotation}
-                            onChange={(e) => handleLayerUpdate(layer.id, { rotation: parseFloat(e.target.value) })}
-                            className="flex-1 h-1 bg-muted rounded appearance-none cursor-pointer accent-primary"
+                          <Slider
+                            min={0} max={360} step={5}
+                            value={[layer.rotation]}
+                            onValueChange={([v]) => handleLayerUpdate(layer.id, { rotation: v })}
+                            className="flex-1"
                           />
                           <span className="text-[10px] font-mono w-7 text-right">{Math.round(layer.rotation)}°</span>
                         </div>
