@@ -2022,126 +2022,122 @@ export default function ProductCustomizer() {
 
           {/* DECOR STEP */}
           {currentStep.id === 'decor' && (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {/* Layer Selection / Add New */}
               {!selectedLayerId ? (
                 <div className="space-y-3">
                   <p className="text-xs text-muted-foreground text-center">Add text or images to your design</p>
-                  <div className="flex items-center justify-center gap-3 md:gap-4 flex-wrap">
-                    <Button onClick={addTextLayer} variant="outline" className="rounded-full px-4 md:px-6 h-10">
-                      <Type className="w-4 h-4 mr-2" />Add Text
+                  <div className="flex items-center justify-center gap-2 md:gap-3">
+                    <Button onClick={addTextLayer} variant="outline" size="sm" className="rounded-full px-4 h-8 text-xs">
+                      <Type className="w-3 h-3 mr-1.5" />Text
                     </Button>
                     <Label htmlFor="img-wizard">
-                      <Button variant="outline" className="rounded-full px-4 md:px-6 h-10" asChild>
-                        <span><ImageIcon className="w-4 h-4 mr-2" />Add Image</span>
+                      <Button variant="outline" size="sm" className="rounded-full px-4 h-8 text-xs" asChild>
+                        <span><ImageIcon className="w-3 h-3 mr-1.5" />Image</span>
                       </Button>
                     </Label>
                     <input id="img-wizard" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
                   </div>
                   {layers.length > 0 && (
-                    <div className="flex justify-center gap-2 mt-3 max-w-full overflow-x-auto pb-2 scrollbar-hide">
-                      {layers.map((l) => (
+                    <div className="flex justify-center gap-1.5 max-w-full overflow-x-auto pb-1 scrollbar-hide">
+                      {layers.map((l, i) => (
                         <button key={l.id} onClick={() => setSelectedLayerId(l.id)}
-                          className="w-12 h-12 rounded-xl border-2 border-border bg-muted/30 flex items-center justify-center shrink-0 hover:bg-muted hover:border-primary/50 text-xs font-bold transition-all">
-                          {l.type === 'image' ? <ImageIcon className="w-5 h-5" /> : <Type className="w-5 h-5" />}
+                          className="w-9 h-9 rounded-lg border border-border/50 bg-muted/20 flex items-center justify-center shrink-0 hover:bg-muted hover:border-primary/50 transition-all text-muted-foreground hover:text-foreground">
+                          {l.type === 'image' ? <ImageIcon className="w-4 h-4" /> : <Type className="w-4 h-4" />}
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
               ) : (
-                /* Selected Layer Controls */
+                /* Compact Layer Editor - Popover Style */
                 (() => {
                   const layer = layers.find(l => l.id === selectedLayerId)
                   if (!layer) return null
                   return (
-                    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2">
-                      <div className="flex items-center justify-between pb-2 border-b">
-                        <span className="text-xs font-bold uppercase tracking-wider">{layer.type} Layer</span>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setSelectedLayerId(null)}>
-                          <X className="w-4 h-4" />
-                        </Button>
+                    <div className="bg-card/95 backdrop-blur-xl rounded-xl border border-border/50 shadow-lg p-3 space-y-2.5 animate-in fade-in slide-in-from-bottom-2">
+                      {/* Header */}
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center">
+                            {layer.type === 'image' ? <ImageIcon className="w-3 h-3 text-primary" /> : <Type className="w-3 h-3 text-primary" />}
+                          </div>
+                          <span className="text-[11px] font-semibold uppercase tracking-wide">{layer.type}</span>
+                        </div>
+                        <button onClick={() => setSelectedLayerId(null)} className="w-6 h-6 rounded-md hover:bg-muted flex items-center justify-center transition-colors">
+                          <X className="w-3.5 h-3.5" />
+                        </button>
                       </div>
 
-                      {/* Text Specific Controls */}
+                      {/* Text Controls - Compact */}
                       {layer.type === 'text' && (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <Label className="text-[10px] uppercase text-muted-foreground">Content</Label>
-                            <Input
-                              value={layer.content}
-                              onChange={(e) => handleLayerUpdate(layer.id, { content: e.target.value })}
-                              className="h-9 text-sm"
+                        <div className="space-y-2">
+                          <input
+                            value={layer.content}
+                            onChange={(e) => handleLayerUpdate(layer.id, { content: e.target.value })}
+                            className="w-full h-8 text-xs px-2.5 rounded-lg border border-border/50 bg-background/50 focus:outline-none focus:ring-1 focus:ring-primary/50"
+                            placeholder="Enter text..."
+                          />
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="color"
+                              value={layer.color || "#000000"}
+                              onChange={(e) => handleLayerUpdate(layer.id, { color: e.target.value })}
+                              className="w-7 h-7 rounded-md cursor-pointer border-0 p-0"
                             />
-                          </div>
-                          <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                              <Label className="text-[10px] uppercase text-muted-foreground">Color</Label>
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="color"
-                                  value={layer.color || "#000000"}
-                                  onChange={(e) => handleLayerUpdate(layer.id, { color: e.target.value })}
-                                  className="w-9 h-9 rounded-lg cursor-pointer border p-0.5"
-                                />
-                                <span className="text-xs font-mono text-muted-foreground">{layer.color || '#000'}</span>
-                              </div>
-                            </div>
-                            <div className="space-y-1">
-                              <Label className="text-[10px] uppercase text-muted-foreground">Size ({layer.fontSize || 40}px)</Label>
-                              <input
-                                type="range" min="12" max="120" step="2"
-                                value={layer.fontSize || 40}
-                                onChange={(e) => handleLayerUpdate(layer.id, { fontSize: Number(e.target.value) })}
-                                className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer"
-                              />
-                            </div>
-                          </div>
-                          <div className="space-y-1">
-                            <Label className="text-[10px] uppercase text-muted-foreground">Font</Label>
                             <select
-                              className="w-full text-sm h-9 border rounded-lg px-3 bg-background"
+                              className="flex-1 text-[11px] h-7 border border-border/50 rounded-md px-2 bg-background/50"
                               value={layer.fontFamily || 'Arial'}
                               onChange={(e) => handleLayerUpdate(layer.id, { fontFamily: e.target.value })}
                             >
-                              {['Arial', 'Courier New', 'Georgia', 'Times New Roman', 'Verdana', 'Impact', 'Comic Sans MS'].map(f => (
+                              {['Arial', 'Impact', 'Georgia', 'Courier New', 'Verdana'].map(f => (
                                 <option key={f} value={f}>{f}</option>
                               ))}
                             </select>
+                            <div className="flex items-center gap-1 bg-muted/30 rounded-md px-2 h-7">
+                              <span className="text-[10px] text-muted-foreground">{layer.fontSize || 40}</span>
+                              <input
+                                type="range" min="16" max="100" step="4"
+                                value={layer.fontSize || 40}
+                                onChange={(e) => handleLayerUpdate(layer.id, { fontSize: Number(e.target.value) })}
+                                className="w-16 h-1 bg-muted rounded appearance-none cursor-pointer accent-primary"
+                              />
+                            </div>
                           </div>
                         </div>
                       )}
 
-                      {/* Common Transform Controls */}
-                      <div className="grid grid-cols-2 gap-x-4 gap-y-3 pt-2 border-t">
-                        <div className="space-y-1">
-                          <Label className="text-[10px] uppercase text-muted-foreground">Scale ({layer.scale.toFixed(1)}x)</Label>
+                      {/* Transform Row - Inline */}
+                      <div className="flex items-center gap-3 pt-1 border-t border-border/30">
+                        <div className="flex-1 flex items-center gap-1.5">
+                          <span className="text-[9px] text-muted-foreground uppercase w-8">Scale</span>
                           <input
-                            type="range" min="0.1" max="3" step="0.1"
+                            type="range" min="0.2" max="2.5" step="0.1"
                             value={layer.scale}
                             onChange={(e) => handleLayerUpdate(layer.id, { scale: parseFloat(e.target.value) })}
-                            className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer"
+                            className="flex-1 h-1 bg-muted rounded appearance-none cursor-pointer accent-primary"
                           />
+                          <span className="text-[10px] font-mono w-6 text-right">{layer.scale.toFixed(1)}</span>
                         </div>
-                        <div className="space-y-1">
-                          <Label className="text-[10px] uppercase text-muted-foreground">Rotation ({Math.round(layer.rotation)}°)</Label>
+                        <div className="flex-1 flex items-center gap-1.5">
+                          <span className="text-[9px] text-muted-foreground uppercase w-6">Rot</span>
                           <input
                             type="range" min="0" max="360" step="5"
                             value={layer.rotation}
                             onChange={(e) => handleLayerUpdate(layer.id, { rotation: parseFloat(e.target.value) })}
-                            className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer"
+                            className="flex-1 h-1 bg-muted rounded appearance-none cursor-pointer accent-primary"
                           />
+                          <span className="text-[10px] font-mono w-7 text-right">{Math.round(layer.rotation)}°</span>
                         </div>
                       </div>
 
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        className="w-full h-9 mt-2"
+                      {/* Delete Button - Compact */}
+                      <button
                         onClick={() => { removeLayer(layer.id); setSelectedLayerId(null) }}
+                        className="w-full h-7 rounded-md bg-destructive/10 hover:bg-destructive/20 text-destructive text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors"
                       >
-                        <Trash2 className="w-4 h-4 mr-2" /> Remove Layer
-                      </Button>
+                        <Trash2 className="w-3 h-3" /> Remove
+                      </button>
                     </div>
                   )
                 })()
