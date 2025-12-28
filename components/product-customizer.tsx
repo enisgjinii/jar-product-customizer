@@ -1235,13 +1235,26 @@ export default function ProductCustomizer() {
   };
 
 
+  const handleShare = () => {
+    // In a real app, we would serialize the state to URL params here
+    navigator.clipboard.writeText(window.location.href)
+    toast.success("Link copied to clipboard!", {
+      icon: "🔗",
+      style: { borderRadius: '10px', background: '#333', color: '#fff' }
+    })
+  }
+
   return (
     <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
-      <div className="absolute top-4 left-4 z-50 flex items-center gap-3">
+      <div className="absolute top-4 left-4 z-50 flex items-center gap-2">
         <div className="w-10 h-10 rounded-xl bg-card/50 backdrop-blur-md border border-border/50 shadow-sm flex items-center justify-center overflow-hidden transition-transform hover:scale-105 duration-300">
           <img src="/icon.png" alt="Logo" className="w-full h-full object-cover" />
         </div>
         <ModeToggle />
+        <Button variant="outline" size="icon" onClick={handleShare} className="rounded-full shadow-md backdrop-blur-sm bg-background/80 hover:bg-background/90 w-10 h-10 border-border/50">
+          <Share2 className="w-[1.2rem] h-[1.2rem]" />
+          <span className="sr-only">Share Design</span>
+        </Button>
       </div>
       {/* 3D Viewer - Full Screen */}
       <div className="flex-1 relative bg-gradient-to-b from-muted/50 to-muted pb-32">
