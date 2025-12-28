@@ -194,3 +194,26 @@ export function convertCurrency(
   const toRate = CURRENCY_DATA[toCurrency]?.exchangeRate ?? 1
   return (amount / fromRate) * toRate
 }
+
+/**
+ * Real-time API Integration
+ */
+const API_KEY = "7ac9d0d8-2c2a1729-0a51382b-b85cd112"
+const API_BASE = "https://api.exconvert.com/convert"
+
+export async function fetchConvertedPrice(amount: number, toCurrency: string): Promise<string | null> {
+  try {
+    const response = await fetch(`${API_BASE}?from=USD&to=${toCurrency}&amount=${amount}&access_key=${API_KEY}`)
+    const data = await response.json()
+    if (data && data.success && data.result) {
+      // Format the result
+      const val = data.result
+      const symbol = CURRENCY_DATA[toCurrency]?.symbol || toCurrency
+      return `${symbol}${val.toFixed(2)}`
+    }
+    return null
+  } catch (err) {
+    console.error("Failed to fetch rate", err)
+    return null
+  }
+}

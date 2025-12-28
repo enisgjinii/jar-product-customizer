@@ -26,7 +26,7 @@ import { ColorHistory } from "@/components/ui/color-history"
 import * as THREE from "three"
 import { TextureEditor } from "@/components/texture-editor"
 import { getModels, type ModelCategory } from "@/app/actions/models"
-import { formatPrice, getCurrencyData } from "@/lib/currency"
+import { formatPrice, getCurrencyData, fetchConvertedPrice } from "@/lib/currency"
 
 
 interface DesignLayer {
@@ -863,6 +863,23 @@ export default function ProductCustomizer() {
   const prevStep = () => setStepIndex(i => Math.max(i - 1, 0))
   const [customPalette, setCustomPalette] = useState<Array<{ name: string; hex: string; isFavorite?: boolean }>>([])
   const basePrice = 149.99
+  const [liveRates, setLiveRates] = useState<{ eur?: string, gbp?: string, jpy?: string }>({})
+
+  useEffect(() => {
+    if (showMenu) {
+      Promise.all([
+        fetchConvertedPrice(basePrice, "EUR"),
+        fetchConvertedPrice(basePrice, "GBP"),
+        fetchConvertedPrice(basePrice, "JPY")
+      ]).then(([eur, gbp, jpy]) => {
+        setLiveRates({
+          eur: eur || undefined,
+          gbp: gbp || undefined,
+          jpy: jpy || undefined
+        })
+      })
+    }
+  }, [showMenu, basePrice])
 
   useEffect(() => {
     // Detect locale from browser
@@ -2030,6 +2047,25 @@ export default function ProductCustomizer() {
               </button>
             ))}
           </div>
+
+          <div className="px-3 py-2 border-t border-border/10">
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-1">Live Pricing</p>
+            <div className="grid grid-cols-3 gap-1 text-center">
+              <div className="bg-muted/30 rounded p-1">
+                <div className="text-[10px] text-muted-foreground">EUR</div>
+                <div className="text-xs font-medium">{liveRates.eur || '...'}</div>
+              </div>
+              <div className="bg-muted/30 rounded p-1">
+                <div className="text-[10px] text-muted-foreground">GBP</div>
+                <div className="text-xs font-medium">{liveRates.gbp || '...'}</div>
+              </div>
+              <div className="bg-muted/30 rounded p-1">
+                <div className="text-[10px] text-muted-foreground">JPY</div>
+                <div className="text-xs font-medium">{liveRates.jpy || '...'}</div>
+              </div>
+            </div>
+          </div>
+
           <div className="p-2 border-t border-border/10 bg-muted/20">
             <Button onClick={handleAddToCart} disabled={isAddingToCart} size="sm" className="w-full rounded-xl h-10 font-medium">
               {isAddingToCart ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <ShoppingCart className="w-4 h-4 mr-2" />}
