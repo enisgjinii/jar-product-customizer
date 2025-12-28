@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useEffect, useRef, forwardRef, useImperativeHandle } from 'react'
-import { Stage, Layer, Image as KonvaImage, Text as KonvaText, Transformer, Rect as KonvaRect } from 'react-konva'
+import { Stage, Layer, Image as KonvaImage, Text as KonvaText, Rect as KonvaRect, Circle as KonvaCircle, Group as KonvaGroup } from 'react-konva'
 import useImage from 'use-image'
 import Konva from 'konva'
 
@@ -36,6 +36,11 @@ const URLImage = ({ src, ...props }: any) => {
         console.log('[UV DEBUG] URLImage status:', status, 'has image:', !!image)
     }, [status, image])
 
+    // Only render when image is actually loaded
+    if (status !== 'loaded' || !image) {
+        return null
+    }
+
     return <KonvaImage image={image} {...props} />
 }
 
@@ -52,7 +57,6 @@ export const TextureEditor = forwardRef<{
     uvOverlayUrl
 }, ref) => {
     const stageRef = useRef<Konva.Stage>(null)
-    const transformerRef = useRef<Konva.Transformer>(null)
 
     useImperativeHandle(ref, () => ({
         getCanvas: () => stageRef.current?.toCanvas() || null
@@ -64,35 +68,28 @@ export const TextureEditor = forwardRef<{
             console.log('[UV DEBUG] TextureEditor uvOverlayUrl received, length:', uvOverlayUrl.length)
         }
     }, [uvOverlayUrl])
+
+    // Debug: Log layers
+    useEffect(() => {
+        console.log('[LAYER DEBUG] TextureEditor layers:', layers.length)
+    }, [layers])
+
     useEffect(() => {
         if (stageRef.current) {
-            // Small timeout to ensure render is done
-            setTimeout(() => {
+            // Wait longer for images to load and render
+            const timer = setTimeout(() => {
                 if (stageRef.current) {
-                    onTextureUpdate(stageRef.current.toCanvas())
+                    const canvas = stageRef.current.toCanvas({
+                        pixelRatio: 1,
+                        mimeType: 'image/png'
+                    } as any)
+                    console.log('[CANVAS DEBUG] Canvas generated:', canvas.width, 'x', canvas.height)
+                    onTextureUpdate(canvas)
                 }
-            }, 50)
+            }, 100)
+            return () => clearTimeout(timer)
         }
     }, [layers, onTextureUpdate])
-
-    // Manage transformer selection
-    useEffect(() => {
-        if (stageRef.current && transformerRef.current) {
-            const transformer = transformerRef.current
-            const stage = stageRef.current
-
-            if (selectedLayerId) {
-                const selectedNode = stage.findOne('#' + selectedLayerId)
-                if (selectedNode) {
-                    transformer.nodes([selectedNode])
-                } else {
-                    transformer.nodes([])
-                }
-            } else {
-                transformer.nodes([])
-            }
-        }
-    }, [selectedLayerId, layers])
 
     const checkDeselect = (e: any) => {
         // deselect when clicked on empty area
@@ -103,34 +100,15 @@ export const TextureEditor = forwardRef<{
     }
 
     return (
-        <div style={{ width, height, overflow: 'hidden', backgroundColor: '#f0f0f0', position: 'relative' }}>
-            {/* UV Overlay as native img behind canvas */}
-            {uvOverlayUrl && (
-                <img
-                    src={uvOverlayUrl}
-                    alt="UV Map"
-                    style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: '100%',
-                        height: '100%',
-                        opacity: 0.4,
-                        pointerEvents: 'none',
-                        zIndex: 0
-                    }}
-                />
-            )}
+        <div style={{ width, height, overflow: 'hidden', backgroundColor: 'white', position: 'relative' }}>
             <Stage
                 width={width}
                 height={height}
                 onMouseDown={checkDeselect}
                 onTouchStart={checkDeselect}
                 ref={stageRef}
-                style={{ backgroundColor: 'transparent', position: 'relative', zIndex: 1 }}
             >
                 <Layer>
-                    {/* Layers are rendered on top of the UV overlay */}
 
                     {layers.map((layer, i) => {
                         const isSelected = layer.id === selectedLayerId
@@ -170,6 +148,8 @@ export const TextureEditor = forwardRef<{
                                 <URLImage
                                     key={layer.id}
                                     src={layer.content}
+                                    width={200}
+                                    height={200}
                                     {...sharedProps}
                                 />
                             )
@@ -181,23 +161,100 @@ export const TextureEditor = forwardRef<{
                                     fontSize={layer.fontSize || 24}
                                     fontFamily={layer.fontFamily || 'Arial'}
                                     fill={layer.color || 'black'}
+                                    align="center"
+                                    verticalAlign="middle"
+                                    offsetX={(layer.fontSize || 24) * (layer.content.length * 0.3)}
+                                    offsetY={(layer.fontSize || 24) / 2}
                                     {...sharedProps}
                                 />
                             )
                         }
                     })}
 
-                    <Transformer
-                        ref={transformerRef}
-                        visible={!!selectedLayerId}
-                        boundBoxFunc={(oldBox, newBox) => {
-                            // limit resize
-                            if (newBox.width < 5 || newBox.height < 5) {
-                                return oldBox
-                            }
-                            return newBox
-                        }}
-                    />
+                    {/* Rendering Custom Controls for Selected Layer */}
+                    {layers.map((layer) => {
+                        if (layer.id !== selectedLayerId) return null
+
+                        // Calculate dimensions
+                        const width = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.content.length * 0.6 * layer.scale
+                        const height = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.scale
+
+                        const halfW = width / 2
+                        const halfH = height / 2
+                        const controlRadius = 20 // Pixel size for controls on texture
+
+                        return (
+                            <KonvaGroup
+                                key={`controls-${layer.id}`}
+                                x={layer.x}
+                                y={layer.y}
+                                rotation={layer.rotation}
+                            >
+                                {/* Bounding Box */}
+                                <KonvaRect
+                                    x={-halfW}
+                                    y={-halfH}
+                                    width={width}
+                                    height={height}
+                                    stroke="#3b82f6"
+                                    strokeWidth={2}
+                                    dash={[10, 5]}
+                                />
+
+                                {/* Top-Left: Duplicate */}
+                                <KonvaGroup x={-halfW} y={-halfH}>
+                                    <KonvaCircle radius={controlRadius} fill="#7c3aed" stroke="white" strokeWidth={2} />
+                                    <KonvaText
+                                        text="+"
+                                        fontSize={24}
+                                        fill="white"
+                                        offsetX={8}
+                                        offsetY={12}
+                                        fontStyle="bold"
+                                    />
+                                </KonvaGroup>
+
+                                {/* Top-Right: Rotate */}
+                                <KonvaGroup x={halfW} y={-halfH}>
+                                    <KonvaCircle radius={controlRadius} fill="#2563eb" stroke="white" strokeWidth={2} />
+                                    <KonvaText
+                                        text="↻"
+                                        fontSize={24}
+                                        fill="white"
+                                        offsetX={10}
+                                        offsetY={12}
+                                        fontStyle="bold"
+                                    />
+                                </KonvaGroup>
+
+                                {/* Bottom-Left: Delete */}
+                                <KonvaGroup x={-halfW} y={halfH}>
+                                    <KonvaCircle radius={controlRadius} fill="#dc2626" stroke="white" strokeWidth={2} />
+                                    <KonvaText
+                                        text="×"
+                                        fontSize={24}
+                                        fill="white"
+                                        offsetX={8}
+                                        offsetY={12}
+                                        fontStyle="bold"
+                                    />
+                                </KonvaGroup>
+
+                                {/* Bottom-Right: Scale */}
+                                <KonvaGroup x={halfW} y={halfH}>
+                                    <KonvaCircle radius={controlRadius} fill="#4b5563" stroke="white" strokeWidth={2} />
+                                    <KonvaText
+                                        text="⤡"
+                                        fontSize={24}
+                                        fill="white"
+                                        offsetX={10}
+                                        offsetY={12}
+                                        fontStyle="bold"
+                                    />
+                                </KonvaGroup>
+                            </KonvaGroup>
+                        )
+                    })}
                 </Layer>
             </Stage>
         </div>

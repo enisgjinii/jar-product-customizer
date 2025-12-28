@@ -3,7 +3,7 @@
 import type React from "react"
 
 import { Canvas, useThree, extend, useFrame, createPortal } from "@react-three/fiber"
-import { OrbitControls, PerspectiveCamera, Environment, useGLTF, ContactShadows } from "@react-three/drei"
+import { OrbitControls, PerspectiveCamera, Environment, useGLTF, ContactShadows, Html, Decal, Line, Billboard } from "@react-three/drei"
 import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
 import { Slider } from "@/components/ui/slider"
-import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video } from "lucide-react"
+import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video, Copy, RotateCw } from "lucide-react"
 
 import { addToCart } from "@/app/actions/cart"
 import { useToast } from "@/hooks/use-toast"
@@ -87,6 +87,13 @@ function Model({
   meshColorOverrides,
   onMeshSelect,
   onMeshesReady,
+  layers,
+  selectedLayerId,
+  onLayerUpdate,
+  onDragStateChange,
+  onLayerDelete,
+  onLayerDuplicate,
+  onLayerSelect,
 }: {
   modelUrl: string
   customization: CustomizationState
@@ -95,11 +102,23 @@ function Model({
   meshColorOverrides: Record<string, string>
   onMeshSelect: (id: string | null) => void
   onMeshesReady?: (meshes: MeshInfo[]) => void
+  layers: DesignLayer[]
+  selectedLayerId: string | null
+  onLayerUpdate: (id: string, updates: Partial<DesignLayer>) => void
+  onDragStateChange: (isDragging: boolean) => void
+  onLayerDelete: (id: string) => void
+  onLayerDuplicate: (id: string) => void
+  onLayerSelect: (id: string) => void
 }) {
   const { scene } = useGLTF(modelUrl)
+  const { camera, raycaster, pointer } = useThree()
   const groupRef = useRef<THREE.Group>(null)
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({})
   const textureRef = useRef<THREE.CanvasTexture | null>(null)
+  const isDraggingRef = useRef(false)
+  const interactionTypeRef = useRef<'move' | 'rotate' | 'scale' | null>(null)
+  const interactionStartRef = useRef<{ uv: THREE.Vector2, initialVal: number } | null>(null)
+  const TEXTURE_SIZE = 1024
 
   // Normalize model: center at origin and scale to fit unit size
   const { normalizedScene, scale, center } = useMemo(() => {
@@ -169,12 +188,16 @@ function Model({
   // Create a shell mesh for decals to float on top of the original model
   // This preserves original materials while allowing transparent decals
   useEffect(() => {
-    if (targetMesh && textureCanvas && textureRef.current) {
-      if (!textureRef.current.image) {
+    if (targetMesh && textureCanvas) {
+      // Initialize textureRef if needed
+      if (!textureRef.current || !textureRef.current.image) {
         textureRef.current = new THREE.CanvasTexture(textureCanvas)
         textureRef.current.colorSpace = THREE.SRGBColorSpace
         textureRef.current.flipY = false
+        textureRef.current.magFilter = THREE.LinearFilter
+        textureRef.current.minFilter = THREE.LinearFilter
       } else {
+        // Update existing texture canvas
         textureRef.current.image = textureCanvas
       }
       textureRef.current.needsUpdate = true
@@ -266,6 +289,112 @@ function Model({
     onMeshSelect(e.object.uuid)
   }
 
+  // Helper to check if click is on a layer and get layer info
+  const getLayerAtPoint = (uv: THREE.Vector2): string | null => {
+    if (!layers || layers.length === 0) return null
+
+    // Convert UV to canvas coordinates
+    const canvasX = uv.x * TEXTURE_SIZE
+    const canvasY = (1 - uv.y) * TEXTURE_SIZE
+
+    // Check each layer (in reverse order - topmost first)
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const layer = layers[i]
+      const layerWidth = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * (layer.content.length * 0.6) * layer.scale
+      const layerHeight = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.scale
+
+      const left = layer.x - layerWidth / 2
+      const right = layer.x + layerWidth / 2
+      const top = layer.y - layerHeight / 2
+      const bottom = layer.y + layerHeight / 2
+
+      if (canvasX >= left && canvasX <= right && canvasY >= top && canvasY <= bottom) {
+        return layer.id
+      }
+    }
+    return null
+  }
+
+  // Handle pointer down on the shell mesh
+  const handleShellPointerDown = (e: any) => {
+    e.stopPropagation()
+
+    if (!layers || layers.length === 0 || !e.uv) return
+
+    const layerId = getLayerAtPoint(e.uv)
+
+    if (layerId && selectedLayerId) {
+      // Only start dragging if a layer is selected
+      isDraggingRef.current = true
+      onDragStateChange(true)
+      document.body.style.cursor = 'grabbing'
+    }
+  }
+
+  // Handle pointer move for cursor feedback
+  const handleShellPointerMove = (e: any) => {
+    if (isDraggingRef.current || !layers || layers.length === 0 || !e.uv) return
+
+    const layerId = getLayerAtPoint(e.uv)
+
+    if (layerId && selectedLayerId === layerId) {
+      document.body.style.cursor = 'grab'
+    } else {
+      document.body.style.cursor = 'default'
+    }
+  }
+
+  // Use frame to continuously update position/rotation/scale while dragging
+  useFrame(() => {
+    if (isDraggingRef.current && selectedLayerId && targetMesh) {
+      // Update raycaster with current pointer position
+      raycaster.setFromCamera(pointer, camera)
+      const intersects = raycaster.intersectObject(targetMesh, true)
+
+      if (intersects.length > 0 && intersects[0].uv) {
+        const uv = intersects[0].uv
+
+        if (interactionTypeRef.current === 'rotate' && interactionStartRef.current) {
+          // Calculate rotation delta
+          // Simple approach: drag X/Y changes rotation
+          // Better: Angle relative to center?
+          // Simplified: Dragging right/up increases rotation
+          const deltaX = (uv.x - interactionStartRef.current.uv.x) * 360
+          onLayerUpdate(selectedLayerId, { rotation: (interactionStartRef.current.initialVal + deltaX) % 360 })
+        } else if (interactionTypeRef.current === 'scale' && interactionStartRef.current) {
+          // Calculate scale delta
+          const deltaY = (uv.y - interactionStartRef.current.uv.y) * -5 // scaling factor
+          const newScale = Math.max(0.1, interactionStartRef.current.initialVal + deltaY)
+          onLayerUpdate(selectedLayerId, { scale: newScale })
+        } else {
+          // Default Move
+          if (!interactionTypeRef.current || interactionTypeRef.current === 'move') {
+            const newCanvasX = uv.x * TEXTURE_SIZE
+            const newCanvasY = (1 - uv.y) * TEXTURE_SIZE
+            onLayerUpdate(selectedLayerId, {
+              x: newCanvasX,
+              y: newCanvasY
+            })
+          }
+        }
+      }
+    }
+  })
+
+  // Handle pointer up globally
+  useEffect(() => {
+    const handlePointerUp = () => {
+      if (isDraggingRef.current) {
+        isDraggingRef.current = false
+        onDragStateChange(false)
+        document.body.style.cursor = 'default'
+      }
+    }
+
+    window.addEventListener('pointerup', handlePointerUp)
+    return () => window.removeEventListener('pointerup', handlePointerUp)
+  }, [onDragStateChange])
+
   // Report target dims & extract UVs
   useEffect(() => {
     if (targetMesh && targetMesh.geometry) {
@@ -295,20 +424,116 @@ function Model({
     }
   }, [targetMesh, onTargetFound])
 
+
+  const handlePointerMissed = useCallback((e: any) => {
+    onMeshSelect(null)
+    document.body.style.cursor = 'default'
+    if (isDraggingRef.current) {
+      isDraggingRef.current = false
+      onDragStateChange(false)
+    }
+  }, [onMeshSelect, onDragStateChange])
+
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} onPointerMissed={handlePointerMissed}>
       <primitive
         object={normalizedScene}
         scale={[scale, scale, scale]}
         position={[-center.x * scale, -center.y * scale, -center.z * scale]}
         onClick={handleMeshClick}
-        onPointerMissed={(e: any) => {
-          onMeshSelect(null)
+        onPointerDown={(e: any) => {
+          if (e.uv && layers.length > 0) {
+            e.stopPropagation()
+            // Calculate hit
+            const TEXTURE_SIZE = 1024
+            const px = e.uv.x * TEXTURE_SIZE
+            const py = (1 - e.uv.y) * TEXTURE_SIZE
+
+            // Check selected layer controls first
+            if (selectedLayerId) {
+              const layer = layers.find(l => l.id === selectedLayerId)
+              if (layer) {
+                const width = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.content.length * 0.6 * layer.scale
+                const height = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.scale
+                const halfW = width / 2
+                const halfH = height / 2
+
+                const dx = px - layer.x
+                const dy = py - layer.y
+                const angleRad = -layer.rotation * Math.PI / 180
+                const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
+                const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
+
+                // Control Hit Radius
+                const hitR = 30
+
+                // Top-Left: Duplicate
+                if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
+                  onLayerDuplicate(layer.id)
+                  return
+                }
+                // Top-Right: Rotate
+                if (Math.hypot(rx - (halfW), ry - (-halfH)) < hitR) {
+                  isDraggingRef.current = true
+                  interactionTypeRef.current = 'rotate'
+                  interactionStartRef.current = { uv: e.uv, initialVal: layer.rotation }
+                  return
+                }
+                // Bottom-Left: Delete
+                if (Math.hypot(rx - (-halfW), ry - (halfH)) < hitR) {
+                  onLayerDelete(layer.id)
+                  return
+                }
+                // Bottom-Right: Scale
+                if (Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {
+                  isDraggingRef.current = true
+                  interactionTypeRef.current = 'scale'
+                  interactionStartRef.current = { uv: e.uv, initialVal: layer.scale }
+                  return
+                }
+                return
+              }
+
+            }
+
+            // Allow general selection (simple check)
+            // Reverse loop for z-order
+            for (let i = layers.length - 1; i >= 0; i--) {
+              const layer = layers[i]
+              const width = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.content.length * 0.6 * layer.scale
+              const height = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.scale
+              const halfW = width / 2
+              const halfH = height / 2
+
+              const dx = px - layer.x
+              const dy = py - layer.y
+              const angleRad = -layer.rotation * Math.PI / 180
+              const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
+              const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
+
+              if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
+                if (selectedLayerId === layer.id) {
+                  isDraggingRef.current = true
+                  onDragStateChange(true)
+                  document.body.style.cursor = 'grabbing'
+                }
+                onLayerSelect(layer.id)
+                return
+              }
+            }
+
+            // If background click, deselect
+            onLayerSelect(null)
+          }
         }}
+
       />
+
+
     </group>
   )
 }
+
 
 function CameraController({ modelUrl }: { modelUrl: string }) {
   const { camera, controls } = useThree()
@@ -341,6 +566,12 @@ function Scene({
   onMeshesReady,
   currentCategory,
   autoRotate,
+  layers,
+  selectedLayerId,
+  onLayerUpdate,
+  onLayerDelete,
+  onLayerDuplicate,
+  onLayerSelect,
 }: {
   modelUrl: string
   customization: CustomizationState
@@ -351,13 +582,29 @@ function Scene({
   onMeshesReady?: (meshes: MeshInfo[]) => void
   currentCategory: string
   autoRotate: boolean
+  layers: DesignLayer[]
+  selectedLayerId: string | null
+  onLayerUpdate: (id: string, updates: Partial<DesignLayer>) => void
+  onLayerDelete: (id: string) => void
+  onLayerDuplicate: (id: string) => void
+  onLayerSelect: (id: string | null) => void
 }) {
   const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default
+  const controlsRef = useRef<any>(null)
+  const [isDragging, setIsDragging] = useState(false)
+
+  // Disable controls when dragging
+  useEffect(() => {
+    if (controlsRef.current) {
+      controlsRef.current.enabled = !isDragging
+    }
+  }, [isDragging])
 
   return (
     <>
       <PerspectiveCamera makeDefault position={preset.cameraPos} fov={45} />
       <OrbitControls
+        ref={controlsRef}
         enablePan={true}
         enableZoom={true}
         enableRotate={true}
@@ -382,6 +629,13 @@ function Scene({
           meshColorOverrides={meshColorOverrides}
           onMeshSelect={onMeshSelect}
           onMeshesReady={onMeshesReady}
+          layers={layers}
+          selectedLayerId={selectedLayerId}
+          onLayerUpdate={onLayerUpdate}
+          onDragStateChange={setIsDragging}
+          onLayerDelete={onLayerDelete}
+          onLayerDuplicate={onLayerDuplicate}
+          onLayerSelect={onLayerSelect}
         />
         <CameraController modelUrl={modelUrl} />
       </Suspense>
@@ -554,6 +808,7 @@ export default function ProductCustomizer() {
 
   // Handlers for Layers
   const addTextLayer = () => {
+    console.log('[LAYER DEBUG] addTextLayer called')
     const id = Math.random().toString(36).substr(2, 9)
     const newLayer: DesignLayer = {
       id,
@@ -593,6 +848,20 @@ export default function ProductCustomizer() {
   const removeLayer = (id: string) => {
     setLayers(layers.filter(l => l.id !== id))
     if (selectedLayerId === id) setSelectedLayerId(null)
+  }
+
+  const duplicateLayer = (id: string) => {
+    const original = layers.find(l => l.id === id)
+    if (!original) return
+    const newId = Math.random().toString(36).substr(2, 9)
+    const cloned: DesignLayer = {
+      ...original,
+      id: newId,
+      x: original.x + 30,
+      y: original.y + 30,
+    }
+    setLayers([...layers, cloned])
+    setSelectedLayerId(newId)
   }
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -781,6 +1050,12 @@ export default function ProductCustomizer() {
             onMeshesReady={handleMeshesDetected}
             currentCategory={currentCategory}
             autoRotate={autoRotate}
+            layers={layers}
+            selectedLayerId={selectedLayerId}
+            onLayerUpdate={handleLayerUpdate}
+            onLayerDelete={removeLayer}
+            onLayerDuplicate={duplicateLayer}
+            onLayerSelect={setSelectedLayerId}
           />
         </Canvas>
 
@@ -1279,7 +1554,24 @@ export default function ProductCustomizer() {
                 <div className="p-4 bg-secondary/30 rounded-xl border border-border/50">
                   <h3 className="text-sm font-medium mb-2">Design Editor</h3>
                   <div className="border border-border/50 rounded-lg overflow-hidden flex justify-center bg-white relative" style={{ width: 300, height: 300 }}>
-                    <div style={{ transform: `scale(${300 / TEXTURE_SIZE})`, transformOrigin: 'top left', width: TEXTURE_SIZE, height: TEXTURE_SIZE }}>
+                    {/* UV Overlay - rendered as background guide */}
+                    {uvOverlayUrl && (
+                      <img
+                        src={uvOverlayUrl}
+                        alt="UV Guide"
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          width: '100%',
+                          height: '100%',
+                          opacity: 0.3,
+                          pointerEvents: 'none',
+                          zIndex: 1
+                        }}
+                      />
+                    )}
+                    <div style={{ transform: `scale(${300 / TEXTURE_SIZE})`, transformOrigin: 'top left', width: TEXTURE_SIZE, height: TEXTURE_SIZE, position: 'relative', zIndex: 5 }}>
                       <TextureEditor
                         ref={textureEditorRef}
                         width={TEXTURE_SIZE} // Texture generation size
@@ -1289,13 +1581,19 @@ export default function ProductCustomizer() {
                         onLayerSelect={setSelectedLayerId}
                         onLayerUpdate={handleLayerUpdate}
                         onTextureUpdate={handleTextureUpdate}
-                        uvOverlayUrl={uvOverlayUrl || undefined}
                       />
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground mt-2 text-center">
                     Drag, resize and rotate elements on the canvas
                   </p>
+                  {selectedLayerId && (
+                    <div className="mt-3 p-2 bg-primary/10 border border-primary/20 rounded-lg">
+                      <p className="text-xs text-primary text-center">
+                        💡 Click and drag on the 3D model to reposition this element
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Controls */}
