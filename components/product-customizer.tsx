@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
 import { Slider } from "@/components/ui/slider"
-import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video, Copy, RotateCw, ChevronDown, X, Palette, Layers } from "lucide-react"
+import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video, Copy, RotateCw, ChevronDown, X, Palette, Layers, ChevronLeft, ChevronRight, Menu, Share2 } from "lucide-react"
 
 import { addToCart } from "@/app/actions/cart"
 import { useToast } from "@/hooks/use-toast"
@@ -150,11 +150,31 @@ function Model({
         const defaultName = mesh.name?.trim() || `Mesh ${meshCounter}`
         meshInfos.push({ id: mesh.uuid, name: defaultName })
         meshCounter += 1
+
+        // Apply initial color from customization if no override exists
+        if (mesh.material) {
+          const mat = mesh.material as THREE.MeshStandardMaterial
+          // Clone material to avoid shared material issues
+          mesh.material = mat.clone()
+            ; (mesh.material as THREE.MeshStandardMaterial).color.set(customization.color)
+        }
       }
     })
     setMeshes(meshMap)
     onMeshesReady?.(meshInfos)
   }, [normalizedScene, onMeshesReady])
+
+  // Update colors when customization changes
+  useEffect(() => {
+    Object.values(meshes).forEach((mesh) => {
+      if (mesh.material && (mesh.material as THREE.MeshStandardMaterial).color) {
+        // Only update if not overridden
+        if (!meshColorOverrides[mesh.uuid]) {
+          (mesh.material as THREE.MeshStandardMaterial).color.set(customization.color)
+        }
+      }
+    })
+  }, [customization.color, meshes, meshColorOverrides])
 
   // Determine target mesh (Plane or largest)
   const targetMesh = useMemo((): THREE.Mesh | null => {
@@ -813,7 +833,19 @@ export default function ProductCustomizer() {
   const [searchQuery, setSearchQuery] = useState("")
   const [locale, setLocale] = useState("en-US")
   const [autoRotate, setAutoRotate] = useState(false)
-  const [activeStep, setActiveStep] = useState<string | null>(null)
+  const [stepIndex, setStepIndex] = useState(0) // Current step index (0 = color, 1 = material, etc.)
+  const [showMenu, setShowMenu] = useState(false)
+
+  const STEPS = [
+    { id: 'color', label: 'Color' },
+    { id: 'models', label: 'Models' },
+    { id: 'decor', label: 'Decor' },
+    { id: 'export', label: 'Export' },
+  ]
+
+  const currentStep = STEPS[stepIndex]
+  const nextStep = () => setStepIndex(i => Math.min(i + 1, STEPS.length - 1))
+  const prevStep = () => setStepIndex(i => Math.max(i - 1, 0))
   const [customPalette, setCustomPalette] = useState<Array<{ name: string; hex: string; isFavorite?: boolean }>>([])
   const basePrice = 149.99
 
@@ -1091,7 +1123,8 @@ export default function ProductCustomizer() {
     setAutoRotate(true)
 
     const stream = canvas.captureStream(30);
-    const mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const mimeType = MediaRecorder.isTypeSupported("video/mp4") ? "video/mp4" : "video/webm"
+    const mediaRecorder = new MediaRecorder(stream, { mimeType });
     const chunks: Blob[] = [];
 
     mediaRecorder.ondataavailable = (e) => {
@@ -1102,11 +1135,11 @@ export default function ProductCustomizer() {
 
     mediaRecorder.onstop = () => {
       setAutoRotate(false)
-      const blob = new Blob(chunks, { type: 'video/webm' });
+      const blob = new Blob(chunks, { type: mimeType });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `custom-rotation-${Date.now()}.webm`;
+      link.download = `custom-rotation-${Date.now()}.${mimeType === "video/mp4" ? "mp4" : "webm"}`;
       link.click();
 
       toast({
@@ -1125,11 +1158,11 @@ export default function ProductCustomizer() {
 
 
   return (
-    <div className="h-screen w-screen flex flex-col lg:flex-row bg-background overflow-hidden">
-      {/* 3D Viewer */}
-      <div className="flex-1 relative bg-gradient-to-b from-muted/50 to-muted min-h-[50vh] lg:min-h-screen">
+    <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
+      {/* 3D Viewer - Full Screen */}
+      <div className="flex-1 relative bg-gradient-to-b from-muted/50 to-muted pb-32">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-background/50 via-background/20 to-transparent pointer-events-none" />
-        <Canvas shadows>
+        <Canvas shadows gl={{ preserveDrawingBuffer: true }}>
           <Scene
             modelUrl={modelUrl}
             customization={customization}
@@ -1156,8 +1189,8 @@ export default function ProductCustomizer() {
         )}
       </div>
 
-      {/* Control Panel */}
-      <div className="w-full lg:w-[420px] bg-card/80 backdrop-blur-md border-l border-border/50 overflow-y-auto z-10 shadow-2xl max-h-screen lg:max-h-screen">
+      {/* Control Panel - HIDDEN (Wizard-only UI) */}
+      <div className="hidden w-[420px] bg-card/80 backdrop-blur-md border-l border-border/50 overflow-y-auto z-10 shadow-2xl max-h-screen">
         <div className="p-6 space-y-6 pb-24 lg:pb-6">
           {/* Header */}
           <div>
@@ -1825,6 +1858,161 @@ export default function ProductCustomizer() {
             </div>
           </Card>
         </div>
+      </div>
+
+      {/* Floating Wizard Navigation */}
+      <div className="fixed bottom-4 left-4 right-4 md:left-8 md:right-8 lg:left-16 lg:right-16 bg-card/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-border/50 z-40 overflow-hidden">
+        {/* Step Content Row */}
+        <div className="px-4 md:px-6 py-4 border-b border-border/20">
+
+          {/* COLOR STEP */}
+          {currentStep.id === 'color' && (
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground text-center">Select a color for your product</p>
+              <div className="flex items-center justify-center gap-2 md:gap-3 flex-wrap">
+                {COLOR_OPTIONS.map(c => (
+                  <button key={c.hex} onClick={() => setCustomization(p => ({ ...p, color: c.hex, useGradient: false }))}
+                    className={`w-8 h-8 md:w-10 md:h-10 rounded-full border-2 shrink-0 transition-all hover:scale-110 ${customization.color === c.hex ? 'border-foreground ring-2 ring-foreground/20 scale-110' : 'border-border/30'}`}
+                    style={{ backgroundColor: c.hex }} title={c.name} />
+                ))}
+              </div>
+              <p className="text-xs text-center font-medium">{COLOR_OPTIONS.find(c => c.hex === customization.color)?.name || 'Custom'}</p>
+            </div>
+          )}
+
+          {/* MODELS STEP */}
+          {currentStep.id === 'models' && (
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground text-center">Choose a product model</p>
+              <div className="flex items-center gap-2 md:gap-3 overflow-x-auto py-1 scrollbar-hide">
+                {filteredCategories.flatMap(c => c.models).map(m => (
+                  <button key={m.path} onClick={() => setModelUrl(m.path)}
+                    className={`flex flex-col items-center gap-1 px-2 md:px-4 py-2 md:py-3 rounded-xl shrink-0 transition-all border-2 min-w-[70px] md:min-w-[90px] ${modelUrl === m.path ? 'border-primary bg-primary/5' : 'border-transparent hover:bg-muted'}`}>
+                    <Box className={`w-5 h-5 md:w-6 md:h-6 ${modelUrl === m.path ? 'text-primary' : 'text-muted-foreground'}`} />
+                    <span className={`text-[9px] md:text-[10px] whitespace-nowrap ${modelUrl === m.path ? 'font-medium' : ''}`}>{m.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* DECOR STEP */}
+          {currentStep.id === 'decor' && (
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground text-center">Add text or images to your design</p>
+              <div className="flex items-center justify-center gap-3 md:gap-4 flex-wrap">
+                <Button onClick={addTextLayer} variant="outline" className="rounded-full px-4 md:px-6 h-10">
+                  <Type className="w-4 h-4 mr-2" />Add Text
+                </Button>
+                <Label htmlFor="img-wizard">
+                  <Button variant="outline" className="rounded-full px-4 md:px-6 h-10" asChild>
+                    <span><ImageIcon className="w-4 h-4 mr-2" />Add Image</span>
+                  </Button>
+                </Label>
+                <input id="img-wizard" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+              </div>
+              {layers.length > 0 && (
+                <p className="text-xs text-center text-muted-foreground">{layers.length} layer{layers.length > 1 ? 's' : ''} added</p>
+              )}
+            </div>
+          )}
+
+          {/* EXPORT STEP */}
+          {currentStep.id === 'export' && (
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground text-center">Export your finished design</p>
+              <div className="flex items-center justify-center gap-3 md:gap-4 flex-wrap">
+                <Button onClick={handleExportImage} variant="outline" className="rounded-full px-4 md:px-6 h-10">
+                  <Download className="w-4 h-4 mr-2" />4K Image
+                </Button>
+                <Button onClick={handleExportVideo} variant="outline" className="rounded-full px-4 md:px-6 h-10">
+                  <Video className="w-4 h-4 mr-2" />360° Video
+                </Button>
+                <Button onClick={handleAddToCart} disabled={isAddingToCart} className="rounded-full px-4 md:px-6 h-10">
+                  {isAddingToCart ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <ShoppingCart className="w-4 h-4 mr-2" />}
+                  Add to Cart
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Navigation Bar */}
+        <div className="flex items-center justify-between px-3 md:px-6 py-2 md:py-3 bg-muted/30">
+          {/* Step Indicator Pills */}
+          <div className="hidden sm:flex items-center gap-1">
+            {STEPS.map((step, i) => (
+              <button key={step.id} onClick={() => setStepIndex(i)}
+                className={`px-2 py-1 rounded-full text-[10px] transition-all ${stepIndex === i ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'}`}>
+                {step.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Mobile: Collapse Button */}
+          <button className="sm:hidden w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted">
+            <ChevronDown className="w-5 h-5" />
+          </button>
+
+          {/* Step Navigation Arrows */}
+          <div className="flex items-center gap-3 md:gap-6">
+            <button onClick={prevStep} disabled={stepIndex === 0}
+              className={`w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full border border-border/50 hover:bg-muted transition-all ${stepIndex === 0 ? 'opacity-30 cursor-not-allowed' : ''}`}>
+              <ChevronLeft className="w-4 h-4 md:w-5 md:h-5" />
+            </button>
+            <div className="text-center min-w-[80px] md:min-w-[100px]">
+              <p className="text-xs md:text-sm font-medium">{currentStep.label}</p>
+              <p className="text-[9px] md:text-[10px] text-muted-foreground">{stepIndex + 1} of {STEPS.length}</p>
+            </div>
+            <button onClick={nextStep} disabled={stepIndex === STEPS.length - 1}
+              className={`w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full border border-border/50 hover:bg-muted transition-all ${stepIndex === STEPS.length - 1 ? 'opacity-30 cursor-not-allowed' : ''}`}>
+              <ChevronRight className="w-4 h-4 md:w-5 md:h-5" />
+            </button>
+          </div>
+
+          {/* Menu Button */}
+          <button onClick={() => setShowMenu(!showMenu)} className="flex items-center gap-1 px-2 md:px-3 py-1.5 md:py-2 rounded-full hover:bg-muted border border-border/50">
+            <Menu className="w-4 h-4" />
+            <span className="text-xs md:text-sm hidden sm:inline">Menu</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Menu Overlay */}
+      {showMenu && (
+        <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm flex flex-col">
+          <div className="flex items-center justify-between p-4 border-b">
+            <h2 className="text-lg font-semibold">Menu</h2>
+            <Button variant="ghost" size="icon" onClick={() => setShowMenu(false)}><X className="w-5 h-5" /></Button>
+          </div>
+          <div className="flex-1 p-4 space-y-2 overflow-auto">
+            {STEPS.map((step, i) => (
+              <button key={step.id} onClick={() => { setStepIndex(i); setShowMenu(false); }}
+                className={`w-full text-left p-4 rounded-lg flex items-center justify-between ${stepIndex === i ? 'bg-muted' : 'hover:bg-muted/50'}`}>
+                <span className="font-medium">{step.label}</span>
+                <span className="text-xs text-muted-foreground">{i + 1}/{STEPS.length}</span>
+              </button>
+            ))}
+          </div>
+          <div className="p-4 border-t">
+            <Button onClick={handleAddToCart} disabled={isAddingToCart} className="w-full h-12">
+              {isAddingToCart ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <ShoppingCart className="w-5 h-5 mr-2" />}
+              Secure Checkout • {formatPrice(basePrice, locale)}
+            </Button>
+          </div>
+        </div>
+      )}
+      {/* Hidden Texture Editor for generating canvas */}
+      <div className="absolute top-0 left-0 opacity-0 pointer-events-none w-0 h-0 overflow-hidden">
+        <TextureEditor
+          width={1024}
+          height={1024}
+          layers={layers}
+          selectedLayerId={selectedLayerId}
+          onLayerSelect={setSelectedLayerId}
+          onLayerUpdate={handleLayerUpdate}
+          onTextureUpdate={setTextureCanvas}
+        />
       </div>
     </div>
   )
