@@ -32,6 +32,7 @@ import { getModels, type ModelCategory } from "@/app/actions/models"
 import { formatPrice, getCurrencyData } from "@/lib/currency"
 import { getLiveCurrencyRate } from "@/app/actions/currency"
 import { detectUserCurrency } from "@/app/actions/location"
+import { useSearchParams, useRouter } from "next/navigation"
 
 
 interface DesignLayer {
@@ -839,6 +840,8 @@ const MODEL_PRESETS: Record<string, { intensity: number, cameraPos: [number, num
 }
 
 export default function ProductCustomizer() {
+  const searchParams = useSearchParams()
+  const router = useRouter()
   const [modelUrl, setModelUrl] = useState("/assets/3d/duck-draco.glb")
   const [currentCategory, setCurrentCategory] = useState<string>("default")
   const [isUploading, setIsUploading] = useState(false)
@@ -939,7 +942,34 @@ export default function ProductCustomizer() {
         try { setCustomPalette(JSON.parse(savedPalette)) } catch { setCustomPalette([]) }
       }
 
-      // Load Session
+      // 0. Check for Shared Link (Priority)
+      const shareData = searchParams?.get('share')
+      if (shareData) {
+        try {
+          const decoded = JSON.parse(atob(shareData))
+          if (decoded.c) setCustomization(decoded.c)
+          if (decoded.l) setLayers(decoded.l)
+          if (decoded.m) setModelUrl(decoded.m)
+
+          // Clear query param to clean URL
+          router.replace('/', { scroll: false })
+
+          toast.success("Design loaded from shared link! 🚀", {
+            duration: 5000,
+            style: { borderRadius: '10px', background: '#333', color: '#fff' }
+          })
+
+          // Trigger currency detection but skip local storage session load
+          detectUserCurrency().then(c => { /* ... */ })
+          getModels().then(setModelCategories)
+          return
+        } catch (e) {
+          console.error("Failed to parse share data", e)
+          toast.error("Invalid share link")
+        }
+      }
+
+      // Load Session (only if no share link)
       const savedSession = localStorage.getItem("productCustomizerSession")
       if (savedSession) {
         try {
@@ -1271,10 +1301,16 @@ export default function ProductCustomizer() {
 
 
   const handleShare = () => {
-    // In a real app, we would serialize the state to URL params here
-    navigator.clipboard.writeText(window.location.href)
-    toast.success("Link copied to clipboard!", {
-      icon: "🔗",
+    const payload = {
+      c: customization,
+      l: layers,
+      m: modelUrl
+    }
+    const encoded = btoa(JSON.stringify(payload))
+    const shareUrl = `${window.location.origin}?share=${encoded}`
+
+    navigator.clipboard.writeText(shareUrl)
+    toast.success("Shareable link copied! 🔗", {
       style: { borderRadius: '10px', background: '#333', color: '#fff' }
     })
   }
