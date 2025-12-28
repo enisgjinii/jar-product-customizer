@@ -947,6 +947,26 @@ export default function ProductCustomizer() {
     getModels().then(setModelCategories)
   }, [])
 
+  // Network Status Listeners
+  useEffect(() => {
+    const handleOnline = () => toast.success("Back online!", {
+      icon: '📶',
+      style: { borderRadius: '10px', background: '#333', color: '#fff' }
+    })
+    const handleOffline = () => toast.error("You are offline. Changes may not save.", {
+      icon: '📡',
+      style: { borderRadius: '10px', background: '#333', color: '#fff' }
+    })
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
+
   const filteredCategories = useMemo(() => {
     if (!searchQuery.trim()) return modelCategories
 
