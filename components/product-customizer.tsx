@@ -164,17 +164,24 @@ function Model({
     onMeshesReady?.(meshInfos)
   }, [normalizedScene, onMeshesReady])
 
-  // Update colors when customization changes
+  // Update colors and material properties when customization changes
   useEffect(() => {
     Object.values(meshes).forEach((mesh) => {
-      if (mesh.material && (mesh.material as THREE.MeshStandardMaterial).color) {
-        // Only update if not overridden
+      if (mesh.material) {
+        const mat = mesh.material as THREE.MeshStandardMaterial
+
+        // Update Color (if not overridden)
         if (!meshColorOverrides[mesh.uuid]) {
-          (mesh.material as THREE.MeshStandardMaterial).color.set(customization.color)
+          mat.color.set(customization.color)
         }
+
+        // Update Material Props
+        mat.roughness = customization.roughness
+        mat.metalness = customization.metalness
+        mat.needsUpdate = true
       }
     })
-  }, [customization.color, meshes, meshColorOverrides])
+  }, [customization.color, customization.roughness, customization.metalness, meshes, meshColorOverrides])
 
   // Determine target mesh (Plane or largest)
   const targetMesh = useMemo((): THREE.Mesh | null => {
@@ -853,6 +860,7 @@ export default function ProductCustomizer() {
 
   const STEPS = [
     { id: 'color', label: 'Color' },
+    { id: 'material', label: 'Material' },
     { id: 'models', label: 'Models' },
     { id: 'decor', label: 'Decor' },
     { id: 'export', label: 'Export' },
@@ -863,21 +871,19 @@ export default function ProductCustomizer() {
   const prevStep = () => setStepIndex(i => Math.max(i - 1, 0))
   const [customPalette, setCustomPalette] = useState<Array<{ name: string; hex: string; isFavorite?: boolean }>>([])
   const basePrice = 149.99
-  const [liveRates, setLiveRates] = useState<{ eur?: string, gbp?: string, jpy?: string }>({})
+  const [liveRates, setLiveRates] = useState<Record<string, string | undefined>>({})
 
   useEffect(() => {
     if (showMenu) {
-      Promise.all([
-        fetchConvertedPrice(basePrice, "EUR"),
-        fetchConvertedPrice(basePrice, "GBP"),
-        fetchConvertedPrice(basePrice, "JPY")
-      ]).then(([eur, gbp, jpy]) => {
-        setLiveRates({
-          eur: eur || undefined,
-          gbp: gbp || undefined,
-          jpy: jpy || undefined
+      const currencies = ["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "SGD", "KRW"]
+      Promise.all(currencies.map(c => fetchConvertedPrice(basePrice, c)))
+        .then((results) => {
+          const newRates: Record<string, string | undefined> = {}
+          currencies.forEach((c, i) => {
+            newRates[c] = results[i] || undefined
+          })
+          setLiveRates(newRates)
         })
-      })
     }
   }, [showMenu, basePrice])
 
@@ -1912,6 +1918,21 @@ export default function ProductCustomizer() {
             </div>
           )}
 
+          {/* MATERIAL STEP */}
+          {currentStep.id === 'material' && (
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground text-center">Select a finish</p>
+              <div className="flex items-center justify-center gap-2 md:gap-3 flex-wrap">
+                {MATERIAL_PRESETS.map(m => (
+                  <button key={m.id} onClick={() => setCustomization(p => ({ ...p, material: m.id as any, roughness: m.roughness, metalness: m.metalness }))}
+                    className={`px-4 py-2 rounded-full border-2 transition-all ${customization.material === m.id ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-border/50 text-muted-foreground hover:bg-muted'}`}>
+                    {m.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* MODELS STEP */}
           {currentStep.id === 'models' && (
             <div className="space-y-4">
@@ -2050,19 +2071,13 @@ export default function ProductCustomizer() {
 
           <div className="px-3 py-2 border-t border-border/10">
             <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-1">Live Pricing</p>
-            <div className="grid grid-cols-3 gap-1 text-center">
-              <div className="bg-muted/30 rounded p-1">
-                <div className="text-[10px] text-muted-foreground">EUR</div>
-                <div className="text-xs font-medium">{liveRates.eur || '...'}</div>
-              </div>
-              <div className="bg-muted/30 rounded p-1">
-                <div className="text-[10px] text-muted-foreground">GBP</div>
-                <div className="text-xs font-medium">{liveRates.gbp || '...'}</div>
-              </div>
-              <div className="bg-muted/30 rounded p-1">
-                <div className="text-[10px] text-muted-foreground">JPY</div>
-                <div className="text-xs font-medium">{liveRates.jpy || '...'}</div>
-              </div>
+            <div className="grid grid-cols-5 gap-1 text-center">
+              {["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "SGD", "KRW"].map(c => (
+                <div key={c} className="bg-muted/30 rounded p-1">
+                  <div className="text-[9px] text-muted-foreground">{c}</div>
+                  <div className="text-[10px] font-medium">{liveRates[c] || '...'}</div>
+                </div>
+              ))}
             </div>
           </div>
 
