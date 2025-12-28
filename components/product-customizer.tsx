@@ -3,7 +3,7 @@
 import type React from "react"
 
 import { Canvas, useThree, extend, useFrame, createPortal } from "@react-three/fiber"
-import { OrbitControls, PerspectiveCamera, Environment, useGLTF, ContactShadows, Html, Decal, Line, Billboard } from "@react-three/drei"
+import { OrbitControls, PerspectiveCamera, Environment, useGLTF, ContactShadows, Html, Decal, Line, Billboard, Bounds, Center } from "@react-three/drei"
 // @ts-ignore
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader"
 import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from "react"
@@ -730,23 +730,27 @@ function Scene({
 
 
       <Suspense fallback={null}>
-        <Model
-          modelUrl={modelUrl}
-          customization={customization}
-          textureCanvas={textureCanvas}
-          onTargetFound={onTargetFound}
-          meshColorOverrides={meshColorOverrides}
-          onMeshSelect={onMeshSelect}
-          onMeshesReady={onMeshesReady}
-          layers={layers}
-          selectedLayerId={selectedLayerId}
-          onLayerUpdate={onLayerUpdate}
-          onDragStateChange={setIsDragging}
-          onLayerDelete={onLayerDelete}
-          onLayerDuplicate={onLayerDuplicate}
-          onLayerSelect={onLayerSelect}
-        />
-        <CameraController modelUrl={modelUrl} />
+        <Bounds fit clip observe margin={1.2}>
+          <Center>
+            <Model
+              modelUrl={modelUrl}
+              customization={customization}
+              textureCanvas={textureCanvas}
+              onTargetFound={onTargetFound}
+              meshColorOverrides={meshColorOverrides}
+              onMeshSelect={onMeshSelect}
+              onMeshesReady={onMeshesReady}
+              layers={layers}
+              selectedLayerId={selectedLayerId}
+              onLayerUpdate={onLayerUpdate}
+              onDragStateChange={setIsDragging}
+              onLayerDelete={onLayerDelete}
+              onLayerDuplicate={onLayerDuplicate}
+              onLayerSelect={onLayerSelect}
+            />
+          </Center>
+        </Bounds>
+        {/* Bounds handles camera framing now, CameraController removed for Enterprise automation */}
       </Suspense>
     </>
   )
@@ -835,6 +839,17 @@ export default function ProductCustomizer() {
   const [autoRotate, setAutoRotate] = useState(false)
   const [stepIndex, setStepIndex] = useState(0) // Current step index (0 = color, 1 = material, etc.)
   const [showMenu, setShowMenu] = useState(false)
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
+
+  const scrollModels = (direction: 'left' | 'right') => {
+    if (scrollContainerRef.current) {
+      const scrollAmount = 300
+      scrollContainerRef.current.scrollBy({
+        left: direction === 'left' ? -scrollAmount : scrollAmount,
+        behavior: 'smooth'
+      })
+    }
+  }
 
   const STEPS = [
     { id: 'color', label: 'Color' },
@@ -1882,16 +1897,38 @@ export default function ProductCustomizer() {
 
           {/* MODELS STEP */}
           {currentStep.id === 'models' && (
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground text-center">Choose a product model</p>
-              <div className="flex items-center gap-2 md:gap-3 overflow-x-auto py-1 scrollbar-hide">
-                {filteredCategories.flatMap(c => c.models).map(m => (
-                  <button key={m.path} onClick={() => setModelUrl(m.path)}
-                    className={`flex flex-col items-center gap-1 px-2 md:px-4 py-2 md:py-3 rounded-xl shrink-0 transition-all border-2 min-w-[70px] md:min-w-[90px] ${modelUrl === m.path ? 'border-primary bg-primary/5' : 'border-transparent hover:bg-muted'}`}>
-                    <Box className={`w-5 h-5 md:w-6 md:h-6 ${modelUrl === m.path ? 'text-primary' : 'text-muted-foreground'}`} />
-                    <span className={`text-[9px] md:text-[10px] whitespace-nowrap ${modelUrl === m.path ? 'font-medium' : ''}`}>{m.name}</span>
-                  </button>
-                ))}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between px-2">
+                <p className="text-xs text-muted-foreground font-medium">Choose a model</p>
+                <span className="text-[10px] font-bold px-2 py-1 bg-secondary text-secondary-foreground rounded-full">
+                  {filteredCategories.flatMap(c => c.models).length} Models
+                </span>
+              </div>
+
+              <div className="relative group/scroller">
+                {/* Left Scroll Button */}
+                <button onClick={() => scrollModels('left')}
+                  className="absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-background/80 shadow-lg border border-border flex items-center justify-center opacity-0 group-hover/scroller:opacity-100 transition-opacity disabled:opacity-0 -ml-3 md:-ml-4">
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+
+                <div ref={scrollContainerRef} className="flex items-center gap-2 md:gap-3 overflow-x-auto py-2 scrollbar-hide snap-x snap-mandatory px-2 -mx-2 scroll-smooth">
+                  {filteredCategories.flatMap(c => c.models).map(m => (
+                    <button key={m.path} onClick={() => setModelUrl(m.path)}
+                      className={`snap-start flex flex-col items-center gap-2 px-3 py-3 rounded-2xl shrink-0 transition-all border-2 min-w-[80px] md:min-w-[100px] group ${modelUrl === m.path ? 'border-primary bg-primary/5 shadow-sm scale-105' : 'border-transparent hover:bg-muted/50'}`}>
+                      <div className={`p-2 rounded-full ${modelUrl === m.path ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground group-hover:text-foreground'}`}>
+                        <Box className="w-5 h-5 md:w-6 md:h-6" />
+                      </div>
+                      <span className={`text-[9px] md:text-[10px] whitespace-nowrap ${modelUrl === m.path ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>{m.name}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Right Scroll Button */}
+                <button onClick={() => scrollModels('right')}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-background/80 shadow-lg border border-border flex items-center justify-center opacity-0 group-hover/scroller:opacity-100 transition-opacity -mr-3 md:-mr-4">
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
             </div>
           )}
@@ -1938,24 +1975,24 @@ export default function ProductCustomizer() {
         </div>
 
         {/* Navigation Bar */}
-        <div className="flex items-center justify-between px-3 md:px-6 py-2 md:py-3 bg-muted/30">
-          {/* Step Indicator Pills */}
-          <div className="hidden sm:flex items-center gap-1">
-            {STEPS.map((step, i) => (
-              <button key={step.id} onClick={() => setStepIndex(i)}
-                className={`px-2 py-1 rounded-full text-[10px] transition-all ${stepIndex === i ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'}`}>
-                {step.label}
-              </button>
-            ))}
+        <div className="relative flex items-center justify-between px-3 md:px-6 py-2 md:py-3 bg-muted/30">
+          {/* Left: Step Indicator Pills or Collapse */}
+          <div className="flex-1 flex items-center justify-start z-10">
+            <div className="hidden sm:flex items-center gap-1">
+              {STEPS.map((step, i) => (
+                <button key={step.id} onClick={() => setStepIndex(i)}
+                  className={`px-2 py-1 rounded-full text-[10px] transition-all ${stepIndex === i ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'}`}>
+                  {step.label}
+                </button>
+              ))}
+            </div>
+            <button className="sm:hidden w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted">
+              <ChevronDown className="w-5 h-5" />
+            </button>
           </div>
 
-          {/* Mobile: Collapse Button */}
-          <button className="sm:hidden w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted">
-            <ChevronDown className="w-5 h-5" />
-          </button>
-
-          {/* Step Navigation Arrows */}
-          <div className="flex items-center gap-3 md:gap-6">
+          {/* Center: Step Navigation (Absolute Centered) */}
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-3 md:gap-6 z-20">
             <button onClick={prevStep} disabled={stepIndex === 0}
               className={`w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full border border-border/50 hover:bg-muted transition-all ${stepIndex === 0 ? 'opacity-30 cursor-not-allowed' : ''}`}>
               <ChevronLeft className="w-4 h-4 md:w-5 md:h-5" />
@@ -1970,38 +2007,39 @@ export default function ProductCustomizer() {
             </button>
           </div>
 
-          {/* Menu Button */}
-          <button onClick={() => setShowMenu(!showMenu)} className="flex items-center gap-1 px-2 md:px-3 py-1.5 md:py-2 rounded-full hover:bg-muted border border-border/50">
-            <Menu className="w-4 h-4" />
-            <span className="text-xs md:text-sm hidden sm:inline">Menu</span>
-          </button>
+          {/* Right: Menu Button */}
+          <div className="flex-1 flex items-center justify-end z-10">
+            <button onClick={() => setShowMenu(!showMenu)} className="flex items-center gap-1 px-2 md:px-3 py-1.5 md:py-2 rounded-full hover:bg-muted border border-border/50">
+              <Menu className="w-4 h-4" />
+              <span className="text-xs md:text-sm hidden sm:inline">Menu</span>
+            </button>
+          </div>
         </div>
+
       </div>
 
-      {/* Menu Overlay */}
+      {/* Compact Menu Popover (Fixed Position) */}
       {showMenu && (
-        <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm flex flex-col">
-          <div className="flex items-center justify-between p-4 border-b">
-            <h2 className="text-lg font-semibold">Menu</h2>
-            <Button variant="ghost" size="icon" onClick={() => setShowMenu(false)}><X className="w-5 h-5" /></Button>
-          </div>
-          <div className="flex-1 p-4 space-y-2 overflow-auto">
+        <div className="fixed bottom-48 right-4 md:right-8 lg:right-16 z-[60] w-56 bg-card/95 backdrop-blur-xl rounded-2xl border border-border/50 shadow-2xl overflow-hidden animate-in slide-in-from-bottom-2 fade-in">
+          <div className="p-2 space-y-1">
             {STEPS.map((step, i) => (
               <button key={step.id} onClick={() => { setStepIndex(i); setShowMenu(false); }}
-                className={`w-full text-left p-4 rounded-lg flex items-center justify-between ${stepIndex === i ? 'bg-muted' : 'hover:bg-muted/50'}`}>
-                <span className="font-medium">{step.label}</span>
-                <span className="text-xs text-muted-foreground">{i + 1}/{STEPS.length}</span>
+                className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between transition-colors ${stepIndex === i ? 'bg-primary/10 text-primary font-medium' : 'hover:bg-muted text-muted-foreground'}`}>
+                <span className="text-sm">{step.label}</span>
+                {stepIndex === i && <div className="w-1.5 h-1.5 rounded-full bg-primary" />}
               </button>
             ))}
           </div>
-          <div className="p-4 border-t">
-            <Button onClick={handleAddToCart} disabled={isAddingToCart} className="w-full h-12">
-              {isAddingToCart ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <ShoppingCart className="w-5 h-5 mr-2" />}
-              Secure Checkout • {formatPrice(basePrice, locale)}
+          <div className="p-2 border-t border-border/10 bg-muted/20">
+            <Button onClick={handleAddToCart} disabled={isAddingToCart} size="sm" className="w-full rounded-xl h-10 font-medium">
+              {isAddingToCart ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <ShoppingCart className="w-4 h-4 mr-2" />}
+              Checkout • {formatPrice(basePrice, locale)}
             </Button>
           </div>
         </div>
       )}
+
+
       {/* Hidden Texture Editor for generating canvas */}
       <div className="absolute top-0 left-0 opacity-0 pointer-events-none w-0 h-0 overflow-hidden">
         <TextureEditor
