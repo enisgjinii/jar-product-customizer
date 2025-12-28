@@ -863,6 +863,9 @@ export default function ProductCustomizer() {
   const [selectedMeshId, setSelectedMeshId] = useState<string | null>(null)
   const [meshColorOverrides, setMeshColorOverrides] = useState<Record<string, string>>({})
 
+  // Layers State
+  const [layers, setLayers] = useState<DesignLayer[]>([])
+
   // Models State
   const [modelCategories, setModelCategories] = useState<ModelCategory[]>([])
   const [searchQuery, setSearchQuery] = useState("")
@@ -911,17 +914,49 @@ export default function ProductCustomizer() {
     }
   }, [showMenu, basePrice])
 
-  // Auto-Detect Currency on Mount
+  // Auto-Save Effect
   useEffect(() => {
-    // 1. Browser Locale
+    if (typeof window !== "undefined") {
+      const sessionData = {
+        customization,
+        layers,
+        modelUrl,
+        timestamp: Date.now()
+      }
+      localStorage.setItem("productCustomizerSession", JSON.stringify(sessionData))
+    }
+  }, [customization, layers, modelUrl])
+
+  // Restoration & Auto-Detect Currency on Mount
+  useEffect(() => {
+    // 1. Session Restoration
     if (typeof window !== "undefined") {
       setLocale(navigator.language)
-      const saved = localStorage.getItem("customColorPalette")
-      if (saved) {
+
+      // Load Palette
+      const savedPalette = localStorage.getItem("customColorPalette")
+      if (savedPalette) {
+        try { setCustomPalette(JSON.parse(savedPalette)) } catch { setCustomPalette([]) }
+      }
+
+      // Load Session
+      const savedSession = localStorage.getItem("productCustomizerSession")
+      if (savedSession) {
         try {
-          setCustomPalette(JSON.parse(saved))
-        } catch {
-          setCustomPalette([])
+          const session = JSON.parse(savedSession)
+          // valid if less than 7 days old
+          if (Date.now() - session.timestamp < 7 * 24 * 60 * 60 * 1000) {
+            if (session.customization) setCustomization(session.customization)
+            if (session.layers) setLayers(session.layers)
+            if (session.modelUrl) setModelUrl(session.modelUrl)
+
+            toast.success("Resumed your previous session", {
+              icon: '↩️',
+              style: { borderRadius: '10px', background: '#333', color: '#fff' }
+            })
+          }
+        } catch (e) {
+          console.error("Failed to restore session", e)
         }
       }
     }
@@ -1013,7 +1048,7 @@ export default function ProductCustomizer() {
 
   // Design/Texture Layers State
   const TEXTURE_SIZE = 1024
-  const [layers, setLayers] = useState<DesignLayer[]>([])
+  // Layers state moved to top
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null)
   const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(null)
   const textureEditorRef = useRef<any>(null)
