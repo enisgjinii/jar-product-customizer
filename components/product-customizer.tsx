@@ -231,51 +231,64 @@ function Model({
     return largestPlane || target
   }, [normalizedScene])
 
-  // Create a shell mesh for decals to float on top of the original model
-  // This preserves original materials while allowing transparent decals
-  useEffect(() => {
-    if (targetMesh && textureCanvas) {
-      // Initialize textureRef if needed
-      if (!textureRef.current || !textureRef.current.image) {
-        textureRef.current = new THREE.CanvasTexture(textureCanvas)
-        textureRef.current.colorSpace = THREE.SRGBColorSpace
-        textureRef.current.flipY = false
-        textureRef.current.magFilter = THREE.LinearFilter
-        textureRef.current.minFilter = THREE.LinearFilter
-      } else {
-        // Update existing texture canvas
-        textureRef.current.image = textureCanvas
-      }
-      textureRef.current.needsUpdate = true
 
-      // Attach shell to targetMesh if not already there
-      let shell = targetMesh.children.find(c => c.name === 'DecalShell') as THREE.Mesh
-      if (!shell) {
-        shell = new THREE.Mesh(
-          targetMesh.geometry.clone(),
-          new THREE.MeshStandardMaterial({
-            transparent: true,
-            map: textureRef.current,
-            depthWrite: false, // Important for transparency sorting
-            polygonOffset: true,
-            polygonOffsetFactor: -1, // Pull towards camera slightly
-            roughness: 1, // Neutral
-            metalness: 0
-          })
-        )
-        shell.name = 'DecalShell'
-        // Slight scale up to avoid z-fighting on curved surfaces where logic offset might fail
-        shell.scale.setScalar(1.001)
-        targetMesh.add(shell)
-      } else {
-        const mat = shell.material as THREE.MeshStandardMaterial
-        if (mat.map !== textureRef.current) {
-          mat.map = textureRef.current
-          mat.needsUpdate = true
+  // Split Effect: Shell Lifecycle (Stable & Idempotent)
+  useEffect(() => {
+    if (!targetMesh) return
+
+    // IMPORTANT: Check if shell already exists (React Strict Mode can run effects twice)
+    let existingShell = targetMesh.children.find(c => c.name === 'DecalShell') as THREE.Mesh | undefined
+    if (existingShell) {
+      // Shell already exists, do nothing on mount
+      return () => { } // No cleanup needed for existing shell in this effect instance
+    }
+
+    const shell = new THREE.Mesh(
+      targetMesh.geometry.clone(),
+      new THREE.MeshStandardMaterial({
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        roughness: 1,
+        metalness: 0
+      })
+    )
+    shell.name = 'DecalShell'
+    shell.scale.setScalar(1.001)
+    targetMesh.add(shell)
+
+    return () => {
+      if (targetMesh && shell) {
+        targetMesh.remove(shell)
+        shell.geometry.dispose()
+        if (shell.material) {
+          const m = shell.material as THREE.MeshStandardMaterial
+          if (m.map) m.map.dispose()
+          m.dispose()
         }
       }
+    }
+  }, [targetMesh])
 
+  // Split Effect: Texture Update (Dynamic)
+  useEffect(() => {
+    if (!targetMesh || !textureCanvas) return
 
+    const shell = targetMesh.children.find(c => c.name === 'DecalShell') as THREE.Mesh
+    if (shell && shell.material) {
+      const mat = shell.material as THREE.MeshStandardMaterial
+      if (!mat.map) {
+        mat.map = new THREE.CanvasTexture(textureCanvas)
+        mat.map.colorSpace = THREE.SRGBColorSpace
+        mat.map.flipY = false
+        mat.map.magFilter = THREE.LinearFilter
+        mat.map.minFilter = THREE.LinearFilter
+      } else {
+        mat.map.image = textureCanvas
+      }
+      mat.map.needsUpdate = true
+      mat.needsUpdate = true
     }
   }, [targetMesh, textureCanvas])
 
@@ -1330,7 +1343,23 @@ export default function ProductCustomizer() {
       {/* 3D Viewer - Full Screen */}
       <div className="flex-1 relative bg-gradient-to-b from-muted/50 to-muted pb-32">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-background/50 via-background/20 to-transparent pointer-events-none" />
-        <Canvas shadows gl={{ preserveDrawingBuffer: true }}>
+        <Canvas
+          shadows
+          gl={{ preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
+          frameloop="demand"
+          onCreated={({ gl }) => {
+            // Handle context loss gracefully
+            gl.domElement.addEventListener('webglcontextlost', (e) => {
+              e.preventDefault()
+              console.warn('[WebGL] Context lost, attempting recovery...')
+              toast.error("Graphics reset. Please refresh if issues persist.", { duration: 5000 })
+            })
+            gl.domElement.addEventListener('webglcontextrestored', () => {
+              console.log('[WebGL] Context restored!')
+              toast.success("Graphics restored!")
+            })
+          }}
+        >
           <Scene
             modelUrl={modelUrl}
             customization={customization}

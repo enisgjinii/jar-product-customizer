@@ -76,7 +76,7 @@ export const TextureEditor = forwardRef<{
 
     useEffect(() => {
         if (stageRef.current) {
-            // Wait longer for images to load and render
+            // Wait longer for images to load and render - increased to reduce memory pressure
             const timer = setTimeout(() => {
                 if (stageRef.current) {
                     const canvas = stageRef.current.toCanvas({
@@ -86,7 +86,7 @@ export const TextureEditor = forwardRef<{
                     console.log('[CANVAS DEBUG] Canvas generated:', canvas.width, 'x', canvas.height)
                     onTextureUpdate(canvas)
                 }
-            }, 100)
+            }, 500)
             return () => clearTimeout(timer)
         }
     }, [layers, onTextureUpdate])
