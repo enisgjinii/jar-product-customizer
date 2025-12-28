@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 
 import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video, Copy, RotateCw, ChevronDown, X, Palette, Layers, ChevronLeft, ChevronRight, Menu, Share2 } from "lucide-react"
+import { ModeToggle } from "@/components/ui/mode-toggle"
 
 import { addToCart } from "@/app/actions/cart"
 import { useToast } from "@/hooks/use-toast"
@@ -46,12 +47,14 @@ interface DesignLayer {
 
 interface CustomizationState {
   color: string
-  material: "standard" | "metallic" | "matte"
+  material: string
   roughness: number
   metalness: number
   useGradient: boolean
   gradient?: { stops: Array<{ color: string; position: number }>; angle: number }
 }
+
+
 
 interface MeshInfo {
   id: string
@@ -62,6 +65,11 @@ interface MeshInfo {
 const createTextTexture = (text: string, color: string, font: string = "Arial") => {
   const canvas = document.createElement("canvas")
   const ctx = canvas.getContext("2d")
+  if (!ctx) return "" // Return empty string or handle error appropriately
+
+  // Canvas size - increased for better quality
+  canvas.width = 1024
+  canvas.height = 1024
   if (!ctx) return ""
 
   // Set canvas size (large enough for quality)
@@ -806,6 +814,19 @@ const COLOR_OPTIONS = [
   { name: "Pink", hex: "#ec4899" },
 ]
 
+const MATERIALS = [
+  { id: "standard", label: "Standard", roughness: 0.5, metalness: 0.0 },
+  { id: "matte", label: "Matte", roughness: 1.0, metalness: 0.0 },
+  { id: "glossy", label: "Glossy", roughness: 0.1, metalness: 0.0 },
+  { id: "metallic", label: "Metallic", roughness: 0.2, metalness: 1.0 },
+  { id: "chrome", label: "Chrome", roughness: 0.0, metalness: 1.0 },
+  { id: "brushed", label: "Brushed", roughness: 0.5, metalness: 0.8 },
+  { id: "satin", label: "Satin", roughness: 0.3, metalness: 0.2 },
+  { id: "ceramic", label: "Ceramic", roughness: 0.1, metalness: 0.1 },
+  { id: "rubber", label: "Rubber", roughness: 0.9, metalness: 0.0 },
+  { id: "hard_plastic", label: "Hard Plastic", roughness: 0.4, metalness: 0.1 },
+]
+
 const MODEL_PRESETS: Record<string, { intensity: number, cameraPos: [number, number, number], env: string }> = {
   "default": { intensity: 0.5, cameraPos: [3, 2, 5], env: "city" },
   "13 DRAM GLB": { intensity: 0.7, cameraPos: [2, 1.5, 3], env: "apartment" },
@@ -1082,7 +1103,7 @@ export default function ProductCustomizer() {
         modelUrl,
         category: currentCategory,
         color: customization.color,
-        material: customization.material,
+        material: customization.material as any,
         roughness: customization.roughness,
         metalness: customization.metalness,
         // Convert layers to 'decals' format for shopify storage (re-using structure loosely)
@@ -1200,6 +1221,9 @@ export default function ProductCustomizer() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
+      <div className="absolute top-4 left-4 z-50">
+        <ModeToggle />
+      </div>
       {/* 3D Viewer - Full Screen */}
       <div className="flex-1 relative bg-gradient-to-b from-muted/50 to-muted pb-32">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-background/50 via-background/20 to-transparent pointer-events-none" />
@@ -1609,7 +1633,7 @@ export default function ProductCustomizer() {
                     }))
                     window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
                   }}
-                  material={customization.material}
+                  material={customization.material as any}
                 />
               </div>
             </TabsContent>
@@ -1925,11 +1949,24 @@ export default function ProductCustomizer() {
           {currentStep.id === 'material' && (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground text-center">Select a finish</p>
-              <div className="flex items-center justify-center gap-2 md:gap-3 flex-wrap">
-                {MATERIAL_PRESETS.map(m => (
-                  <button key={m.id} onClick={() => setCustomization(p => ({ ...p, material: m.id as any, roughness: m.roughness, metalness: m.metalness }))}
-                    className={`px-4 py-2 rounded-full border-2 transition-all ${customization.material === m.id ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-border/50 text-muted-foreground hover:bg-muted'}`}>
-                    {m.name}
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 px-1 scrollbar-hide snap-x">
+                {MATERIALS.map(mat => (
+                  <button key={mat.id} onClick={() => setCustomization(p => ({ ...p, material: mat.id, roughness: mat.roughness, metalness: mat.metalness }))}
+                    className={`snap-start flex flex-col items-center gap-2 px-4 py-3 rounded-2xl shrink-0 border-2 transition-all min-w-[80px] ${customization.material === mat.id
+                      ? 'border-primary bg-primary/5 shadow-sm scale-105'
+                      : 'border-transparent hover:bg-muted/50'
+                      }`}
+                  >
+                    <div className={`w-8 h-8 rounded-full shadow-sm border ${customization.material === mat.id ? 'ring-2 ring-primary ring-offset-2' : ''
+                      }`} style={{
+                        background: mat.metalness > 0.5
+                          ? `linear-gradient(135deg, #eee 0%, #999 50%, #eee 100%)`
+                          : mat.roughness > 0.5
+                            ? '#e5e5e5'
+                            : `linear-gradient(135deg, #fff 0%, #f0f0f0 100%)`,
+                        filter: mat.roughness > 0.5 ? 'contrast(0.9)' : 'contrast(1.1)'
+                      }} />
+                    <span className={`text-[10px] whitespace-nowrap ${customization.material === mat.id ? 'font-bold' : 'text-muted-foreground'}`}>{mat.label}</span>
                   </button>
                 ))}
               </div>
