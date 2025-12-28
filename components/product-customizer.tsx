@@ -12,7 +12,8 @@ import { Card } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
-import { Slider } from "@/components/ui/slider"
+import { Skeleton } from "@/components/ui/skeleton"
+
 import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video, Copy, RotateCw, ChevronDown, X, Palette, Layers, ChevronLeft, ChevronRight, Menu, Share2 } from "lucide-react"
 
 import { addToCart } from "@/app/actions/cart"
@@ -737,7 +738,7 @@ function Scene({
       <ContactShadows position={[0, -2, 0]} opacity={0.4} scale={10} blur={2.5} far={10} />
 
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<Html center><div className="flex flex-col items-center gap-2"><Loader2 className="w-8 h-8 animate-spin text-foreground" /><span className="text-xs font-medium text-muted-foreground">Loading 3D Model...</span></div></Html>}>
         <Bounds fit clip observe margin={1.2}>
           <Center>
             <Model
@@ -1953,15 +1954,24 @@ export default function ProductCustomizer() {
                 </button>
 
                 <div ref={scrollContainerRef} className="flex items-center gap-2 md:gap-3 overflow-x-auto py-2 scrollbar-hide snap-x snap-mandatory px-2 -mx-2 scroll-smooth">
-                  {filteredCategories.flatMap(c => c.models).map(m => (
-                    <button key={m.path} onClick={() => setModelUrl(m.path)}
-                      className={`snap-start flex flex-col items-center gap-2 px-3 py-3 rounded-2xl shrink-0 transition-all border-2 min-w-[80px] md:min-w-[100px] group ${modelUrl === m.path ? 'border-primary bg-primary/5 shadow-sm scale-105' : 'border-transparent hover:bg-muted/50'}`}>
-                      <div className={`p-2 rounded-full ${modelUrl === m.path ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground group-hover:text-foreground'}`}>
-                        <Box className="w-5 h-5 md:w-6 md:h-6" />
+                  {modelCategories.length === 0 ? (
+                    Array.from({ length: 6 }).map((_, i) => (
+                      <div key={i} className="snap-start flex flex-col items-center gap-2 px-3 py-3 shrink-0 min-w-[80px] md:min-w-[100px]">
+                        <Skeleton className="w-10 h-10 md:w-12 md:h-12 rounded-full" />
+                        <Skeleton className="w-16 h-2 rounded-full" />
                       </div>
-                      <span className={`text-[9px] md:text-[10px] whitespace-nowrap ${modelUrl === m.path ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>{m.name}</span>
-                    </button>
-                  ))}
+                    ))
+                  ) : (
+                    filteredCategories.flatMap(c => c.models).map(m => (
+                      <button key={m.path} onClick={() => setModelUrl(m.path)}
+                        className={`snap-start flex flex-col items-center gap-2 px-3 py-3 rounded-2xl shrink-0 transition-all border-2 min-w-[80px] md:min-w-[100px] group ${modelUrl === m.path ? 'border-primary bg-primary/5 shadow-sm scale-105' : 'border-transparent hover:bg-muted/50'}`}>
+                        <div className={`p-2 rounded-full ${modelUrl === m.path ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground group-hover:text-foreground'}`}>
+                          <Box className="w-5 h-5 md:w-6 md:h-6" />
+                        </div>
+                        <span className={`text-[9px] md:text-[10px] whitespace-nowrap ${modelUrl === m.path ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>{m.name}</span>
+                      </button>
+                    ))
+                  )}
                 </div>
 
                 {/* Right Scroll Button */}
@@ -2077,7 +2087,11 @@ export default function ProductCustomizer() {
               {["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "SGD", "KRW"].map(c => (
                 <div key={c} className="bg-muted/30 rounded px-2 py-1.5 flex items-center justify-between">
                   <span className="text-[10px] font-bold text-muted-foreground">{c}</span>
-                  <span className="text-xs font-medium tabular-nums">{liveRates[c] || '...'}</span>
+                  {liveRates[c] ? (
+                    <span className="text-xs font-medium tabular-nums">{liveRates[c]}</span>
+                  ) : (
+                    <Skeleton className="h-3 w-12 bg-muted-foreground/20 rounded-sm" />
+                  )}
                 </div>
               ))}
             </div>
