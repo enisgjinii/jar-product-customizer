@@ -1222,7 +1222,10 @@ export default function ProductCustomizer() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
-      <div className="absolute top-4 left-4 z-50">
+      <div className="absolute top-4 left-4 z-50 flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-card/50 backdrop-blur-md border border-border/50 shadow-sm flex items-center justify-center overflow-hidden transition-transform hover:scale-105 duration-300">
+          <img src="/icon.png" alt="Logo" className="w-full h-full object-cover" />
+        </div>
         <ModeToggle />
       </div>
       {/* 3D Viewer - Full Screen */}
