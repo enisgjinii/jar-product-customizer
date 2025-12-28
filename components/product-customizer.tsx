@@ -26,7 +26,8 @@ import { ColorHistory } from "@/components/ui/color-history"
 import * as THREE from "three"
 import { TextureEditor } from "@/components/texture-editor"
 import { getModels, type ModelCategory } from "@/app/actions/models"
-import { formatPrice, getCurrencyData, fetchConvertedPrice } from "@/lib/currency"
+import { formatPrice, getCurrencyData } from "@/lib/currency"
+import { getLiveCurrencyRate } from "@/app/actions/currency"
 
 
 interface DesignLayer {
@@ -876,7 +877,8 @@ export default function ProductCustomizer() {
   useEffect(() => {
     if (showMenu) {
       const currencies = ["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "SGD", "KRW"]
-      Promise.all(currencies.map(c => fetchConvertedPrice(basePrice, c)))
+      // Fetch concurrently from server action (Base 1 USD for reference rates)
+      Promise.all(currencies.map(c => getLiveCurrencyRate(1, c)))
         .then((results) => {
           const newRates: Record<string, string | undefined> = {}
           currencies.forEach((c, i) => {
@@ -2058,7 +2060,7 @@ export default function ProductCustomizer() {
 
       {/* Compact Menu Popover (Fixed Position) */}
       {showMenu && (
-        <div className="fixed bottom-48 right-4 md:right-8 lg:right-16 z-[60] w-56 bg-card/95 backdrop-blur-xl rounded-2xl border border-border/50 shadow-2xl overflow-hidden animate-in slide-in-from-bottom-2 fade-in">
+        <div className="fixed bottom-48 right-4 md:right-8 lg:right-16 z-[60] w-72 bg-card/95 backdrop-blur-xl rounded-2xl border border-border/50 shadow-2xl overflow-hidden animate-in slide-in-from-bottom-2 fade-in">
           <div className="p-2 space-y-1">
             {STEPS.map((step, i) => (
               <button key={step.id} onClick={() => { setStepIndex(i); setShowMenu(false); }}
@@ -2070,12 +2072,12 @@ export default function ProductCustomizer() {
           </div>
 
           <div className="px-3 py-2 border-t border-border/10">
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-1">Live Pricing</p>
-            <div className="grid grid-cols-5 gap-1 text-center">
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-2">Live Rates (1 USD)</p>
+            <div className="grid grid-cols-2 gap-2">
               {["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "SGD", "KRW"].map(c => (
-                <div key={c} className="bg-muted/30 rounded p-1">
-                  <div className="text-[9px] text-muted-foreground">{c}</div>
-                  <div className="text-[10px] font-medium">{liveRates[c] || '...'}</div>
+                <div key={c} className="bg-muted/30 rounded px-2 py-1.5 flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-muted-foreground">{c}</span>
+                  <span className="text-xs font-medium tabular-nums">{liveRates[c] || '...'}</span>
                 </div>
               ))}
             </div>
