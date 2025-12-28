@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useEffect, useRef, forwardRef, useImperativeHandle } from 'react'
-import { Stage, Layer, Image as KonvaImage, Text as KonvaText, Rect as KonvaRect, Circle as KonvaCircle, Group as KonvaGroup } from 'react-konva'
+import { Stage, Layer, Image as KonvaImage, Text as KonvaText, Rect as KonvaRect, Circle as KonvaCircle, Group as KonvaGroup, Path as KonvaPath } from 'react-konva'
 import useImage from 'use-image'
 import Konva from 'konva'
 
@@ -108,7 +108,7 @@ export const TextureEditor = forwardRef<{
                 onTouchStart={checkDeselect}
                 ref={stageRef}
             >
-                <Layer>
+                <Layer scaleX={width / 1024} scaleY={height / 1024}>
 
                     {layers.map((layer, i) => {
                         const isSelected = layer.id === selectedLayerId
@@ -148,8 +148,8 @@ export const TextureEditor = forwardRef<{
                                 <URLImage
                                     key={layer.id}
                                     src={layer.content}
-                                    width={200}
-                                    height={200}
+                                    width={300}
+                                    height={300}
                                     {...sharedProps}
                                 />
                             )
@@ -171,17 +171,18 @@ export const TextureEditor = forwardRef<{
                         }
                     })}
 
+
                     {/* Rendering Custom Controls for Selected Layer */}
                     {layers.map((layer) => {
                         if (layer.id !== selectedLayerId) return null
 
                         // Calculate dimensions
-                        const width = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.content.length * 0.6 * layer.scale
-                        const height = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.scale
+                        const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
+                        const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
 
                         const halfW = width / 2
                         const halfH = height / 2
-                        const controlRadius = 20 // Pixel size for controls on texture
+                        const controlRadius = 40 // Visual radius
 
                         return (
                             <KonvaGroup
@@ -197,64 +198,127 @@ export const TextureEditor = forwardRef<{
                                     width={width}
                                     height={height}
                                     stroke="#3b82f6"
-                                    strokeWidth={2}
-                                    dash={[10, 5]}
+                                    strokeWidth={3}
+                                    dash={[15, 10]}
+                                    shadowColor="black"
+                                    shadowBlur={10}
+                                    shadowOpacity={0.3}
                                 />
 
-                                {/* Top-Left: Duplicate */}
+                                {/* Top-Left: Duplicate (Purple) */}
                                 <KonvaGroup x={-halfW} y={-halfH}>
-                                    <KonvaCircle radius={controlRadius} fill="#7c3aed" stroke="white" strokeWidth={2} />
-                                    <KonvaText
-                                        text="+"
-                                        fontSize={24}
-                                        fill="white"
-                                        offsetX={8}
-                                        offsetY={12}
-                                        fontStyle="bold"
+                                    <KonvaCircle
+                                        radius={controlRadius}
+                                        fill="#7c3aed"
+                                        stroke="white"
+                                        strokeWidth={4}
+                                        shadowColor="black"
+                                        shadowBlur={10}
+                                        shadowOpacity={0.4}
+                                        shadowOffset={{ x: 2, y: 2 }}
+                                    />
+                                    <KonvaPath
+                                        data="M15 12h-6m3-3v6" // Plus
+                                        x={-12}
+                                        y={-12}
+                                        stroke="white"
+                                        strokeWidth={4}
+                                        scaleX={1.5}
+                                        scaleY={1.5}
+                                        lineCap="round"
+                                        lineJoin="round"
                                     />
                                 </KonvaGroup>
 
-                                {/* Top-Right: Rotate */}
+                                {/* Top-Right: Rotate (Blue) */}
                                 <KonvaGroup x={halfW} y={-halfH}>
-                                    <KonvaCircle radius={controlRadius} fill="#2563eb" stroke="white" strokeWidth={2} />
-                                    <KonvaText
-                                        text="↻"
-                                        fontSize={24}
-                                        fill="white"
-                                        offsetX={10}
-                                        offsetY={12}
-                                        fontStyle="bold"
+                                    <KonvaCircle
+                                        radius={controlRadius}
+                                        fill="#2563eb"
+                                        stroke="white"
+                                        strokeWidth={4}
+                                        shadowColor="black"
+                                        shadowBlur={10}
+                                        shadowOpacity={0.4}
+                                        shadowOffset={{ x: 2, y: 2 }}
+                                    />
+                                    <KonvaPath
+                                        data="M21 12a9 9 0 1 1-2.74-6.97" // Rotate arc
+                                        x={-12}
+                                        y={-12}
+                                        stroke="white"
+                                        strokeWidth={3}
+                                        scaleX={1}
+                                        scaleY={1}
+                                        lineCap="round"
+                                        lineJoin="round"
+                                    />
+                                    <KonvaPath
+                                        data="M21 12v-5h-5" // Arrowhead
+                                        x={-12}
+                                        y={-12}
+                                        stroke="white"
+                                        strokeWidth={3}
+                                        scaleX={1}
+                                        scaleY={1}
+                                        lineCap="round"
+                                        lineJoin="round"
                                     />
                                 </KonvaGroup>
 
-                                {/* Bottom-Left: Delete */}
+                                {/* Bottom-Left: Delete (Red) */}
                                 <KonvaGroup x={-halfW} y={halfH}>
-                                    <KonvaCircle radius={controlRadius} fill="#dc2626" stroke="white" strokeWidth={2} />
-                                    <KonvaText
-                                        text="×"
-                                        fontSize={24}
-                                        fill="white"
-                                        offsetX={8}
-                                        offsetY={12}
-                                        fontStyle="bold"
+                                    <KonvaCircle
+                                        radius={controlRadius}
+                                        fill="#dc2626"
+                                        stroke="white"
+                                        strokeWidth={4}
+                                        shadowColor="black"
+                                        shadowBlur={10}
+                                        shadowOpacity={0.4}
+                                        shadowOffset={{ x: 2, y: 2 }}
+                                    />
+                                    <KonvaPath
+                                        data="M18 6L6 18M6 6l12 12" // X
+                                        x={-12}
+                                        y={-12}
+                                        stroke="white"
+                                        strokeWidth={3}
+                                        scaleX={1}
+                                        scaleY={1}
+                                        lineCap="round"
+                                        lineJoin="round"
                                     />
                                 </KonvaGroup>
 
-                                {/* Bottom-Right: Scale */}
+                                {/* Bottom-Right: Scale (Gray) */}
                                 <KonvaGroup x={halfW} y={halfH}>
-                                    <KonvaCircle radius={controlRadius} fill="#4b5563" stroke="white" strokeWidth={2} />
-                                    <KonvaText
-                                        text="⤡"
-                                        fontSize={24}
-                                        fill="white"
-                                        offsetX={10}
-                                        offsetY={12}
-                                        fontStyle="bold"
+                                    <KonvaCircle
+                                        radius={controlRadius}
+                                        fill="#4b5563"
+                                        stroke="white"
+                                        strokeWidth={4}
+                                        shadowColor="black"
+                                        shadowBlur={10}
+                                        shadowOpacity={0.4}
+                                        shadowOffset={{ x: 2, y: 2 }}
+                                    />
+                                    <KonvaPath
+                                        data="M15 3h6v6M14 10l6.1-6.1M9 21H3v-6M10 14l-6.1 6.1" // Resize
+                                        x={-12}
+                                        y={-12}
+                                        stroke="white"
+                                        strokeWidth={3}
+                                        scaleX={1}
+                                        scaleY={1}
+                                        lineCap="round"
+                                        lineJoin="round"
                                     />
                                 </KonvaGroup>
                             </KonvaGroup>
                         )
                     })}
+
                 </Layer>
             </Stage>
         </div>

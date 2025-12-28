@@ -108,10 +108,10 @@ function Model({
   onDragStateChange: (isDragging: boolean) => void
   onLayerDelete: (id: string) => void
   onLayerDuplicate: (id: string) => void
-  onLayerSelect: (id: string) => void
+  onLayerSelect: (id: string | null) => void
 }) {
   const { scene } = useGLTF(modelUrl)
-  const { camera, raycaster, pointer } = useThree()
+  const { camera, raycaster, pointer, controls } = useThree()
   const groupRef = useRef<THREE.Group>(null)
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({})
   const textureRef = useRef<THREE.CanvasTexture | null>(null)
@@ -300,8 +300,8 @@ function Model({
     // Check each layer (in reverse order - topmost first)
     for (let i = layers.length - 1; i >= 0; i--) {
       const layer = layers[i]
-      const layerWidth = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * (layer.content.length * 0.6) * layer.scale
-      const layerHeight = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.scale
+      const layerWidth = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale
+      const layerHeight = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
 
       const left = layer.x - layerWidth / 2
       const right = layer.x + layerWidth / 2
@@ -326,7 +326,9 @@ function Model({
     if (layerId && selectedLayerId) {
       // Only start dragging if a layer is selected
       isDraggingRef.current = true
+      interactionTypeRef.current = 'move'
       onDragStateChange(true)
+      if (controls) (controls as any).enabled = false
       document.body.style.cursor = 'grabbing'
     }
   }
@@ -370,7 +372,7 @@ function Model({
           // Default Move
           if (!interactionTypeRef.current || interactionTypeRef.current === 'move') {
             const newCanvasX = uv.x * TEXTURE_SIZE
-            const newCanvasY = (1 - uv.y) * TEXTURE_SIZE
+            const newCanvasY = uv.y * TEXTURE_SIZE
             onLayerUpdate(selectedLayerId, {
               x: newCanvasX,
               y: newCanvasY
@@ -386,14 +388,17 @@ function Model({
     const handlePointerUp = () => {
       if (isDraggingRef.current) {
         isDraggingRef.current = false
+        interactionTypeRef.current = null
+        interactionStartRef.current = null
         onDragStateChange(false)
+        if (controls) (controls as any).enabled = true
         document.body.style.cursor = 'default'
       }
     }
 
     window.addEventListener('pointerup', handlePointerUp)
     return () => window.removeEventListener('pointerup', handlePointerUp)
-  }, [onDragStateChange])
+  }, [onDragStateChange, controls])
 
   // Report target dims & extract UVs
   useEffect(() => {
@@ -431,8 +436,9 @@ function Model({
     if (isDraggingRef.current) {
       isDraggingRef.current = false
       onDragStateChange(false)
+      if (controls) (controls as any).enabled = true
     }
-  }, [onMeshSelect, onDragStateChange])
+  }, [onMeshSelect, onDragStateChange, controls])
 
   return (
     <group ref={groupRef} onPointerMissed={handlePointerMissed}>
@@ -453,8 +459,8 @@ function Model({
             if (selectedLayerId) {
               const layer = layers.find(l => l.id === selectedLayerId)
               if (layer) {
-                const width = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.content.length * 0.6 * layer.scale
-                const height = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.scale
+                const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
+                const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
                 const halfW = width / 2
                 const halfH = height / 2
 
@@ -465,7 +471,7 @@ function Model({
                 const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
 
                 // Control Hit Radius
-                const hitR = 30
+                const hitR = 60
 
                 // Top-Left: Duplicate
                 if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
@@ -477,6 +483,8 @@ function Model({
                   isDraggingRef.current = true
                   interactionTypeRef.current = 'rotate'
                   interactionStartRef.current = { uv: e.uv, initialVal: layer.rotation }
+                  if (controls) (controls as any).enabled = false
+                  onDragStateChange(true)
                   return
                 }
                 // Bottom-Left: Delete
@@ -489,19 +497,29 @@ function Model({
                   isDraggingRef.current = true
                   interactionTypeRef.current = 'scale'
                   interactionStartRef.current = { uv: e.uv, initialVal: layer.scale }
+                  if (controls) (controls as any).enabled = false
+                  onDragStateChange(true)
                   return
                 }
-                return
+
+                // If click is inside the layer bounds, start move drag
+                if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
+                  isDraggingRef.current = true
+                  interactionTypeRef.current = 'move'
+                  if (controls) (controls as any).enabled = false
+                  onDragStateChange(true)
+                  document.body.style.cursor = 'grabbing'
+                  return
+                }
               }
 
             }
 
             // Allow general selection (simple check)
-            // Reverse loop for z-order
             for (let i = layers.length - 1; i >= 0; i--) {
               const layer = layers[i]
-              const width = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.content.length * 0.6 * layer.scale
-              const height = layer.type === 'image' ? 200 * layer.scale : (layer.fontSize || 24) * layer.scale
+              const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
+              const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
               const halfW = width / 2
               const halfH = height / 2
 
@@ -514,7 +532,9 @@ function Model({
               if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
                 if (selectedLayerId === layer.id) {
                   isDraggingRef.current = true
+                  interactionTypeRef.current = 'move'
                   onDragStateChange(true)
+                  if (controls) (controls as any).enabled = false
                   document.body.style.cursor = 'grabbing'
                 }
                 onLayerSelect(layer.id)
@@ -526,10 +546,73 @@ function Model({
             onLayerSelect(null)
           }
         }}
+        onPointerMove={(e: any) => {
+          if (isDraggingRef.current) return
 
+          if (e.uv && layers.length > 0) {
+            const TEXTURE_SIZE = 1024
+            const px = e.uv.x * TEXTURE_SIZE
+            const py = (1 - e.uv.y) * TEXTURE_SIZE
+
+            // Check selected layer controls
+            if (selectedLayerId) {
+              const layer = layers.find(l => l.id === selectedLayerId)
+              if (layer) {
+                const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
+                const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
+                const halfW = width / 2
+                const halfH = height / 2
+
+                const dx = px - layer.x
+                const dy = py - layer.y
+                const angleRad = -layer.rotation * Math.PI / 180
+                const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
+                const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
+
+                const hitR = 60
+
+                // Check controls
+                if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR || // Duplicate
+                  Math.hypot(rx - (halfW), ry - (-halfH)) < hitR ||  // Rotate
+                  Math.hypot(rx - (-halfW), ry - (halfH)) < hitR ||  // Delete
+                  Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {   // Scale
+                  document.body.style.cursor = 'pointer'
+                  e.stopPropagation()
+                  return
+                }
+
+                // Check body
+                if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
+                  document.body.style.cursor = 'move'
+                  e.stopPropagation()
+                  return
+                }
+              }
+            }
+            // Check non-selected layers
+            for (let i = layers.length - 1; i >= 0; i--) {
+              const layer = layers[i]
+              const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
+              const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
+              const halfW = width / 2
+              const halfH = height / 2
+
+              const dx = px - layer.x
+              const dy = py - layer.y
+              const angleRad = -layer.rotation * Math.PI / 180
+              const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
+              const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
+
+              if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
+                document.body.style.cursor = 'pointer'
+                e.stopPropagation()
+                return
+              }
+            }
+          }
+          document.body.style.cursor = 'default'
+        }}
       />
-
-
     </group>
   )
 }
