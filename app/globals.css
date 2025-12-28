@@ -164,3 +164,9 @@ input[type="range"]::-moz-range-track {
   border-radius: 9999px;
   height: 8px;
 }
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
