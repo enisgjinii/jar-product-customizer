@@ -1949,7 +1949,7 @@ export default function ProductCustomizer() {
           {currentStep.id === 'material' && (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground text-center">Select a finish</p>
-              <div className="flex items-center gap-2 overflow-x-auto pb-2 px-1 scrollbar-hide snap-x">
+              <div className="flex items-center justify-center gap-2 overflow-x-auto pb-2 px-1 scrollbar-hide snap-x mx-auto max-w-full">
                 {MATERIALS.map(mat => (
                   <button key={mat.id} onClick={() => setCustomization(p => ({ ...p, material: mat.id, roughness: mat.roughness, metalness: mat.metalness }))}
                     className={`snap-start flex flex-col items-center gap-2 px-4 py-3 rounded-2xl shrink-0 border-2 transition-all min-w-[80px] ${customization.material === mat.id
@@ -1990,7 +1990,7 @@ export default function ProductCustomizer() {
                   <ChevronLeft className="w-4 h-4" />
                 </button>
 
-                <div ref={scrollContainerRef} className="flex items-center gap-2 md:gap-3 overflow-x-auto py-2 scrollbar-hide snap-x snap-mandatory px-2 -mx-2 scroll-smooth">
+                <div ref={scrollContainerRef} className="flex items-center justify-center gap-2 md:gap-3 overflow-x-auto py-2 scrollbar-hide snap-x snap-mandatory px-2 -mx-2 scroll-smooth mx-auto max-w-full">
                   {modelCategories.length === 0 ? (
                     Array.from({ length: 6 }).map((_, i) => (
                       <div key={i} className="snap-start flex flex-col items-center gap-2 px-3 py-3 shrink-0 min-w-[80px] md:min-w-[100px]">
