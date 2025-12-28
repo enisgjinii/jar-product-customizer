@@ -19,7 +19,7 @@ import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as Image
 import { ModeToggle } from "@/components/ui/mode-toggle"
 
 import { addToCart } from "@/app/actions/cart"
-import { useToast } from "@/hooks/use-toast"
+import { toast } from "react-hot-toast"
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker"
 import { GradientPicker } from "@/components/ui/gradient-picker"
 import { ColorRecommender } from "@/components/ui/color-recommender"
@@ -843,7 +843,6 @@ export default function ProductCustomizer() {
   const [currentCategory, setCurrentCategory] = useState<string>("default")
   const [isUploading, setIsUploading] = useState(false)
   const [isAddingToCart, setIsAddingToCart] = useState(false)
-  const { toast } = useToast()
 
   const [customization, setCustomization] = useState<CustomizationState>({
     color: "#d1d5db",
@@ -937,9 +936,8 @@ export default function ProductCustomizer() {
       }
       if (currencyLocales[currency]) {
         setLocale(currencyLocales[currency])
-        toast({
-          title: "Location Detected",
-          description: `Currency updated to ${currency}`,
+        toast.success(`Currency updated to ${currency}`, {
+          icon: '🌍',
           duration: 3000
         })
       }
@@ -1085,11 +1083,7 @@ export default function ProductCustomizer() {
     if (!file) return
 
     if (!file.name.match(/\.(glb|gltf)$/i)) {
-      toast({
-        title: "Invalid file type",
-        description: "Please upload a GLB or GLTF file",
-        variant: "destructive",
-      })
+      toast.error("Invalid file type: Please upload a GLB or GLTF file")
       return
     }
 
@@ -1098,10 +1092,7 @@ export default function ProductCustomizer() {
     setModelUrl(url)
     setIsUploading(false)
 
-    toast({
-      title: "Model uploaded!",
-      description: `${file.name} loaded successfully`,
-    })
+    toast.success(`${file.name} loaded successfully!`)
   }
 
   const handleAddToCart = async () => {
@@ -1151,16 +1142,9 @@ export default function ProductCustomizer() {
     setIsAddingToCart(false)
 
     if (result.success) {
-      toast({
-        title: "Added to cart!",
-        description: "Your customized product has been added to cart",
-      })
+      toast.success("Added to cart!")
     } else {
-      toast({
-        title: "Error",
-        description: result.error || "Failed to add to cart",
-        variant: "destructive",
-      })
+      toast.error(result.error || "Failed to add to cart")
     }
   }
 
@@ -1183,13 +1167,11 @@ export default function ProductCustomizer() {
       link.href = canvas.toDataURL('image/png', 1.0);
       link.click();
 
-      toast({
-        title: "Image Exported",
-        description: "Your 4K render has been downloaded.",
-      })
+
 
       // Restore selection
       if (prevSelected) setSelectedLayerId(prevSelected);
+      toast.success("4K Image Exported")
     }, 100);
   };
 
@@ -1197,10 +1179,7 @@ export default function ProductCustomizer() {
     const canvas = document.querySelector('canvas');
     if (!canvas) return;
 
-    toast({
-      title: "Starting Video Export",
-      description: "Recording a 360 rotation... Please wait.",
-    })
+    const toastId = toast.loading("Recording 360 rotation...")
 
     setAutoRotate(true)
 
@@ -1224,10 +1203,7 @@ export default function ProductCustomizer() {
       link.download = `custom-rotation-${Date.now()}.${mimeType === "video/mp4" ? "mp4" : "webm"}`;
       link.click();
 
-      toast({
-        title: "Video Exported",
-        description: "Your 360 video has been downloaded.",
-      })
+      toast.success("Video Exported", { id: toastId })
     };
 
     mediaRecorder.start();

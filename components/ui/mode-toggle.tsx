@@ -6,11 +6,22 @@ import { useTheme } from "next-themes"
 
 import { Button } from "@/components/ui/button"
 
+import { toast } from "react-hot-toast"
+
 export function ModeToggle() {
     const { theme, setTheme } = useTheme()
 
     const toggleTheme = () => {
-        setTheme(theme === "light" ? "dark" : "light")
+        const newTheme = theme === "light" ? "dark" : "light"
+        setTheme(newTheme)
+        toast.success(`Theme switched to ${newTheme} mode`, {
+            icon: newTheme === "dark" ? "🌙" : "☀️",
+            style: {
+                borderRadius: '10px',
+                background: newTheme === "dark" ? '#333' : '#fff',
+                color: newTheme === "dark" ? '#fff' : '#000',
+            },
+        })
     }
 
     return (
