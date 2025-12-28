@@ -4,6 +4,8 @@ import type React from "react"
 
 import { Canvas, useThree, extend, useFrame, createPortal } from "@react-three/fiber"
 import { OrbitControls, PerspectiveCamera, Environment, useGLTF, ContactShadows, Html, Decal, Line, Billboard } from "@react-three/drei"
+// @ts-ignore
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader"
 import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -11,7 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
 import { Slider } from "@/components/ui/slider"
-import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video, Copy, RotateCw } from "lucide-react"
+import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video, Copy, RotateCw, ChevronDown, X, Palette, Layers } from "lucide-react"
 
 import { addToCart } from "@/app/actions/cart"
 import { useToast } from "@/hooks/use-toast"
@@ -110,7 +112,11 @@ function Model({
   onLayerDuplicate: (id: string) => void
   onLayerSelect: (id: string | null) => void
 }) {
-  const { scene } = useGLTF(modelUrl)
+  const { scene } = useGLTF(modelUrl, true, true, (loader) => {
+    const dracoLoader = new DRACOLoader()
+    dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')
+      ; (loader as any).setDRACOLoader(dracoLoader)
+  })
   const { camera, raycaster, pointer, controls } = useThree()
   const groupRef = useRef<THREE.Group>(null)
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({})
@@ -777,7 +783,7 @@ const MODEL_PRESETS: Record<string, { intensity: number, cameraPos: [number, num
 }
 
 export default function ProductCustomizer() {
-  const [modelUrl, setModelUrl] = useState("/assets/3d/duck.glb")
+  const [modelUrl, setModelUrl] = useState("/assets/3d/duck-draco.glb")
   const [currentCategory, setCurrentCategory] = useState<string>("default")
   const [isUploading, setIsUploading] = useState(false)
   const [isAddingToCart, setIsAddingToCart] = useState(false)
@@ -807,6 +813,7 @@ export default function ProductCustomizer() {
   const [searchQuery, setSearchQuery] = useState("")
   const [locale, setLocale] = useState("en-US")
   const [autoRotate, setAutoRotate] = useState(false)
+  const [activeStep, setActiveStep] = useState<string | null>(null)
   const [customPalette, setCustomPalette] = useState<Array<{ name: string; hex: string; isFavorite?: boolean }>>([])
   const basePrice = 149.99
 
@@ -1822,3 +1829,9 @@ export default function ProductCustomizer() {
     </div>
   )
 }
+
+useGLTF.preload("/assets/3d/duck-draco.glb", true, true, (loader) => {
+  const dracoLoader = new DRACOLoader()
+  dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.7/")
+    ; (loader as any).setDRACOLoader(dracoLoader)
+})
