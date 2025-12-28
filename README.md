@@ -1,30 +1,112 @@
-# 3D product customizer
+# Enterprise 3D Product Customizer 🎨✨
 
-*Automatically synced with your [v0.app](https://v0.app) deployments*
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Next.js](https://img.shields.io/badge/Next.js-15.0-black)
+![React](https://img.shields.io/badge/React-19.0-61DAFB)
+![Three.js](https://img.shields.io/badge/Three.js-R3F-black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)
 
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://vercel.com/enisenisnisis-projects/v0-3-d-product-customizer)
-[![Built with v0](https://img.shields.io/badge/Built%20with-v0.app-black?style=for-the-badge)](https://v0.app/chat/dsfNpSrdDhL)
+A high-fidelity, enterprise-grade 3D product customization platform built for modern e-commerce. Features real-time 3D rendering, material customization, decal layering (text/images), and secure checkout integration.
 
-## Overview
+![Demo Screenshot](/public/screenshot-demo.png)
 
-This repository will stay in sync with your deployed chats on [v0.app](https://v0.app).
-Any changes you make to your deployed app will be automatically pushed to this repository from [v0.app](https://v0.app).
+## 🚀 Key Features
 
-## Deployment
+- **Hyper-Realistic 3D Rendering**: Built with `@react-three/fiber` and `@react-three/drei` for cinema-quality visuals.
+- **Advanced Material System**: 10+ preset materials (Chrome, Matte, Satin, etc.) with real-time roughness/metalness overrides.
+- **Decor Layer Editor**: Full WYSIWYG editor for adding text and image decals.
+  - Custom Fonts (Arial, Impact, Georgia, etc.)
+  - Precision Controls: Scale, Rotate, Color, Drag-n-Drop.
+- **Smart Autoframing**: Automatically adjusts camera bounds for 250+ different 3D models.
+- **Global Localization**:
+  - **Real-Time Currency**: Server-side currency conversion via `exconvert.com` API.
+  - **Locale Detection**: Automatic currency formatting based on user location.
+- **Enterprise Cart Integration**: Rich payload generation for Shopify/Squarespace (Metafields, Properties).
+- **Dark/Light Mode**: Fully themeable UI with View Transition API animations.
+- **Performance Optimized**:
+  - React 19 Concurrent Features & Suspense.
+  - Draco Compression for assets.
+  - Dynamic loading skeletons.
 
-Your project is live at:
+## 🛠️ Tech Stack
 
-**[https://vercel.com/enisenisnisis-projects/v0-3-d-product-customizer](https://vercel.com/enisenisnisis-projects/v0-3-d-product-customizer)**
+- **Framework**: [Next.js 15](https://nextjs.org/) (App Router, Server Actions)
+- **Language**: [TypeScript](https://www.typescriptlang.org/)
+- **3D Engine**: [React Three Fiber](https://docs.pmnd.rs/react-three-fiber) (Three.js)
+- **Styling**: [Tailwind CSS v4](https://tailwindcss.com/)
+- **UI Components**: [shadcn/ui](https://ui.shadcn.com/) (Radix Primitives)
+- **State Management**: React Hooks & Context
+- **Icons**: [Lucide React](https://lucide.dev/)
 
-## Build your app
+## 📦 Installation
 
-Continue building your app on:
+### Prerequisites
 
-**[https://v0.app/chat/dsfNpSrdDhL](https://v0.app/chat/dsfNpSrdDhL)**
+- Node.js 18+
+- pnpm 8+ (Preferred)
 
-## How It Works
+### Getting Started
 
-1. Create and modify your project using [v0.app](https://v0.app)
-2. Deploy your chats from the v0 interface
-3. Changes are automatically pushed to this repository
-4. Vercel deploys the latest version from this repository
+1. **Clone the repository**
+
+   ```bash
+   git clone https://github.com/enisgjinii/jar-product-customizer.git
+   cd jar-product-customizer
+   ```
+
+2. **Install Dependencies**
+
+   ```bash
+   pnpm install
+   ```
+
+3. **Set Environment Variables**
+   Create a `.env.local` file:
+
+   ```env
+   # API Key for Currency Conversion (exconvert.com)
+   NEXT_PRIVATE_CURRENCY_API_KEY=your_api_key_here
+   ```
+
+4. **Run Development Server**
+
+   ```bash
+   pnpm dev
+   ```
+
+   Open [http://localhost:3000](http://localhost:3000) to view the app.
+
+## 🏗️ Project Structure
+
+```
+├── app/                  # Next.js App Router
+│   ├── actions/          # Server Actions (Currency, Cart, Models)
+│   ├── layout.tsx        # Root Layout & ThemeProvider
+│   └── page.tsx          # Entry point
+├── components/           # React Components
+│   ├── ui/               # Reusable UI (Button, Slider, Card)
+│   ├── product-customizer.tsx  # Main Logic Core
+│   ├── texture-editor.tsx      # Canvas Layering Logic
+│   └── ...
+├── lib/                  # Utilities (Currency, ClassNames)
+├── public/               # Static Assets (Models, Icons)
+└── styles/               # Global CSS
+```
+
+## 🤝 Contributing
+
+We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details on how to get started.
+
+1. Fork the Project
+2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
+3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
+4. Push to the Branch (`git push origin feature/AmazingFeature`)
+5. Open a Pull Request
+
+## 📄 License
+
+Distributed under the MIT License. See `LICENSE` for more information.
+
+---
+
+Built with ❤️ by [Enis Gjini](https://github.com/enisgjinii)
