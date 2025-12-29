@@ -294,6 +294,10 @@ function Model({
         // Use 1:1 mapping to respect original UV layout, no artificial scaling
         mat.map.wrapS = THREE.ClampToEdgeWrapping
         mat.map.wrapT = THREE.ClampToEdgeWrapping
+        // Rotate texture 90 degrees clockwise to match cylindrical UV layout
+        // This fixes the issue where canvas X maps to jar height instead of circumference
+        mat.map.rotation = -Math.PI / 2
+        mat.map.center.set(0.5, 0.5)
       } else {
         mat.map.image = textureCanvas
       }
@@ -1138,13 +1142,11 @@ export default function ProductCustomizer() {
   }, [])
 
   const defaultLayerCenter = useMemo(() => {
-    // Convert UV center -> canvas coords (same mapping as hit-tests)
-    if (!uvBounds) return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 }
-    return {
-      x: uvBounds.center[0] * TEXTURE_SIZE,
-      y: (1 - uvBounds.center[1]) * TEXTURE_SIZE,
-    }
-  }, [uvBounds])
+    // Use simple center of 1024x1024 canvas
+    // For jar models, center of canvas typically maps well to the body region
+    // Slight upward offset (400 vs 512) helps avoid mapping to jar bottom
+    return { x: 512, y: 400 }
+  }, [])
 
   const defaultImageScale = useMemo(() => {
     // Base image in the editor is treated as 300x300; scale it to fit ~60% of UV island.

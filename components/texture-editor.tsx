@@ -57,6 +57,8 @@ export const TextureEditor = forwardRef<{
     uvOverlayUrl
 }, ref) => {
     const stageRef = useRef<Konva.Stage>(null)
+    const contentLayerRef = useRef<Konva.Layer>(null)
+    const controlsLayerRef = useRef<Konva.Layer>(null)
 
     useImperativeHandle(ref, () => ({
         getCanvas: () => stageRef.current?.toCanvas() || null
@@ -75,16 +77,27 @@ export const TextureEditor = forwardRef<{
     }, [layers])
 
     useEffect(() => {
-        if (stageRef.current) {
+        if (stageRef.current && contentLayerRef.current) {
             // Wait longer for images to load and render - increased to reduce memory pressure
             const timer = setTimeout(() => {
-                if (stageRef.current) {
+                if (stageRef.current && contentLayerRef.current) {
+                    // Hide controls layer before export
+                    if (controlsLayerRef.current) {
+                        controlsLayerRef.current.hide()
+                    }
+
+                    // Export only the stage (with controls hidden)
                     const canvas = stageRef.current.toCanvas({
                         pixelRatio: 1,
                         mimeType: 'image/png'
                     } as any)
                     console.log('[CANVAS DEBUG] Canvas generated:', canvas.width, 'x', canvas.height)
                     onTextureUpdate(canvas)
+
+                    // Show controls layer again
+                    if (controlsLayerRef.current) {
+                        controlsLayerRef.current.show()
+                    }
                 }
             }, 500)
             return () => clearTimeout(timer)
@@ -108,7 +121,7 @@ export const TextureEditor = forwardRef<{
                 onTouchStart={checkDeselect}
                 ref={stageRef}
             >
-                <Layer scaleX={width / 1024} scaleY={height / 1024}>
+                <Layer ref={contentLayerRef} scaleX={width / 1024} scaleY={height / 1024}>
 
                     {layers.map((layer, i) => {
                         const isSelected = layer.id === selectedLayerId
@@ -171,8 +184,10 @@ export const TextureEditor = forwardRef<{
                         }
                     })}
 
+                </Layer>
 
-                    {/* Rendering Custom Controls for Selected Layer */}
+                {/* Separate Controls Layer - NOT exported to texture */}
+                <Layer ref={controlsLayerRef} scaleX={width / 1024} scaleY={height / 1024} listening={true}>
                     {layers.map((layer) => {
                         if (layer.id !== selectedLayerId) return null
 
@@ -318,7 +333,6 @@ export const TextureEditor = forwardRef<{
                             </KonvaGroup>
                         )
                     })}
-
                 </Layer>
             </Stage>
         </div>
