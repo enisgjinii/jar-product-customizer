@@ -28,6 +28,7 @@ import { ColorPaletteManager } from "@/components/ui/color-palette-manager"
 import { ColorHistory } from "@/components/ui/color-history"
 import * as THREE from "three"
 import { TextureEditor } from "@/components/texture-editor"
+
 import { getModels, type ModelCategory } from "@/app/actions/models"
 import { formatPrice, getCurrencyData } from "@/lib/currency"
 import { getLiveCurrencyRate } from "@/app/actions/currency"
@@ -62,6 +63,12 @@ interface CustomizationState {
 interface MeshInfo {
   id: string
   name: string
+}
+
+type UvBounds = {
+  min: [number, number]
+  max: [number, number]
+  center: [number, number]
 }
 
 // Function to generate text texture
@@ -113,7 +120,7 @@ function Model({
   modelUrl: string
   customization: CustomizationState
   textureCanvas: HTMLCanvasElement | null
-  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3; uvMapUrl?: string }) => void
+  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3; uvMapUrl?: string; uvBounds?: UvBounds }) => void
   meshColorOverrides: Record<string, string>
   onMeshSelect: (id: string | null) => void
   onMeshesReady?: (meshes: MeshInfo[]) => void
@@ -284,6 +291,9 @@ function Model({
         mat.map.flipY = false
         mat.map.magFilter = THREE.LinearFilter
         mat.map.minFilter = THREE.LinearFilter
+        // Use 1:1 mapping to respect original UV layout, no artificial scaling
+        mat.map.wrapS = THREE.ClampToEdgeWrapping
+        mat.map.wrapT = THREE.ClampToEdgeWrapping
       } else {
         mat.map.image = textureCanvas
       }
@@ -342,6 +352,39 @@ function Model({
     return canvas.toDataURL()
   }
 
+  const computeUvBounds = (mesh: THREE.Mesh): UvBounds | null => {
+    const uvs = mesh.geometry?.attributes?.uv as THREE.BufferAttribute | undefined
+    if (!uvs) return null
+
+    let minU = Infinity
+    let minV = Infinity
+    let maxU = -Infinity
+    let maxV = -Infinity
+
+    for (let i = 0; i < uvs.count; i++) {
+      const u = uvs.getX(i)
+      const v = uvs.getY(i)
+      if (u < minU) minU = u
+      if (v < minV) minV = v
+      if (u > maxU) maxU = u
+      if (v > maxV) maxV = v
+    }
+
+    if (!Number.isFinite(minU) || !Number.isFinite(minV) || !Number.isFinite(maxU) || !Number.isFinite(maxV)) return null
+
+    // Clamp to [0,1] just in case the model has slightly out-of-range UVs
+    minU = Math.max(0, Math.min(1, minU))
+    minV = Math.max(0, Math.min(1, minV))
+    maxU = Math.max(0, Math.min(1, maxU))
+    maxV = Math.max(0, Math.min(1, maxV))
+
+    return {
+      min: [minU, minV],
+      max: [maxU, maxV],
+      center: [(minU + maxU) / 2, (minV + maxV) / 2]
+    }
+  }
+
 
   const handleMeshClick = (e: any) => {
     e.stopPropagation()
@@ -382,13 +425,16 @@ function Model({
 
     const layerId = getLayerAtPoint(e.uv)
 
-    if (layerId && selectedLayerId) {
-      // Only start dragging if a layer is selected
+    // Always select the topmost layer at the pointer
+    if (layerId) {
+      onLayerSelect(layerId)
       isDraggingRef.current = true
       interactionTypeRef.current = 'move'
       onDragStateChange(true)
       if (controls) (controls as any).enabled = false
       document.body.style.cursor = 'grabbing'
+    } else {
+      onLayerSelect(null)
     }
   }
 
@@ -398,8 +444,8 @@ function Model({
 
     const layerId = getLayerAtPoint(e.uv)
 
-    if (layerId && selectedLayerId === layerId) {
-      document.body.style.cursor = 'grab'
+    if (layerId) {
+      document.body.style.cursor = selectedLayerId === layerId ? 'grab' : 'pointer'
     } else {
       document.body.style.cursor = 'default'
     }
@@ -431,7 +477,7 @@ function Model({
           // Default Move
           if (!interactionTypeRef.current || interactionTypeRef.current === 'move') {
             const newCanvasX = uv.x * TEXTURE_SIZE
-            const newCanvasY = uv.y * TEXTURE_SIZE
+            const newCanvasY = (1 - uv.y) * TEXTURE_SIZE
             onLayerUpdate(selectedLayerId, {
               x: newCanvasX,
               y: newCanvasY
@@ -482,8 +528,17 @@ function Model({
           }
         }
 
+        // Compute UV bounds for centering new layers
+        if (targetMesh.userData.uvBounds === undefined) {
+          try {
+            targetMesh.userData.uvBounds = computeUvBounds(targetMesh)
+          } catch {
+            targetMesh.userData.uvBounds = null
+          }
+        }
+
         console.log('[UV DEBUG] Calling onTargetFound with uvMapUrl:', targetMesh.userData.uvMapUrl ? 'Present' : 'Missing')
-        onTargetFound?.({ center, size, uvMapUrl: targetMesh.userData.uvMapUrl })
+        onTargetFound?.({ center, size, uvMapUrl: targetMesh.userData.uvMapUrl, uvBounds: targetMesh.userData.uvBounds ?? undefined })
       }
     }
   }, [targetMesh, onTargetFound])
@@ -509,74 +564,18 @@ function Model({
         onPointerDown={(e: any) => {
           if (e.uv && layers.length > 0) {
             e.stopPropagation()
-            // Calculate hit
+
             const TEXTURE_SIZE = 1024
             const px = e.uv.x * TEXTURE_SIZE
             const py = (1 - e.uv.y) * TEXTURE_SIZE
 
-            // Check selected layer controls first
-            if (selectedLayerId) {
-              const layer = layers.find(l => l.id === selectedLayerId)
-              if (layer) {
-                const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
-                const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
-                const halfW = width / 2
-                const halfH = height / 2
+            // Find the topmost layer under pointer
+            const layerId = getLayerAtPoint(e.uv)
+            const layer = layerId ? layers.find(l => l.id === layerId) : null
 
-                const dx = px - layer.x
-                const dy = py - layer.y
-                const angleRad = -layer.rotation * Math.PI / 180
-                const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
-                const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
+            if (layer && layerId) {
+              onLayerSelect(layerId)
 
-                // Control Hit Radius
-                const hitR = 60
-
-                // Top-Left: Duplicate
-                if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
-                  onLayerDuplicate(layer.id)
-                  return
-                }
-                // Top-Right: Rotate
-                if (Math.hypot(rx - (halfW), ry - (-halfH)) < hitR) {
-                  isDraggingRef.current = true
-                  interactionTypeRef.current = 'rotate'
-                  interactionStartRef.current = { uv: e.uv, initialVal: layer.rotation }
-                  if (controls) (controls as any).enabled = false
-                  onDragStateChange(true)
-                  return
-                }
-                // Bottom-Left: Delete
-                if (Math.hypot(rx - (-halfW), ry - (halfH)) < hitR) {
-                  onLayerDelete(layer.id)
-                  return
-                }
-                // Bottom-Right: Scale
-                if (Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {
-                  isDraggingRef.current = true
-                  interactionTypeRef.current = 'scale'
-                  interactionStartRef.current = { uv: e.uv, initialVal: layer.scale }
-                  if (controls) (controls as any).enabled = false
-                  onDragStateChange(true)
-                  return
-                }
-
-                // If click is inside the layer bounds, start move drag
-                if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
-                  isDraggingRef.current = true
-                  interactionTypeRef.current = 'move'
-                  if (controls) (controls as any).enabled = false
-                  onDragStateChange(true)
-                  document.body.style.cursor = 'grabbing'
-                  return
-                }
-              }
-
-            }
-
-            // Allow general selection (simple check)
-            for (let i = layers.length - 1; i >= 0; i--) {
-              const layer = layers[i]
               const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
               const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
               const halfW = width / 2
@@ -588,21 +587,45 @@ function Model({
               const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
               const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
 
-              if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
-                if (selectedLayerId === layer.id) {
-                  isDraggingRef.current = true
-                  interactionTypeRef.current = 'move'
-                  onDragStateChange(true)
-                  if (controls) (controls as any).enabled = false
-                  document.body.style.cursor = 'grabbing'
-                }
-                onLayerSelect(layer.id)
+              const hitR = 60
+
+              if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
+                onLayerDuplicate(layer.id)
                 return
               }
-            }
+              if (Math.hypot(rx - (halfW), ry - (-halfH)) < hitR) {
+                isDraggingRef.current = true
+                interactionTypeRef.current = 'rotate'
+                interactionStartRef.current = { uv: e.uv, initialVal: layer.rotation }
+                if (controls) (controls as any).enabled = false
+                onDragStateChange(true)
+                return
+              }
+              if (Math.hypot(rx - (-halfW), ry - (halfH)) < hitR) {
+                onLayerDelete(layer.id)
+                return
+              }
+              if (Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {
+                isDraggingRef.current = true
+                interactionTypeRef.current = 'scale'
+                interactionStartRef.current = { uv: e.uv, initialVal: layer.scale }
+                if (controls) (controls as any).enabled = false
+                onDragStateChange(true)
+                return
+              }
 
-            // If background click, deselect
-            onLayerSelect(null)
+              // Inside bounds -> move drag
+              if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
+                isDraggingRef.current = true
+                interactionTypeRef.current = 'move'
+                if (controls) (controls as any).enabled = false
+                onDragStateChange(true)
+                document.body.style.cursor = 'grabbing'
+                return
+              }
+            } else {
+              onLayerSelect(null)
+            }
           }
         }}
         onPointerMove={(e: any) => {
@@ -714,6 +737,7 @@ function Scene({
   onLayerDelete,
   onLayerDuplicate,
   onLayerSelect,
+  onLayerRotate,
 }: {
   modelUrl: string
   customization: CustomizationState
@@ -730,6 +754,7 @@ function Scene({
   onLayerDelete: (id: string) => void
   onLayerDuplicate: (id: string) => void
   onLayerSelect: (id: string | null) => void
+  onLayerRotate: (id: string) => void
 }) {
   const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default
   const controlsRef = useRef<any>(null)
@@ -759,7 +784,11 @@ function Scene({
       <ambientLight intensity={preset.intensity} />
       <directionalLight position={[10, 10, 5]} intensity={1} />
       <Environment preset={preset.env as any} />
-      <ContactShadows position={[0, -2, 0]} opacity={0.4} scale={10} blur={2.5} far={10} />
+
+      {/* 3D Layer Controls Overlay */}
+
+
+      <ContactShadows position={[0, -1.4, 0]} opacity={0.7} scale={10} blur={2.5} far={4} />
 
 
       <Suspense fallback={<Html center><div className="flex flex-col items-center gap-2"><Loader2 className="w-8 h-8 animate-spin text-foreground" /><span className="text-xs font-medium text-muted-foreground">Loading 3D Model...</span></div></Html>}>
@@ -1097,25 +1126,47 @@ export default function ProductCustomizer() {
   const textureEditorRef = useRef<any>(null)
 
   const [targetDims, setTargetDims] = useState<{ center: THREE.Vector3; size: THREE.Vector3 } | null>(null)
+  const [uvBounds, setUvBounds] = useState<UvBounds | null>(null)
   const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null)
 
   // Memoized callback to prevent infinite useEffect loop
-  const handleTargetFound = useCallback((data: { center: THREE.Vector3; size: THREE.Vector3; uvMapUrl?: string }) => {
+  const handleTargetFound = useCallback((data: { center: THREE.Vector3; size: THREE.Vector3; uvMapUrl?: string; uvBounds?: UvBounds }) => {
     console.log('[UV DEBUG] ProductCustomizer received onTargetFound, uvMapUrl:', data.uvMapUrl ? 'Present' : 'Missing')
     setTargetDims({ center: data.center, size: data.size })
     if (data.uvMapUrl) setUvOverlayUrl(data.uvMapUrl)
+    if (data.uvBounds) setUvBounds(data.uvBounds)
   }, [])
+
+  const defaultLayerCenter = useMemo(() => {
+    // Convert UV center -> canvas coords (same mapping as hit-tests)
+    if (!uvBounds) return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 }
+    return {
+      x: uvBounds.center[0] * TEXTURE_SIZE,
+      y: (1 - uvBounds.center[1]) * TEXTURE_SIZE,
+    }
+  }, [uvBounds])
+
+  const defaultImageScale = useMemo(() => {
+    // Base image in the editor is treated as 300x300; scale it to fit ~60% of UV island.
+    if (!uvBounds) return 0.5
+    const uvW = Math.max(1, (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE)
+    const uvH = Math.max(1, (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE)
+    const targetW = uvW * 0.6
+    const targetH = uvH * 0.6
+    const scale = Math.min(targetW / 300, targetH / 300, 1)
+    return Math.max(0.15, Math.min(1.25, scale))
+  }, [uvBounds])
 
   // Handlers for Layers
   const addTextLayer = () => {
-    console.log('[LAYER DEBUG] addTextLayer called')
+    console.log('[LAYER DEBUG] addTextLayer called, uvBounds:', uvBounds, 'defaultLayerCenter:', defaultLayerCenter)
     const id = Math.random().toString(36).substr(2, 9)
     const newLayer: DesignLayer = {
       id,
       type: 'text',
       content: 'Your Text',
-      x: TEXTURE_SIZE / 2,
-      y: TEXTURE_SIZE / 2,
+      x: defaultLayerCenter.x,
+      y: defaultLayerCenter.y,
       scale: 1,
       rotation: 0,
       fontSize: 60,
@@ -1132,13 +1183,24 @@ export default function ProductCustomizer() {
       id,
       type: 'image',
       content: url,
-      x: TEXTURE_SIZE / 2,
-      y: TEXTURE_SIZE / 2,
-      scale: 0.5,
+      x: defaultLayerCenter.x,
+      y: defaultLayerCenter.y,
+      scale: defaultImageScale,
       rotation: 0
     }
     setLayers([...layers, newLayer])
     setSelectedLayerId(id)
+  }
+
+
+
+  const handleRotateLayer = (layerId: string) => {
+    const layer = layers.find(l => l.id === layerId)
+    if (!layer) return
+
+    // Rotate 45 degrees
+    const currentRotation = layer.rotation || 0
+    handleLayerUpdate(layerId, { rotation: (currentRotation + 45) % 360 })
   }
 
   const handleLayerUpdate = (id: string, updates: Partial<DesignLayer>) => {
@@ -1167,8 +1229,15 @@ export default function ProductCustomizer() {
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const url = URL.createObjectURL(file)
-    addImageLayer(url)
+
+    // Use a data URL so the image reliably renders in Konva and survives session restore.
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : null
+      if (!result) return
+      addImageLayer(result)
+    }
+    reader.readAsDataURL(file)
   }
 
   const handleTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
@@ -1376,6 +1445,7 @@ export default function ProductCustomizer() {
             onLayerDelete={removeLayer}
             onLayerDuplicate={duplicateLayer}
             onLayerSelect={setSelectedLayerId}
+            onLayerRotate={handleRotateLayer}
           />
         </Canvas>
 
@@ -2342,42 +2412,44 @@ export default function ProductCustomizer() {
       </div>
 
       {/* Compact Menu Popover (Fixed Position) */}
-      {showMenu && (
-        <div className="fixed bottom-48 right-4 md:right-8 lg:right-16 z-[60] w-72 bg-card/95 backdrop-blur-xl rounded-2xl border border-border/50 shadow-2xl overflow-hidden animate-in slide-in-from-bottom-2 fade-in">
-          <div className="p-2 space-y-1">
-            {STEPS.map((step, i) => (
-              <button key={step.id} onClick={() => { setStepIndex(i); setShowMenu(false); }}
-                className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between transition-colors ${stepIndex === i ? 'bg-primary/10 text-primary font-medium' : 'hover:bg-muted text-muted-foreground'}`}>
-                <span className="text-sm">{step.label}</span>
-                {stepIndex === i && <div className="w-1.5 h-1.5 rounded-full bg-primary" />}
-              </button>
-            ))}
-          </div>
-
-          <div className="px-3 py-2 border-t border-border/10">
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-2">Live Rates (1 USD)</p>
-            <div className="grid grid-cols-2 gap-2">
-              {["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "SGD", "KRW"].map(c => (
-                <div key={c} className="bg-muted/30 rounded px-2 py-1.5 flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-muted-foreground">{c}</span>
-                  {liveRates[c] ? (
-                    <span className="text-xs font-medium tabular-nums">{liveRates[c]}</span>
-                  ) : (
-                    <Skeleton className="h-3 w-12 bg-muted-foreground/20 rounded-sm" />
-                  )}
-                </div>
+      {
+        showMenu && (
+          <div className="fixed bottom-48 right-4 md:right-8 lg:right-16 z-[60] w-72 bg-card/95 backdrop-blur-xl rounded-2xl border border-border/50 shadow-2xl overflow-hidden animate-in slide-in-from-bottom-2 fade-in">
+            <div className="p-2 space-y-1">
+              {STEPS.map((step, i) => (
+                <button key={step.id} onClick={() => { setStepIndex(i); setShowMenu(false); }}
+                  className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between transition-colors ${stepIndex === i ? 'bg-primary/10 text-primary font-medium' : 'hover:bg-muted text-muted-foreground'}`}>
+                  <span className="text-sm">{step.label}</span>
+                  {stepIndex === i && <div className="w-1.5 h-1.5 rounded-full bg-primary" />}
+                </button>
               ))}
             </div>
-          </div>
 
-          <div className="p-2 border-t border-border/10 bg-muted/20">
-            <Button onClick={handleAddToCart} disabled={isAddingToCart} size="sm" className="w-full rounded-xl h-10 font-medium">
-              {isAddingToCart ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <ShoppingCart className="w-4 h-4 mr-2" />}
-              Checkout • {formatPrice(basePrice, locale)}
-            </Button>
+            <div className="px-3 py-2 border-t border-border/10">
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-2">Live Rates (1 USD)</p>
+              <div className="grid grid-cols-2 gap-2">
+                {["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "SGD", "KRW"].map(c => (
+                  <div key={c} className="bg-muted/30 rounded px-2 py-1.5 flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-muted-foreground">{c}</span>
+                    {liveRates[c] ? (
+                      <span className="text-xs font-medium tabular-nums">{liveRates[c]}</span>
+                    ) : (
+                      <Skeleton className="h-3 w-12 bg-muted-foreground/20 rounded-sm" />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-2 border-t border-border/10 bg-muted/20">
+              <Button onClick={handleAddToCart} disabled={isAddingToCart} size="sm" className="w-full rounded-xl h-10 font-medium">
+                {isAddingToCart ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <ShoppingCart className="w-4 h-4 mr-2" />}
+                Checkout • {formatPrice(basePrice, locale)}
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
+        )
+      }
 
 
       {/* Hidden Texture Editor for generating canvas */}
@@ -2392,7 +2464,7 @@ export default function ProductCustomizer() {
           onTextureUpdate={setTextureCanvas}
         />
       </div>
-    </div>
+    </div >
   )
 }
 
