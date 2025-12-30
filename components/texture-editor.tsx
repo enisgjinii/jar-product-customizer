@@ -81,12 +81,12 @@ export const TextureEditor = forwardRef<{
             // Wait longer for images to load and render - increased to reduce memory pressure
             const timer = setTimeout(() => {
                 if (stageRef.current && contentLayerRef.current) {
-                    // Hide controls layer before export
-                    if (controlsLayerRef.current) {
-                        controlsLayerRef.current.hide()
-                    }
+                    // Hide controls layer before export - DISABLED to show controls in 3D
+                    // if (controlsLayerRef.current) {
+                    //     controlsLayerRef.current.hide()
+                    // }
 
-                    // Export only the stage (with controls hidden)
+                    // Export the stage (now including controls)
                     const canvas = stageRef.current.toCanvas({
                         pixelRatio: 1,
                         mimeType: 'image/png'
@@ -94,10 +94,10 @@ export const TextureEditor = forwardRef<{
                     console.log('[CANVAS DEBUG] Canvas generated:', canvas.width, 'x', canvas.height)
                     onTextureUpdate(canvas)
 
-                    // Show controls layer again
-                    if (controlsLayerRef.current) {
-                        controlsLayerRef.current.show()
-                    }
+                    // Show controls layer again (no-op since we didn't hide)
+                    // if (controlsLayerRef.current) {
+                    //     controlsLayerRef.current.show()
+                    // }
                 }
             }, 500)
             return () => clearTimeout(timer)

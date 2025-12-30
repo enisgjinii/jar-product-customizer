@@ -294,10 +294,7 @@ function Model({
         // Use 1:1 mapping to respect original UV layout, no artificial scaling
         mat.map.wrapS = THREE.ClampToEdgeWrapping
         mat.map.wrapT = THREE.ClampToEdgeWrapping
-        // Rotate texture 90 degrees clockwise to match cylindrical UV layout
-        // This fixes the issue where canvas X maps to jar height instead of circumference
-        mat.map.rotation = -Math.PI / 2
-        mat.map.center.set(0.5, 0.5)
+
       } else {
         mat.map.image = textureCanvas
       }
@@ -567,7 +564,6 @@ function Model({
         onClick={handleMeshClick}
         onPointerDown={(e: any) => {
           if (e.uv && layers.length > 0) {
-            e.stopPropagation()
 
             const TEXTURE_SIZE = 1024
             const px = e.uv.x * TEXTURE_SIZE
@@ -578,6 +574,9 @@ function Model({
             const layer = layerId ? layers.find(l => l.id === layerId) : null
 
             if (layer && layerId) {
+              // Vital: Stop event here so OrbitControls doesn't see it
+              e.stopPropagation()
+
               onLayerSelect(layerId)
 
               const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
@@ -593,8 +592,10 @@ function Model({
 
               const hitR = 60
 
+              // Check controls first
               if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
                 onLayerDuplicate(layer.id)
+                e.stopPropagation()
                 return
               }
               if (Math.hypot(rx - (halfW), ry - (-halfH)) < hitR) {
@@ -603,10 +604,12 @@ function Model({
                 interactionStartRef.current = { uv: e.uv, initialVal: layer.rotation }
                 if (controls) (controls as any).enabled = false
                 onDragStateChange(true)
+                e.stopPropagation()
                 return
               }
               if (Math.hypot(rx - (-halfW), ry - (halfH)) < hitR) {
                 onLayerDelete(layer.id)
+                e.stopPropagation()
                 return
               }
               if (Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {
@@ -615,6 +618,7 @@ function Model({
                 interactionStartRef.current = { uv: e.uv, initialVal: layer.scale }
                 if (controls) (controls as any).enabled = false
                 onDragStateChange(true)
+                e.stopPropagation()
                 return
               }
 
@@ -622,9 +626,11 @@ function Model({
               if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
                 isDraggingRef.current = true
                 interactionTypeRef.current = 'move'
+                // Disable controls immediately to prevent camera spin
                 if (controls) (controls as any).enabled = false
                 onDragStateChange(true)
                 document.body.style.cursor = 'grabbing'
+                e.stopPropagation()
                 return
               }
             } else {
@@ -1142,10 +1148,10 @@ export default function ProductCustomizer() {
   }, [])
 
   const defaultLayerCenter = useMemo(() => {
-    // Use simple center of 1024x1024 canvas
-    // For jar models, center of canvas typically maps well to the body region
-    // Slight upward offset (400 vs 512) helps avoid mapping to jar bottom
-    return { x: 512, y: 400 }
+    // For cylindrical jar models, the UV body region is typically in the center
+    // of the texture canvas. Position text in the center-upper area for visibility.
+    // Y = 300 places it higher on the jar body (away from bottom)
+    return { x: 512, y: 300 }
   }, [])
 
   const defaultImageScale = useMemo(() => {
@@ -1170,7 +1176,7 @@ export default function ProductCustomizer() {
       x: defaultLayerCenter.x,
       y: defaultLayerCenter.y,
       scale: 1,
-      rotation: 0,
+      rotation: 0, // No rotation needed - text will appear horizontally on the jar body
       fontSize: 60,
       color: '#000000',
       fontFamily: 'Arial'
@@ -1188,7 +1194,7 @@ export default function ProductCustomizer() {
       x: defaultLayerCenter.x,
       y: defaultLayerCenter.y,
       scale: defaultImageScale,
-      rotation: 0
+      rotation: 0 // No rotation needed - images display correctly on cylindrical surface
     }
     setLayers([...layers, newLayer])
     setSelectedLayerId(id)
