@@ -58,6 +58,8 @@ interface CustomizationState {
   gradient?: { stops: Array<{ color: string; position: number }>; angle: number }
 }
 
+type CustomizationUpdater = CustomizationState | ((prev: CustomizationState) => CustomizationState)
+
 
 
 interface MeshInfo {
@@ -116,6 +118,7 @@ function Model({
   onLayerDelete,
   onLayerDuplicate,
   onLayerSelect,
+  globalMaterialOverride,
 }: {
   modelUrl: string
   customization: CustomizationState
@@ -131,6 +134,7 @@ function Model({
   onLayerDelete: (id: string) => void
   onLayerDuplicate: (id: string) => void
   onLayerSelect: (id: string | null) => void
+  globalMaterialOverride: boolean
 }) {
   const { scene } = useGLTF(modelUrl, true, true, (loader) => {
     const dracoLoader = new DRACOLoader()
@@ -144,6 +148,7 @@ function Model({
   const isDraggingRef = useRef(false)
   const interactionTypeRef = useRef<'move' | 'rotate' | 'scale' | null>(null)
   const interactionStartRef = useRef<{ uv: THREE.Vector2, initialVal: number } | null>(null)
+  const originalMaterialsRef = useRef<Record<string, THREE.MeshStandardMaterial>>({})
   const TEXTURE_SIZE = 1024
 
   // Normalize model: center at origin and scale to fit unit size
@@ -163,6 +168,7 @@ function Model({
     const meshMap: { [key: string]: THREE.Mesh } = {}
     const meshInfos: MeshInfo[] = []
     let meshCounter = 1
+    originalMaterialsRef.current = {}
     normalizedScene.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh
@@ -171,12 +177,13 @@ function Model({
         meshInfos.push({ id: mesh.uuid, name: defaultName })
         meshCounter += 1
 
-        // Apply initial color from customization if no override exists
-        if (mesh.material) {
+        if (mesh.material && !Array.isArray(mesh.material)) {
           const mat = mesh.material as THREE.MeshStandardMaterial
-          // Clone material to avoid shared material issues
-          mesh.material = mat.clone()
-            ; (mesh.material as THREE.MeshStandardMaterial).color.set(customization.color)
+          if (mat && typeof mat.clone === "function") {
+            const cloned = mat.clone()
+            mesh.material = cloned
+            originalMaterialsRef.current[mesh.uuid] = cloned.clone()
+          }
         }
       }
     })
@@ -187,21 +194,33 @@ function Model({
   // Update colors and material properties when customization changes
   useEffect(() => {
     Object.values(meshes).forEach((mesh) => {
-      if (mesh.material) {
-        const mat = mesh.material as THREE.MeshStandardMaterial
+      if (!mesh.material || Array.isArray(mesh.material)) return
+      const mat = mesh.material as THREE.MeshStandardMaterial
+      const overrideColor = meshColorOverrides[mesh.uuid]
 
-        // Update Color (if not overridden)
-        if (!meshColorOverrides[mesh.uuid]) {
-          mat.color.set(customization.color)
-        }
-
-        // Update Material Props
+      if (overrideColor) {
+        mat.color.set(overrideColor)
         mat.roughness = customization.roughness
         mat.metalness = customization.metalness
         mat.needsUpdate = true
+        return
+      }
+
+      if (globalMaterialOverride) {
+        mat.color.set(customization.color)
+        mat.roughness = customization.roughness
+        mat.metalness = customization.metalness
+        mat.needsUpdate = true
+        return
+      }
+
+      const original = originalMaterialsRef.current[mesh.uuid]
+      if (original) {
+        mat.copy(original)
+        mat.needsUpdate = true
       }
     })
-  }, [customization.color, customization.roughness, customization.metalness, meshes, meshColorOverrides])
+  }, [customization.color, customization.roughness, customization.metalness, meshes, meshColorOverrides, globalMaterialOverride])
 
   // Determine target mesh (Plane or largest)
   const targetMesh = useMemo((): THREE.Mesh | null => {
@@ -748,6 +767,7 @@ function Scene({
   onLayerDuplicate,
   onLayerSelect,
   onLayerRotate,
+  globalMaterialOverride,
 }: {
   modelUrl: string
   customization: CustomizationState
@@ -765,6 +785,7 @@ function Scene({
   onLayerDuplicate: (id: string) => void
   onLayerSelect: (id: string | null) => void
   onLayerRotate: (id: string) => void
+  globalMaterialOverride: boolean
 }) {
   const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default
   const controlsRef = useRef<any>(null)
@@ -819,6 +840,7 @@ function Scene({
               onLayerDelete={onLayerDelete}
               onLayerDuplicate={onLayerDuplicate}
               onLayerSelect={onLayerSelect}
+              globalMaterialOverride={globalMaterialOverride}
             />
           </Center>
         </Bounds>
@@ -917,6 +939,21 @@ export default function ProductCustomizer() {
   const [meshList, setMeshList] = useState<MeshInfo[]>([])
   const [selectedMeshId, setSelectedMeshId] = useState<string | null>(null)
   const [meshColorOverrides, setMeshColorOverrides] = useState<Record<string, string>>({})
+  const [isGlobalMaterialOverrideActive, setIsGlobalMaterialOverrideActive] = useState(false)
+
+  const updateCustomization = (updater: CustomizationUpdater, options: { activateOverride?: boolean } = {}) => {
+    if (options.activateOverride === false) {
+      setIsGlobalMaterialOverrideActive(false)
+    } else {
+      setIsGlobalMaterialOverrideActive(true)
+    }
+
+    setCustomization((prev) =>
+      typeof updater === "function"
+        ? (updater as (prevState: CustomizationState) => CustomizationState)(prev)
+        : updater
+    )
+  }
 
   // Layers State
   const [layers, setLayers] = useState<DesignLayer[]>([])
@@ -999,7 +1036,7 @@ export default function ProductCustomizer() {
       if (shareData) {
         try {
           const decoded = JSON.parse(atob(shareData))
-          if (decoded.c) setCustomization(decoded.c)
+          if (decoded.c) updateCustomization(decoded.c, { activateOverride: true })
           if (decoded.l) setLayers(decoded.l)
           if (decoded.m) setModelUrl(decoded.m)
 
@@ -1028,7 +1065,7 @@ export default function ProductCustomizer() {
           const session = JSON.parse(savedSession)
           // valid if less than 7 days old
           if (Date.now() - session.timestamp < 7 * 24 * 60 * 60 * 1000) {
-            if (session.customization) setCustomization(session.customization)
+            if (session.customization) updateCustomization(session.customization, { activateOverride: true })
             if (session.layers) setLayers(session.layers)
             if (session.modelUrl) setModelUrl(session.modelUrl)
 
@@ -1100,6 +1137,7 @@ export default function ProductCustomizer() {
     setMeshList([])
     setSelectedMeshId(null)
     setMeshColorOverrides({})
+    setIsGlobalMaterialOverrideActive(false)
 
   }, [modelUrl])
 
@@ -1454,6 +1492,7 @@ export default function ProductCustomizer() {
             onLayerDuplicate={duplicateLayer}
             onLayerSelect={setSelectedLayerId}
             onLayerRotate={handleRotateLayer}
+            globalMaterialOverride={isGlobalMaterialOverrideActive}
           />
         </Canvas>
 
@@ -1652,11 +1691,11 @@ export default function ProductCustomizer() {
               <AdvancedColorPicker
                 value={customization.color}
                 onChange={(color) => {
-                  setCustomization((prev) => ({
+                  updateCustomization((prev) => ({
                     ...prev,
                     color,
                     useGradient: false,
-                  }))
+                  }), { activateOverride: true })
                   window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
                 }}
                 label="Advanced Color Picker"
@@ -1665,11 +1704,11 @@ export default function ProductCustomizer() {
               {/* Color History */}
               <ColorHistory
                 onColorSelect={(color) => {
-                  setCustomization((prev) => ({
+                  updateCustomization((prev) => ({
                     ...prev,
                     color,
                     useGradient: false,
-                  }))
+                  }), { activateOverride: true })
                 }}
               />
 
@@ -1677,11 +1716,11 @@ export default function ProductCustomizer() {
               <ColorHarmonyAnalyzer
                 baseColor={customization.color}
                 onColorSelect={(color) => {
-                  setCustomization((prev) => ({
+                  updateCustomization((prev) => ({
                     ...prev,
                     color,
                     useGradient: false,
-                  }))
+                  }), { activateOverride: true })
                   window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
                 }}
               />
@@ -1694,7 +1733,7 @@ export default function ProductCustomizer() {
                     <button
                       key={color.hex}
                       onClick={() => {
-                        setCustomization((prev) => ({ ...prev, color: color.hex, useGradient: false }))
+                        updateCustomization((prev) => ({ ...prev, color: color.hex, useGradient: false }), { activateOverride: true })
                         window.dispatchEvent(new CustomEvent("colorSelected", { detail: color.hex }))
                       }}
                       className={`
@@ -1735,11 +1774,11 @@ export default function ProductCustomizer() {
                   localStorage.setItem("customColorPalette", JSON.stringify(updated))
                 }}
                 onSelectColor={(color) => {
-                  setCustomization((prev) => ({
+                  updateCustomization((prev) => ({
                     ...prev,
                     color,
                     useGradient: false,
-                  }))
+                  }), { activateOverride: true })
                   window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
                 }}
                 title="My Color Palette"
@@ -1754,10 +1793,10 @@ export default function ProductCustomizer() {
                     id="use-gradient"
                     checked={customization.useGradient}
                     onChange={(e) =>
-                      setCustomization((prev) => ({
+                      updateCustomization((prev) => ({
                         ...prev,
                         useGradient: e.target.checked,
-                      }))
+                      }), { activateOverride: true })
                     }
                     className="w-4 h-4 rounded"
                   />
@@ -1770,7 +1809,7 @@ export default function ProductCustomizer() {
                   <GradientPicker
                     value={customization.gradient}
                     onChange={(gradient) =>
-                      setCustomization((prev) => ({ ...prev, gradient }))
+                      updateCustomization((prev) => ({ ...prev, gradient }), { activateOverride: true })
                     }
                   />
                 )}
@@ -1836,11 +1875,11 @@ export default function ProductCustomizer() {
                 <ColorRecommender
                   currentColor={customization.color}
                   onColorSelect={(color) => {
-                    setCustomization((prev) => ({
+                    updateCustomization((prev) => ({
                       ...prev,
                       color,
                       useGradient: false,
-                    }))
+                    }), { activateOverride: true })
                     window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
                   }}
                   material={customization.material as any}
@@ -1856,12 +1895,12 @@ export default function ProductCustomizer() {
                     <button
                       key={preset.id}
                       onClick={() =>
-                        setCustomization((prev) => ({
+                        updateCustomization((prev) => ({
                           ...prev,
                           material: preset.id as any,
                           roughness: preset.roughness,
                           metalness: preset.metalness,
-                        }))
+                        }), { activateOverride: true })
                       }
                       className={`
                         p-4 rounded-lg border-2 text-left transition-all
@@ -1892,11 +1931,11 @@ export default function ProductCustomizer() {
                     step="0.01"
                     value={customization.roughness}
                     onChange={(e) =>
-                      setCustomization((prev) => ({
+                      updateCustomization((prev) => ({
                         ...prev,
                         roughness: Number.parseFloat(e.target.value),
                         material: "standard",
-                      }))
+                      }), { activateOverride: true })
                     }
                     className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer"
                   />
@@ -1913,11 +1952,11 @@ export default function ProductCustomizer() {
                     step="0.01"
                     value={customization.metalness}
                     onChange={(e) =>
-                      setCustomization((prev) => ({
+                      updateCustomization((prev) => ({
                         ...prev,
                         metalness: Number.parseFloat(e.target.value),
                         material: "standard",
-                      }))
+                      }), { activateOverride: true })
                     }
                     className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer"
                   />
@@ -1929,13 +1968,13 @@ export default function ProductCustomizer() {
                     size="sm"
                     className="flex-1 text-xs"
                     onClick={() => {
-                      setCustomization({
+                      updateCustomization({
                         color: "#d1d5db",
                         material: "standard",
                         roughness: 0.5,
                         metalness: 0.5,
                         useGradient: false,
-                      })
+                      }, { activateOverride: false })
                       setMeshColorOverrides({})
                       setSelectedMeshId(null)
                     }}
@@ -2146,7 +2185,7 @@ export default function ProductCustomizer() {
               <p className="text-xs text-muted-foreground text-center">Select a color for your product</p>
               <div className="flex items-center justify-center gap-2 md:gap-3 flex-wrap">
                 {COLOR_OPTIONS.map(c => (
-                  <button key={c.hex} onClick={() => setCustomization(p => ({ ...p, color: c.hex, useGradient: false }))}
+                  <button key={c.hex} onClick={() => updateCustomization(p => ({ ...p, color: c.hex, useGradient: false }), { activateOverride: true })}
                     className={`w-8 h-8 md:w-10 md:h-10 rounded-full border-2 shrink-0 transition-all hover:scale-110 ${customization.color === c.hex ? 'border-foreground ring-2 ring-foreground/20 scale-110' : 'border-border/30'}`}
                     style={{ backgroundColor: c.hex }} title={c.name} />
                 ))}
@@ -2161,7 +2200,7 @@ export default function ProductCustomizer() {
               <p className="text-xs text-muted-foreground text-center">Select a finish</p>
               <div className="flex items-center justify-center gap-2 overflow-x-auto pb-2 px-1 scrollbar-hide snap-x mx-auto max-w-full">
                 {MATERIALS.map(mat => (
-                  <button key={mat.id} onClick={() => setCustomization(p => ({ ...p, material: mat.id, roughness: mat.roughness, metalness: mat.metalness }))}
+                  <button key={mat.id} onClick={() => updateCustomization(p => ({ ...p, material: mat.id, roughness: mat.roughness, metalness: mat.metalness }), { activateOverride: true })}
                     className={`snap-start flex flex-col items-center gap-2 px-4 py-3 rounded-2xl shrink-0 border-2 transition-all min-w-[80px] ${customization.material === mat.id
                       ? 'border-primary bg-primary/5 shadow-sm scale-105'
                       : 'border-transparent hover:bg-muted/50'
