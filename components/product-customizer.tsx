@@ -141,7 +141,7 @@ function Model({
     dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')
       ; (loader as any).setDRACOLoader(dracoLoader)
   })
-  const { camera, raycaster, pointer, controls } = useThree()
+  const { camera, raycaster, pointer, controls, invalidate } = useThree()
   const groupRef = useRef<THREE.Group>(null)
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({})
   const textureRef = useRef<THREE.CanvasTexture | null>(null)
@@ -184,7 +184,7 @@ function Model({
             originalMaterialsRef.current[mesh.uuid] = cloned.clone()
           }
         }
-            const { camera, raycaster, pointer, controls, invalidate } = useThree()
+      }
     })
     setMeshes(meshMap)
     onMeshesReady?.(meshInfos)
