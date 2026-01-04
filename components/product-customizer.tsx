@@ -453,19 +453,92 @@ function Model({
     const canvasX = e.uv.x * TEXTURE_SIZE
     const canvasY = e.uv.y * TEXTURE_SIZE
 
-    dragOffsetRef.current = { dx: canvasX - layer.x, dy: canvasY - layer.y }
-    onLayerSelect(layerId)
-    isDraggingRef.current = true
-    onDragStateChange(true)
-    if (controls) (controls as any).enabled = false
-    document.body.style.cursor = 'grabbing'
+    const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
+    const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
+    const halfW = width / 2
+    const halfH = height / 2
+
+    const dx = canvasX - layer.x
+    const dy = canvasY - layer.y
+    const angleRad = -layer.rotation * Math.PI / 180
+    const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
+    const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
+    const hitR = 45
+
+    // Controls (smaller footprint)
+    if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
+      onLayerDuplicate(layer.id)
+      return
+    }
+    if (Math.hypot(rx - (halfW), ry - (-halfH)) < hitR) {
+      onLayerUpdate(layer.id, { rotation: (layer.rotation + 15) % 360 })
+      return
+    }
+    if (Math.hypot(rx - (-halfW), ry - (halfH)) < hitR) {
+      onLayerDelete(layer.id)
+      return
+    }
+    if (Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {
+      onLayerUpdate(layer.id, { scale: Math.max(0.2, Math.min(layer.scale * 1.1, 3)) })
+      return
+    }
+
+    // Inside bounds -> start drag
+    if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
+      dragOffsetRef.current = { dx: canvasX - layer.x, dy: canvasY - layer.y }
+      onLayerSelect(layerId)
+      isDraggingRef.current = true
+      onDragStateChange(true)
+      if (controls) (controls as any).enabled = false
+      document.body.style.cursor = 'grabbing'
+      invalidate()
+    } else {
+      onLayerSelect(null)
+    }
   }
 
   // Handle pointer move for cursor feedback
   const handleShellPointerMove = (e: any) => {
     if (isDraggingRef.current || !layers || layers.length === 0 || !e.uv) return
     const layerId = getLayerAtPoint(e.uv)
-    document.body.style.cursor = layerId ? 'pointer' : 'default'
+    if (!layerId) {
+      document.body.style.cursor = 'default'
+      return
+    }
+
+    const layer = layers.find(l => l.id === layerId)
+    if (!layer) {
+      document.body.style.cursor = 'default'
+      return
+    }
+
+    const canvasX = e.uv.x * TEXTURE_SIZE
+    const canvasY = e.uv.y * TEXTURE_SIZE
+    const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
+    const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
+    const halfW = width / 2
+    const halfH = height / 2
+    const dx = canvasX - layer.x
+    const dy = canvasY - layer.y
+    const angleRad = -layer.rotation * Math.PI / 180
+    const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
+    const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
+    const hitR = 45
+
+    if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
+      document.body.style.cursor = 'move'
+      return
+    }
+    if (
+      Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR ||
+      Math.hypot(rx - (halfW), ry - (-halfH)) < hitR ||
+      Math.hypot(rx - (-halfW), ry - (halfH)) < hitR ||
+      Math.hypot(rx - (halfW), ry - (halfH)) < hitR
+    ) {
+      document.body.style.cursor = 'pointer'
+      return
+    }
+    document.body.style.cursor = 'default'
   }
 
   // Simple drag: update position directly from pointer UVs

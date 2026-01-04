@@ -213,7 +213,7 @@ export const TextureEditor = forwardRef<{
 
                         const halfW = width / 2
                         const halfH = height / 2
-                        const controlRadius = 40 // Visual radius
+                        const controlRadius = 28 // Smaller controls for tighter UI
 
                         return (
                             <KonvaGroup
