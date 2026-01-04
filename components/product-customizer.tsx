@@ -164,10 +164,12 @@ function Model({
 
   useEffect(() => {
     if (!normalizedScene) return
+
     const meshMap: { [key: string]: THREE.Mesh } = {}
     const meshInfos: MeshInfo[] = []
     let meshCounter = 1
     originalMaterialsRef.current = {}
+
     normalizedScene.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh
@@ -186,6 +188,7 @@ function Model({
         }
       }
     })
+
     setMeshes(meshMap)
     onMeshesReady?.(meshInfos)
   }, [normalizedScene, onMeshesReady])

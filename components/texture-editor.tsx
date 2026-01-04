@@ -83,7 +83,9 @@ export const TextureEditor = forwardRef<{
             const timer = setTimeout(() => {
                 if (stageRef.current && contentLayerRef.current) {
                     const uvLayer = uvLayerRef.current
+                    const controlsLayer = controlsLayerRef.current
                     if (uvLayer) uvLayer.visible(false)
+                    if (controlsLayer) controlsLayer.visible(false)
                     // Hide controls layer before export - DISABLED to show controls in 3D
                     // if (controlsLayerRef.current) {
                     //     controlsLayerRef.current.hide()
@@ -95,6 +97,7 @@ export const TextureEditor = forwardRef<{
                         mimeType: 'image/png'
                     } as any)
                     if (uvLayer) uvLayer.visible(true)
+                    if (controlsLayer) controlsLayer.visible(true)
                     console.log('[CANVAS DEBUG] Canvas generated:', canvas.width, 'x', canvas.height)
                     onTextureUpdate(canvas)
 
