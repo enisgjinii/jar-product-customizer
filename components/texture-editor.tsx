@@ -59,6 +59,7 @@ export const TextureEditor = forwardRef<{
     const stageRef = useRef<Konva.Stage>(null)
     const contentLayerRef = useRef<Konva.Layer>(null)
     const controlsLayerRef = useRef<Konva.Layer>(null)
+    const uvLayerRef = useRef<Konva.Layer>(null)
 
     useImperativeHandle(ref, () => ({
         getCanvas: () => stageRef.current?.toCanvas() || null
@@ -81,6 +82,8 @@ export const TextureEditor = forwardRef<{
             // Wait longer for images to load and render - increased to reduce memory pressure
             const timer = setTimeout(() => {
                 if (stageRef.current && contentLayerRef.current) {
+                    const uvLayer = uvLayerRef.current
+                    if (uvLayer) uvLayer.visible(false)
                     // Hide controls layer before export - DISABLED to show controls in 3D
                     // if (controlsLayerRef.current) {
                     //     controlsLayerRef.current.hide()
@@ -91,6 +94,7 @@ export const TextureEditor = forwardRef<{
                         pixelRatio: 1,
                         mimeType: 'image/png'
                     } as any)
+                    if (uvLayer) uvLayer.visible(true)
                     console.log('[CANVAS DEBUG] Canvas generated:', canvas.width, 'x', canvas.height)
                     onTextureUpdate(canvas)
 
@@ -121,6 +125,18 @@ export const TextureEditor = forwardRef<{
                 onTouchStart={checkDeselect}
                 ref={stageRef}
             >
+                {uvOverlayUrl && (
+                    <Layer ref={uvLayerRef} listening={false} scaleX={width / 1024} scaleY={height / 1024}>
+                        <URLImage
+                            src={uvOverlayUrl}
+                            x={0}
+                            y={0}
+                            width={1024}
+                            height={1024}
+                            opacity={0.35}
+                        />
+                    </Layer>
+                )}
                 <Layer ref={contentLayerRef} scaleX={width / 1024} scaleY={height / 1024}>
 
                     {layers.map((layer, i) => {

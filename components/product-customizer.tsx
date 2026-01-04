@@ -1177,6 +1177,41 @@ export default function ProductCustomizer() {
   const [uvBounds, setUvBounds] = useState<UvBounds | null>(null)
   const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null)
 
+  const getLayerSize = useCallback((layer: DesignLayer) => {
+    const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale
+    const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
+    return { width, height }
+  }, [])
+
+  const clampLayerPosition = useCallback((layer: DesignLayer) => {
+    const { width, height } = getLayerSize(layer)
+    const halfW = width / 2
+    const halfH = height / 2
+
+    const bounds = uvBounds ? {
+      minX: uvBounds.min[0] * TEXTURE_SIZE + halfW,
+      maxX: uvBounds.max[0] * TEXTURE_SIZE - halfW,
+      minY: (1 - uvBounds.max[1]) * TEXTURE_SIZE + halfH,
+      maxY: (1 - uvBounds.min[1]) * TEXTURE_SIZE - halfH,
+    } : {
+      minX: halfW,
+      maxX: TEXTURE_SIZE - halfW,
+      minY: halfH,
+      maxY: TEXTURE_SIZE - halfH,
+    }
+
+    const minX = Math.min(bounds.minX, bounds.maxX)
+    const maxX = Math.max(bounds.minX, bounds.maxX)
+    const minY = Math.min(bounds.minY, bounds.maxY)
+    const maxY = Math.max(bounds.minY, bounds.maxY)
+
+    return {
+      ...layer,
+      x: Math.min(Math.max(layer.x, minX), maxX),
+      y: Math.min(Math.max(layer.y, minY), maxY),
+    }
+  }, [getLayerSize, uvBounds])
+
   // Memoized callback to prevent infinite useEffect loop
   const handleTargetFound = useCallback((data: { center: THREE.Vector3; size: THREE.Vector3; uvMapUrl?: string; uvBounds?: UvBounds }) => {
     console.log('[UV DEBUG] ProductCustomizer received onTargetFound, uvMapUrl:', data.uvMapUrl ? 'Present' : 'Missing')
@@ -1186,11 +1221,11 @@ export default function ProductCustomizer() {
   }, [])
 
   const defaultLayerCenter = useMemo(() => {
-    // For cylindrical jar models, the UV body region is typically in the center
-    // of the texture canvas. Position text in the center-upper area for visibility.
-    // Y = 300 places it higher on the jar body (away from bottom)
-    return { x: 512, y: 300 }
-  }, [])
+    if (!uvBounds) return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 }
+    const centerU = (uvBounds.min[0] + uvBounds.max[0]) / 2
+    const centerV = (uvBounds.min[1] + uvBounds.max[1]) / 2
+    return { x: centerU * TEXTURE_SIZE, y: (1 - centerV) * TEXTURE_SIZE }
+  }, [uvBounds])
 
   const defaultImageScale = useMemo(() => {
     // Base image in the editor is treated as 300x300; scale it to fit ~60% of UV island.
@@ -1202,6 +1237,11 @@ export default function ProductCustomizer() {
     const scale = Math.min(targetW / 300, targetH / 300, 1)
     return Math.max(0.15, Math.min(1.25, scale))
   }, [uvBounds])
+
+  useEffect(() => {
+    if (!uvBounds) return
+    setLayers((prev) => prev.map((layer) => clampLayerPosition(layer)))
+  }, [uvBounds, clampLayerPosition])
 
   // Handlers for Layers
   const addTextLayer = () => {
@@ -1219,7 +1259,7 @@ export default function ProductCustomizer() {
       color: '#000000',
       fontFamily: 'Arial'
     }
-    setLayers([...layers, newLayer])
+    setLayers((prev) => [...prev, clampLayerPosition(newLayer)])
     setSelectedLayerId(id)
   }
 
@@ -1234,7 +1274,7 @@ export default function ProductCustomizer() {
       scale: defaultImageScale,
       rotation: 0 // No rotation needed - images display correctly on cylindrical surface
     }
-    setLayers([...layers, newLayer])
+    setLayers((prev) => [...prev, clampLayerPosition(newLayer)])
     setSelectedLayerId(id)
   }
 
@@ -1250,11 +1290,14 @@ export default function ProductCustomizer() {
   }
 
   const handleLayerUpdate = (id: string, updates: Partial<DesignLayer>) => {
-    setLayers(layers.map(l => l.id === id ? { ...l, ...updates } : l))
+    setLayers((prev) => prev.map((layer) => {
+      if (layer.id !== id) return layer
+      return clampLayerPosition({ ...layer, ...updates })
+    }))
   }
 
   const removeLayer = (id: string) => {
-    setLayers(layers.filter(l => l.id !== id))
+    setLayers((prev) => prev.filter(l => l.id !== id))
     if (selectedLayerId === id) setSelectedLayerId(null)
   }
 
@@ -1268,7 +1311,7 @@ export default function ProductCustomizer() {
       x: original.x + 30,
       y: original.y + 30,
     }
-    setLayers([...layers, cloned])
+    setLayers((prev) => [...prev, clampLayerPosition(cloned)])
     setSelectedLayerId(newId)
   }
 
@@ -1991,23 +2034,6 @@ export default function ProductCustomizer() {
                 <div className="p-4 bg-secondary/30 rounded-xl border border-border/50">
                   <h3 className="text-sm font-medium mb-2">Design Editor</h3>
                   <div className="border border-border/50 rounded-lg overflow-hidden flex justify-center bg-white relative" style={{ width: 300, height: 300 }}>
-                    {/* UV Overlay - rendered as background guide */}
-                    {uvOverlayUrl && (
-                      <img
-                        src={uvOverlayUrl}
-                        alt="UV Guide"
-                        style={{
-                          position: 'absolute',
-                          top: 0,
-                          left: 0,
-                          width: '100%',
-                          height: '100%',
-                          opacity: 0.3,
-                          pointerEvents: 'none',
-                          zIndex: 1
-                        }}
-                      />
-                    )}
                     <div style={{ transform: `scale(${300 / TEXTURE_SIZE})`, transformOrigin: 'top left', width: TEXTURE_SIZE, height: TEXTURE_SIZE, position: 'relative', zIndex: 5 }}>
                       <TextureEditor
                         ref={textureEditorRef}
@@ -2018,6 +2044,7 @@ export default function ProductCustomizer() {
                         onLayerSelect={setSelectedLayerId}
                         onLayerUpdate={handleLayerUpdate}
                         onTextureUpdate={handleTextureUpdate}
+                        uvOverlayUrl={uvOverlayUrl || undefined}
                       />
                     </div>
                   </div>
@@ -2509,6 +2536,7 @@ export default function ProductCustomizer() {
           onLayerSelect={setSelectedLayerId}
           onLayerUpdate={handleLayerUpdate}
           onTextureUpdate={setTextureCanvas}
+          uvOverlayUrl={uvOverlayUrl || undefined}
         />
       </div>
     </div >
