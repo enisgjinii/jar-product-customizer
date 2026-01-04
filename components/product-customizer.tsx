@@ -146,8 +146,7 @@ function Model({
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({})
   const textureRef = useRef<THREE.CanvasTexture | null>(null)
   const isDraggingRef = useRef(false)
-  const interactionTypeRef = useRef<'move' | 'rotate' | 'scale' | null>(null)
-  const interactionStartRef = useRef<{ uv: THREE.Vector2, initialVal: number } | null>(null)
+  const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null)
   const originalMaterialsRef = useRef<Record<string, THREE.MeshStandardMaterial>>({})
   const TEXTURE_SIZE = 1024
 
@@ -185,7 +184,7 @@ function Model({
             originalMaterialsRef.current[mesh.uuid] = cloned.clone()
           }
         }
-      }
+            const { camera, raycaster, pointer, controls, invalidate } = useThree()
     })
     setMeshes(meshMap)
     onMeshesReady?.(meshInfos)
@@ -417,7 +416,7 @@ function Model({
 
     // Convert UV to canvas coordinates
     const canvasX = uv.x * TEXTURE_SIZE
-    const canvasY = (1 - uv.y) * TEXTURE_SIZE
+    const canvasY = uv.y * TEXTURE_SIZE
 
     // Check each layer (in reverse order - topmost first)
     for (let i = layers.length - 1; i >= 0; i--) {
@@ -437,75 +436,49 @@ function Model({
     return null
   }
 
-  // Handle pointer down on the shell mesh
+  // Handle pointer down on the shell mesh (start drag)
   const handleShellPointerDown = (e: any) => {
     e.stopPropagation()
-
     if (!layers || layers.length === 0 || !e.uv) return
 
     const layerId = getLayerAtPoint(e.uv)
-
-    // Always select the topmost layer at the pointer
-    if (layerId) {
-      onLayerSelect(layerId)
-      isDraggingRef.current = true
-      interactionTypeRef.current = 'move'
-      onDragStateChange(true)
-      if (controls) (controls as any).enabled = false
-      document.body.style.cursor = 'grabbing'
-    } else {
+    if (!layerId) {
       onLayerSelect(null)
+      return
     }
+
+    const layer = layers.find(l => l.id === layerId)
+    if (!layer) return
+
+    const canvasX = e.uv.x * TEXTURE_SIZE
+    const canvasY = e.uv.y * TEXTURE_SIZE
+
+    dragOffsetRef.current = { dx: canvasX - layer.x, dy: canvasY - layer.y }
+    onLayerSelect(layerId)
+    isDraggingRef.current = true
+    onDragStateChange(true)
+    if (controls) (controls as any).enabled = false
+    document.body.style.cursor = 'grabbing'
   }
 
   // Handle pointer move for cursor feedback
   const handleShellPointerMove = (e: any) => {
     if (isDraggingRef.current || !layers || layers.length === 0 || !e.uv) return
-
     const layerId = getLayerAtPoint(e.uv)
-
-    if (layerId) {
-      document.body.style.cursor = selectedLayerId === layerId ? 'grab' : 'pointer'
-    } else {
-      document.body.style.cursor = 'default'
-    }
+    document.body.style.cursor = layerId ? 'pointer' : 'default'
   }
 
-  // Use frame to continuously update position/rotation/scale while dragging
+  // Simple drag: update position directly from pointer UVs
   useFrame(() => {
-    if (isDraggingRef.current && selectedLayerId && targetMesh) {
-      // Update raycaster with current pointer position
-      raycaster.setFromCamera(pointer, camera)
-      const intersects = raycaster.intersectObject(targetMesh, true)
+    if (!isDraggingRef.current || !selectedLayerId || !targetMesh) return
 
-      if (intersects.length > 0 && intersects[0].uv) {
-        const uv = intersects[0].uv
+    raycaster.setFromCamera(pointer, camera)
+    const hit = raycaster.intersectObject(targetMesh, true)[0]
+    if (!hit?.uv || !dragOffsetRef.current) return
 
-        if (interactionTypeRef.current === 'rotate' && interactionStartRef.current) {
-          // Calculate rotation delta
-          // Simple approach: drag X/Y changes rotation
-          // Better: Angle relative to center?
-          // Simplified: Dragging right/up increases rotation
-          const deltaX = (uv.x - interactionStartRef.current.uv.x) * 360
-          onLayerUpdate(selectedLayerId, { rotation: (interactionStartRef.current.initialVal + deltaX) % 360 })
-        } else if (interactionTypeRef.current === 'scale' && interactionStartRef.current) {
-          // Calculate scale delta
-          const deltaY = (uv.y - interactionStartRef.current.uv.y) * -5 // scaling factor
-          const newScale = Math.max(0.1, interactionStartRef.current.initialVal + deltaY)
-          onLayerUpdate(selectedLayerId, { scale: newScale })
-        } else {
-          // Default Move
-          if (!interactionTypeRef.current || interactionTypeRef.current === 'move') {
-            const newCanvasX = uv.x * TEXTURE_SIZE
-            const newCanvasY = (1 - uv.y) * TEXTURE_SIZE
-            onLayerUpdate(selectedLayerId, {
-              x: newCanvasX,
-              y: newCanvasY
-            })
-          }
-        }
-      }
-    }
+    const canvasX = hit.uv.x * TEXTURE_SIZE - dragOffsetRef.current.dx
+    const canvasY = hit.uv.y * TEXTURE_SIZE - dragOffsetRef.current.dy
+    onLayerUpdate(selectedLayerId, { x: canvasX, y: canvasY })
   })
 
   // Handle pointer up globally
@@ -513,8 +486,7 @@ function Model({
     const handlePointerUp = () => {
       if (isDraggingRef.current) {
         isDraggingRef.current = false
-        interactionTypeRef.current = null
-        interactionStartRef.current = null
+        dragOffsetRef.current = null
         onDragStateChange(false)
         if (controls) (controls as any).enabled = true
         document.body.style.cursor = 'default'
@@ -581,148 +553,8 @@ function Model({
         scale={[scale, scale, scale]}
         position={[-center.x * scale, -center.y * scale, -center.z * scale]}
         onClick={handleMeshClick}
-        onPointerDown={(e: any) => {
-          if (e.uv && layers.length > 0) {
-
-            const TEXTURE_SIZE = 1024
-            const px = e.uv.x * TEXTURE_SIZE
-            const py = (1 - e.uv.y) * TEXTURE_SIZE
-
-            // Find the topmost layer under pointer
-            const layerId = getLayerAtPoint(e.uv)
-            const layer = layerId ? layers.find(l => l.id === layerId) : null
-
-            if (layer && layerId) {
-              // Vital: Stop event here so OrbitControls doesn't see it
-              e.stopPropagation()
-
-              onLayerSelect(layerId)
-
-              const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
-              const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
-              const halfW = width / 2
-              const halfH = height / 2
-
-              const dx = px - layer.x
-              const dy = py - layer.y
-              const angleRad = -layer.rotation * Math.PI / 180
-              const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
-              const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
-
-              const hitR = 60
-
-              // Check controls first
-              if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
-                onLayerDuplicate(layer.id)
-                e.stopPropagation()
-                return
-              }
-              if (Math.hypot(rx - (halfW), ry - (-halfH)) < hitR) {
-                isDraggingRef.current = true
-                interactionTypeRef.current = 'rotate'
-                interactionStartRef.current = { uv: e.uv, initialVal: layer.rotation }
-                if (controls) (controls as any).enabled = false
-                onDragStateChange(true)
-                e.stopPropagation()
-                return
-              }
-              if (Math.hypot(rx - (-halfW), ry - (halfH)) < hitR) {
-                onLayerDelete(layer.id)
-                e.stopPropagation()
-                return
-              }
-              if (Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {
-                isDraggingRef.current = true
-                interactionTypeRef.current = 'scale'
-                interactionStartRef.current = { uv: e.uv, initialVal: layer.scale }
-                if (controls) (controls as any).enabled = false
-                onDragStateChange(true)
-                e.stopPropagation()
-                return
-              }
-
-              // Inside bounds -> move drag
-              if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
-                isDraggingRef.current = true
-                interactionTypeRef.current = 'move'
-                // Disable controls immediately to prevent camera spin
-                if (controls) (controls as any).enabled = false
-                onDragStateChange(true)
-                document.body.style.cursor = 'grabbing'
-                e.stopPropagation()
-                return
-              }
-            } else {
-              onLayerSelect(null)
-            }
-          }
-        }}
-        onPointerMove={(e: any) => {
-          if (isDraggingRef.current) return
-
-          if (e.uv && layers.length > 0) {
-            const TEXTURE_SIZE = 1024
-            const px = e.uv.x * TEXTURE_SIZE
-            const py = (1 - e.uv.y) * TEXTURE_SIZE
-
-            // Check selected layer controls
-            if (selectedLayerId) {
-              const layer = layers.find(l => l.id === selectedLayerId)
-              if (layer) {
-                const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
-                const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
-                const halfW = width / 2
-                const halfH = height / 2
-
-                const dx = px - layer.x
-                const dy = py - layer.y
-                const angleRad = -layer.rotation * Math.PI / 180
-                const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
-                const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
-
-                const hitR = 60
-
-                // Check controls
-                if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR || // Duplicate
-                  Math.hypot(rx - (halfW), ry - (-halfH)) < hitR ||  // Rotate
-                  Math.hypot(rx - (-halfW), ry - (halfH)) < hitR ||  // Delete
-                  Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {   // Scale
-                  document.body.style.cursor = 'pointer'
-                  e.stopPropagation()
-                  return
-                }
-
-                // Check body
-                if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
-                  document.body.style.cursor = 'move'
-                  e.stopPropagation()
-                  return
-                }
-              }
-            }
-            // Check non-selected layers
-            for (let i = layers.length - 1; i >= 0; i--) {
-              const layer = layers[i]
-              const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
-              const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
-              const halfW = width / 2
-              const halfH = height / 2
-
-              const dx = px - layer.x
-              const dy = py - layer.y
-              const angleRad = -layer.rotation * Math.PI / 180
-              const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
-              const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
-
-              if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
-                document.body.style.cursor = 'pointer'
-                e.stopPropagation()
-                return
-              }
-            }
-          }
-          document.body.style.cursor = 'default'
-        }}
+        onPointerDown={handleShellPointerDown}
+        onPointerMove={handleShellPointerMove}
       />
     </group>
   )
@@ -1191,8 +1023,8 @@ export default function ProductCustomizer() {
     const bounds = uvBounds ? {
       minX: uvBounds.min[0] * TEXTURE_SIZE + halfW,
       maxX: uvBounds.max[0] * TEXTURE_SIZE - halfW,
-      minY: (1 - uvBounds.max[1]) * TEXTURE_SIZE + halfH,
-      maxY: (1 - uvBounds.min[1]) * TEXTURE_SIZE - halfH,
+      minY: uvBounds.min[1] * TEXTURE_SIZE + halfH,
+      maxY: uvBounds.max[1] * TEXTURE_SIZE - halfH,
     } : {
       minX: halfW,
       maxX: TEXTURE_SIZE - halfW,
@@ -1224,7 +1056,7 @@ export default function ProductCustomizer() {
     if (!uvBounds) return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 }
     const centerU = (uvBounds.min[0] + uvBounds.max[0]) / 2
     const centerV = (uvBounds.min[1] + uvBounds.max[1]) / 2
-    return { x: centerU * TEXTURE_SIZE, y: (1 - centerV) * TEXTURE_SIZE }
+    return { x: centerU * TEXTURE_SIZE, y: centerV * TEXTURE_SIZE }
   }, [uvBounds])
 
   const defaultImageScale = useMemo(() => {
