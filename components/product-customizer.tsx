@@ -500,27 +500,33 @@ function Model({
     const angleRad = -layer.rotation * Math.PI / 180
     const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
     const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
-    const hitR = 50 // Slightly larger hit radius for controls
 
-    // Controls (corner buttons)
-    if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
-      onLayerDuplicate(layer.id)
-      return
-    }
-    if (Math.hypot(rx - (halfW), ry - (-halfH)) < hitR) {
-      onLayerUpdate(layer.id, { rotation: (layer.rotation + 15) % 360 })
-      return
-    }
-    if (Math.hypot(rx - (-halfW), ry - (halfH)) < hitR) {
-      onLayerDelete(layer.id)
-      return
-    }
-    if (Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {
-      onLayerUpdate(layer.id, { scale: Math.max(0.2, Math.min(layer.scale * 1.1, 3)) })
-      return
+    // ONLY check corner controls if the layer is ALREADY selected
+    // This prevents accidental scale/rotate when trying to move an unselected layer
+    const isLayerSelected = selectedLayerId === layer.id
+    const hitR = 35 // Reduced hit radius for better precision
+
+    if (isLayerSelected) {
+      // Controls (corner buttons) - only active when layer is already selected
+      if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
+        onLayerDuplicate(layer.id)
+        return
+      }
+      if (Math.hypot(rx - (halfW), ry - (-halfH)) < hitR) {
+        onLayerUpdate(layer.id, { rotation: (layer.rotation + 15) % 360 })
+        return
+      }
+      if (Math.hypot(rx - (-halfW), ry - (halfH)) < hitR) {
+        onLayerDelete(layer.id)
+        return
+      }
+      if (Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {
+        onLayerUpdate(layer.id, { scale: Math.max(0.2, Math.min(layer.scale * 1.1, 3)) })
+        return
+      }
     }
 
-    // Inside bounds or close enough -> start drag (more forgiving bounds)
+    // Inside bounds -> start drag (for both selected and unselected layers)
     const dragPadding = 30
     if (Math.abs(rx) < halfW + dragPadding && Math.abs(ry) < halfH + dragPadding) {
       dragOffsetRef.current = { dx: canvasX - layer.x, dy: canvasY - layer.y }

@@ -172,6 +172,11 @@ export const TextureEditor = forwardRef<{
                                     src={layer.content}
                                     width={300}
                                     height={300}
+                                    shadowColor="rgba(0,0,0,0.5)"
+                                    shadowBlur={8}
+                                    shadowOffset={{ x: 2, y: 2 }}
+                                    shadowOpacity={0.4}
+                                    cornerRadius={8}
                                     {...sharedProps}
                                 />
                             )
@@ -182,11 +187,16 @@ export const TextureEditor = forwardRef<{
                                     text={layer.content}
                                     fontSize={layer.fontSize || 24}
                                     fontFamily={layer.fontFamily || 'Arial'}
+                                    fontStyle="bold"
                                     fill={layer.color || 'black'}
                                     align="center"
                                     verticalAlign="middle"
                                     offsetX={(layer.fontSize || 24) * (layer.content.length * 0.3)}
                                     offsetY={(layer.fontSize || 24) / 2}
+                                    shadowColor="rgba(0,0,0,0.6)"
+                                    shadowBlur={6}
+                                    shadowOffset={{ x: 2, y: 2 }}
+                                    shadowOpacity={0.5}
                                     {...sharedProps}
                                 />
                             )
