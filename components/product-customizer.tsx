@@ -6,6 +6,8 @@ import { Canvas, useThree, extend, useFrame, createPortal } from "@react-three/f
 import { OrbitControls, PerspectiveCamera, Environment, useGLTF, ContactShadows, Html, Decal, Line, Billboard, Bounds, Center } from "@react-three/drei"
 // @ts-ignore
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader"
+// @ts-ignore
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils"
 import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -178,10 +180,33 @@ function Model({
         meshInfos.push({ id: mesh.uuid, name: defaultName })
         meshCounter += 1
 
+        // Fix faceted look: merge vertices at same position and compute smooth normals
+        // GLB files often have split vertices for hard edges - we merge them for smooth shading
+        if (mesh.geometry) {
+          try {
+            // Merge vertices that are at the same position (removes split normals)
+            const mergedGeometry = mergeVertices(mesh.geometry)
+            // Compute smooth vertex normals
+            mergedGeometry.computeVertexNormals()
+            // Replace the geometry
+            mesh.geometry.dispose()
+            mesh.geometry = mergedGeometry
+          } catch (e) {
+            // If merge fails, just compute normals on original geometry
+            console.warn('Failed to merge vertices:', e)
+            mesh.geometry.computeVertexNormals()
+          }
+        }
+
         if (mesh.material && !Array.isArray(mesh.material)) {
           const mat = mesh.material as THREE.MeshStandardMaterial
           if (mat && typeof mat.clone === "function") {
             const cloned = mat.clone()
+
+            // Force smooth shading
+            cloned.flatShading = false
+            cloned.needsUpdate = true
+
             mesh.material = cloned
             originalMaterialsRef.current[mesh.uuid] = cloned.clone()
           }
@@ -204,6 +229,7 @@ function Model({
         mat.color.set(overrideColor)
         mat.roughness = customization.roughness
         mat.metalness = customization.metalness
+        mat.flatShading = false
         mat.needsUpdate = true
         return
       }
@@ -212,6 +238,7 @@ function Model({
         mat.color.set(customization.color)
         mat.roughness = customization.roughness
         mat.metalness = customization.metalness
+        mat.flatShading = false
         mat.needsUpdate = true
         return
       }
@@ -219,6 +246,7 @@ function Model({
       const original = originalMaterialsRef.current[mesh.uuid]
       if (original) {
         mat.copy(original)
+        mat.flatShading = false
         mat.needsUpdate = true
       }
     })
