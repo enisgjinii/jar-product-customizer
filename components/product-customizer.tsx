@@ -582,8 +582,7 @@ function Model({
     document.body.style.cursor = 'default'
   }
 
-  // Smooth drag: update position with lerp for smoother movement
-  const lastPosRef = useRef<{ x: number; y: number } | null>(null)
+  // Drag update: update position directly for instant response
   useFrame(() => {
     if (!isDraggingRef.current || !selectedLayerId || !targetMesh) return
 
@@ -591,17 +590,10 @@ function Model({
     const hit = raycaster.intersectObject(targetMesh, true)[0]
     if (!hit?.uv || !dragOffsetRef.current) return
 
-    const targetX = hit.uv.x * TEXTURE_SIZE - dragOffsetRef.current.dx
-    const targetY = hit.uv.y * TEXTURE_SIZE - dragOffsetRef.current.dy
+    // Direct position update - no interpolation for instant response
+    const newX = hit.uv.x * TEXTURE_SIZE - dragOffsetRef.current.dx
+    const newY = hit.uv.y * TEXTURE_SIZE - dragOffsetRef.current.dy
 
-    // Smooth interpolation for smoother dragging
-    const smoothing = 0.4 // Lower = smoother but slower, higher = more responsive
-    const currentX = lastPosRef.current?.x ?? targetX
-    const currentY = lastPosRef.current?.y ?? targetY
-    const newX = currentX + (targetX - currentX) * smoothing
-    const newY = currentY + (targetY - currentY) * smoothing
-
-    lastPosRef.current = { x: newX, y: newY }
     onLayerUpdate(selectedLayerId, { x: newX, y: newY })
   })
 
@@ -611,7 +603,6 @@ function Model({
       if (isDraggingRef.current) {
         isDraggingRef.current = false
         dragOffsetRef.current = null
-        lastPosRef.current = null // Reset smooth position
         onDragStateChange(false)
         if (controls) (controls as any).enabled = true
         document.body.style.cursor = 'default'

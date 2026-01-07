@@ -79,17 +79,13 @@ export const TextureEditor = forwardRef<{
 
     useEffect(() => {
         if (stageRef.current && contentLayerRef.current) {
-            // Wait longer for images to load and render - increased to reduce memory pressure
-            const timer = setTimeout(() => {
+            // Use requestAnimationFrame for instant updates during drag
+            const rafId = requestAnimationFrame(() => {
                 if (stageRef.current && contentLayerRef.current) {
                     const uvLayer = uvLayerRef.current
                     const controlsLayer = controlsLayerRef.current
                     if (uvLayer) uvLayer.visible(false)
                     if (controlsLayer) controlsLayer.visible(false)
-                    // Hide controls layer before export - DISABLED to show controls in 3D
-                    // if (controlsLayerRef.current) {
-                    //     controlsLayerRef.current.hide()
-                    // }
 
                     // Export the stage (now including controls)
                     const canvas = stageRef.current.toCanvas({
@@ -98,16 +94,10 @@ export const TextureEditor = forwardRef<{
                     } as any)
                     if (uvLayer) uvLayer.visible(true)
                     if (controlsLayer) controlsLayer.visible(true)
-                    console.log('[CANVAS DEBUG] Canvas generated:', canvas.width, 'x', canvas.height)
                     onTextureUpdate(canvas)
-
-                    // Show controls layer again (no-op since we didn't hide)
-                    // if (controlsLayerRef.current) {
-                    //     controlsLayerRef.current.show()
-                    // }
                 }
-            }, 500)
-            return () => clearTimeout(timer)
+            })
+            return () => cancelAnimationFrame(rafId)
         }
     }, [layers, onTextureUpdate])
 
