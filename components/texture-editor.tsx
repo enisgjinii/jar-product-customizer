@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useRef, forwardRef, useImperativeHandle } from 'react'
+import React, { useEffect, useRef, forwardRef, useImperativeHandle, useState, useCallback } from 'react'
 import { Stage, Layer, Image as KonvaImage, Text as KonvaText, Rect as KonvaRect, Circle as KonvaCircle, Group as KonvaGroup, Path as KonvaPath } from 'react-konva'
 import useImage from 'use-image'
 import Konva from 'konva'
@@ -29,12 +29,15 @@ interface TextureEditorProps {
     uvOverlayUrl?: string
 }
 
-const URLImage = ({ src, ...props }: any) => {
+const URLImage = ({ src, onLoadCallback, ...props }: any) => {
     const [image, status] = useImage(src, 'anonymous')
 
     useEffect(() => {
-        console.log('[UV DEBUG] URLImage status:', status, 'has image:', !!image)
-    }, [status, image])
+        // When image loads, notify parent to refresh canvas
+        if (status === 'loaded' && image && onLoadCallback) {
+            onLoadCallback()
+        }
+    }, [status, image, onLoadCallback])
 
     // Only render when image is actually loaded
     if (status !== 'loaded' || !image) {
@@ -60,6 +63,12 @@ export const TextureEditor = forwardRef<{
     const contentLayerRef = useRef<Konva.Layer>(null)
     const controlsLayerRef = useRef<Konva.Layer>(null)
     const uvLayerRef = useRef<Konva.Layer>(null)
+
+    // Counter to trigger canvas re-export when images finish loading
+    const [imageLoadCounter, setImageLoadCounter] = useState(0)
+    const handleImageLoaded = useCallback(() => {
+        setImageLoadCounter(c => c + 1)
+    }, [])
 
     useImperativeHandle(ref, () => ({
         getCanvas: () => stageRef.current?.toCanvas() || null
@@ -99,7 +108,7 @@ export const TextureEditor = forwardRef<{
             })
             return () => cancelAnimationFrame(rafId)
         }
-    }, [layers, onTextureUpdate])
+    }, [layers, imageLoadCounter, onTextureUpdate])
 
     const checkDeselect = (e: any) => {
         // deselect when clicked on empty area
@@ -135,6 +144,7 @@ export const TextureEditor = forwardRef<{
                     {layers.map((layer, i) => {
                         const isSelected = layer.id === selectedLayerId
 
+                        // Layer props - NO draggable, we use 3D drag only
                         const sharedProps = {
                             id: layer.id,
                             x: layer.x,
@@ -142,27 +152,9 @@ export const TextureEditor = forwardRef<{
                             rotation: layer.rotation,
                             scaleX: layer.scale,
                             scaleY: layer.scale,
-                            draggable: true,
+                            draggable: false, // Disabled - using 3D drag only
                             onClick: () => onLayerSelect(layer.id),
                             onTap: () => onLayerSelect(layer.id),
-                            onDragEnd: (e: any) => {
-                                onLayerUpdate(layer.id, {
-                                    x: e.target.x(),
-                                    y: e.target.y(),
-                                })
-                            },
-                            onTransformEnd: (e: any) => {
-                                const node = e.target;
-                                const scaleX = node.scaleX();
-                                // Reset scale to 1 in store but keep visual size via fontSize/dimensions if possible
-                                // For simplicity, we just sync scale here
-                                onLayerUpdate(layer.id, {
-                                    x: node.x(),
-                                    y: node.y(),
-                                    rotation: node.rotation(),
-                                    scale: scaleX,
-                                })
-                            }
                         }
 
                         if (layer.type === 'image') {
@@ -177,6 +169,7 @@ export const TextureEditor = forwardRef<{
                                     shadowOffset={{ x: 2, y: 2 }}
                                     shadowOpacity={0.4}
                                     cornerRadius={8}
+                                    onLoadCallback={handleImageLoaded}
                                     {...sharedProps}
                                 />
                             )

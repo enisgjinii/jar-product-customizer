@@ -152,6 +152,14 @@ function Model({
   const originalMaterialsRef = useRef<Record<string, THREE.MeshStandardMaterial>>({})
   const TEXTURE_SIZE = 1024
 
+  // Refs to prevent stale closures in useFrame
+  const selectedLayerIdRef = useRef(selectedLayerId)
+  const onLayerUpdateRef = useRef(onLayerUpdate)
+
+  // Keep refs in sync with props
+  useEffect(() => { selectedLayerIdRef.current = selectedLayerId }, [selectedLayerId])
+  useEffect(() => { onLayerUpdateRef.current = onLayerUpdate }, [onLayerUpdate])
+
   // Normalize model: center at origin and scale to fit unit size
   const { normalizedScene, scale, center } = useMemo(() => {
     const clonedScene = scene.clone(true)
@@ -590,7 +598,8 @@ function Model({
 
   // Drag update: update position directly for instant response
   useFrame(() => {
-    if (!isDraggingRef.current || !selectedLayerId || !targetMesh) return
+    const currentSelectedId = selectedLayerIdRef.current
+    if (!isDraggingRef.current || !currentSelectedId || !targetMesh) return
 
     raycaster.setFromCamera(pointer, camera)
     const hit = raycaster.intersectObject(targetMesh, true)[0]
@@ -600,7 +609,8 @@ function Model({
     const newX = hit.uv.x * TEXTURE_SIZE - dragOffsetRef.current.dx
     const newY = hit.uv.y * TEXTURE_SIZE - dragOffsetRef.current.dy
 
-    onLayerUpdate(selectedLayerId, { x: newX, y: newY })
+    // Use ref to get current callback
+    onLayerUpdateRef.current(currentSelectedId, { x: newX, y: newY })
   })
 
   // Handle pointer up globally
