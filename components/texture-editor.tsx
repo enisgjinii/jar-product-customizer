@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, forwardRef, useImperativeHandle, useState, useCallback } from 'react'
 import { Stage, Layer, Image as KonvaImage, Text as KonvaText, Rect as KonvaRect, Circle as KonvaCircle, Group as KonvaGroup, Path as KonvaPath } from 'react-konva'
 import useImage from 'use-image'
-import Konva from 'konva'
+import type Konva from 'konva'
 
 interface DesignLayer {
     id: string
