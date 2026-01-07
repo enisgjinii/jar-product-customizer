@@ -424,13 +424,17 @@ function Model({
     // Check each layer (in reverse order - topmost first)
     for (let i = layers.length - 1; i >= 0; i--) {
       const layer = layers[i]
-      const layerWidth = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale
-      const layerHeight = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
+      // Use consistent sizing: images are 300px base, text uses fontSize
+      const baseSize = layer.type === 'image' ? 300 : (layer.fontSize || 48)
+      const layerWidth = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
+      const layerHeight = baseSize * layer.scale
 
-      const left = layer.x - layerWidth / 2
-      const right = layer.x + layerWidth / 2
-      const top = layer.y - layerHeight / 2
-      const bottom = layer.y + layerHeight / 2
+      // Add padding to make clicking easier
+      const padding = 20
+      const left = layer.x - layerWidth / 2 - padding
+      const right = layer.x + layerWidth / 2 + padding
+      const top = layer.y - layerHeight / 2 - padding
+      const bottom = layer.y + layerHeight / 2 + padding
 
       if (canvasX >= left && canvasX <= right && canvasY >= top && canvasY <= bottom) {
         return layer.id
@@ -456,8 +460,10 @@ function Model({
     const canvasX = e.uv.x * TEXTURE_SIZE
     const canvasY = e.uv.y * TEXTURE_SIZE
 
-    const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
-    const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
+    // Use consistent sizing matching getLayerAtPoint
+    const baseSize = layer.type === 'image' ? 300 : (layer.fontSize || 48)
+    const width = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
+    const height = baseSize * layer.scale
     const halfW = width / 2
     const halfH = height / 2
 
@@ -466,9 +472,9 @@ function Model({
     const angleRad = -layer.rotation * Math.PI / 180
     const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
     const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
-    const hitR = 45
+    const hitR = 50 // Slightly larger hit radius for controls
 
-    // Controls (smaller footprint)
+    // Controls (corner buttons)
     if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
       onLayerDuplicate(layer.id)
       return
@@ -486,8 +492,9 @@ function Model({
       return
     }
 
-    // Inside bounds -> start drag
-    if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
+    // Inside bounds or close enough -> start drag (more forgiving bounds)
+    const dragPadding = 30
+    if (Math.abs(rx) < halfW + dragPadding && Math.abs(ry) < halfH + dragPadding) {
       dragOffsetRef.current = { dx: canvasX - layer.x, dy: canvasY - layer.y }
       onLayerSelect(layerId)
       isDraggingRef.current = true
@@ -517,8 +524,10 @@ function Model({
 
     const canvasX = e.uv.x * TEXTURE_SIZE
     const canvasY = e.uv.y * TEXTURE_SIZE
-    const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
-    const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
+    // Use consistent sizing
+    const baseSize = layer.type === 'image' ? 300 : (layer.fontSize || 48)
+    const width = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
+    const height = baseSize * layer.scale
     const halfW = width / 2
     const halfH = height / 2
     const dx = canvasX - layer.x
@@ -526,9 +535,10 @@ function Model({
     const angleRad = -layer.rotation * Math.PI / 180
     const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
     const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
-    const hitR = 45
+    const hitR = 50
 
-    if (Math.abs(rx) < halfW && Math.abs(ry) < halfH) {
+    // More forgiving move cursor area
+    if (Math.abs(rx) < halfW + 20 && Math.abs(ry) < halfH + 20) {
       document.body.style.cursor = 'move'
       return
     }
@@ -544,7 +554,8 @@ function Model({
     document.body.style.cursor = 'default'
   }
 
-  // Simple drag: update position directly from pointer UVs
+  // Smooth drag: update position with lerp for smoother movement
+  const lastPosRef = useRef<{ x: number; y: number } | null>(null)
   useFrame(() => {
     if (!isDraggingRef.current || !selectedLayerId || !targetMesh) return
 
@@ -552,9 +563,18 @@ function Model({
     const hit = raycaster.intersectObject(targetMesh, true)[0]
     if (!hit?.uv || !dragOffsetRef.current) return
 
-    const canvasX = hit.uv.x * TEXTURE_SIZE - dragOffsetRef.current.dx
-    const canvasY = hit.uv.y * TEXTURE_SIZE - dragOffsetRef.current.dy
-    onLayerUpdate(selectedLayerId, { x: canvasX, y: canvasY })
+    const targetX = hit.uv.x * TEXTURE_SIZE - dragOffsetRef.current.dx
+    const targetY = hit.uv.y * TEXTURE_SIZE - dragOffsetRef.current.dy
+
+    // Smooth interpolation for smoother dragging
+    const smoothing = 0.4 // Lower = smoother but slower, higher = more responsive
+    const currentX = lastPosRef.current?.x ?? targetX
+    const currentY = lastPosRef.current?.y ?? targetY
+    const newX = currentX + (targetX - currentX) * smoothing
+    const newY = currentY + (targetY - currentY) * smoothing
+
+    lastPosRef.current = { x: newX, y: newY }
+    onLayerUpdate(selectedLayerId, { x: newX, y: newY })
   })
 
   // Handle pointer up globally
@@ -563,6 +583,7 @@ function Model({
       if (isDraggingRef.current) {
         isDraggingRef.current = false
         dragOffsetRef.current = null
+        lastPosRef.current = null // Reset smooth position
         onDragStateChange(false)
         if (controls) (controls as any).enabled = true
         document.body.style.cursor = 'default'
@@ -814,11 +835,11 @@ const MATERIALS = [
 
 const MODEL_PRESETS: Record<string, { intensity: number, cameraPos: [number, number, number], env: string }> = {
   "default": { intensity: 0.5, cameraPos: [3, 2, 5], env: "city" },
-  "13 DRAM GLB": { intensity: 0.7, cameraPos: [2, 1.5, 3], env: "apartment" },
-  "19 DRAM GLB": { intensity: 0.6, cameraPos: [2.5, 1.8, 4], env: "studio" },
-  "30 DRAM GLB": { intensity: 0.8, cameraPos: [3, 2, 5], env: "lobby" },
-  "60 DRAM GLB": { intensity: 0.9, cameraPos: [4, 3, 7], env: "warehouse" },
-  "90 DRAM GLB": { intensity: 1.0, cameraPos: [5, 4, 8], env: "park" },
+  "13 TRIANGLE GLB": { intensity: 0.7, cameraPos: [2, 1.5, 3], env: "apartment" },
+  "19 TRIANGLE GLB": { intensity: 0.6, cameraPos: [2.5, 1.8, 4], env: "studio" },
+  "30 TRIANGLE GLB": { intensity: 0.8, cameraPos: [3, 2, 5], env: "lobby" },
+  "60 TRIANGLE GLB": { intensity: 0.9, cameraPos: [4, 3, 7], env: "warehouse" },
+  "90 TRIANGLE GLB": { intensity: 1.0, cameraPos: [5, 4, 8], env: "park" },
 }
 
 export default function ProductCustomizer() {
@@ -917,13 +938,27 @@ export default function ProductCustomizer() {
   // Auto-Save Effect
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const sessionData = {
-        customization,
-        layers,
-        modelUrl,
-        timestamp: Date.now()
+      try {
+        // Filter out large base64 image data to prevent quota errors
+        const lightLayers = layers.map(layer => ({
+          ...layer,
+          // Only keep image content if it's a URL (not base64) or small
+          content: layer.type === 'image' && layer.content.startsWith('data:') && layer.content.length > 50000
+            ? '' // Clear large base64 images
+            : layer.content
+        }))
+
+        const sessionData = {
+          customization,
+          layers: lightLayers,
+          modelUrl,
+          timestamp: Date.now()
+        }
+        localStorage.setItem("productCustomizerSession", JSON.stringify(sessionData))
+      } catch (e) {
+        // Silently fail if quota exceeded - session restore is optional
+        console.warn("Session save failed:", e)
       }
-      localStorage.setItem("productCustomizerSession", JSON.stringify(sessionData))
     }
   }, [customization, layers, modelUrl])
 
