@@ -453,9 +453,9 @@ function Model({
   const getLayerAtPoint = (uv: THREE.Vector2): string | null => {
     if (!layers || layers.length === 0) return null
 
-    // Convert UV to canvas coordinates
+    // Convert UV to canvas coordinates (invert Y: UV v=0 is bottom, canvas y=0 is top)
     const canvasX = uv.x * TEXTURE_SIZE
-    const canvasY = uv.y * TEXTURE_SIZE
+    const canvasY = (1 - uv.y) * TEXTURE_SIZE
 
     // Check each layer (in reverse order - topmost first)
     for (let i = layers.length - 1; i >= 0; i--) {
@@ -466,7 +466,7 @@ function Model({
       const layerHeight = baseSize * layer.scale
 
       // Add padding to make clicking easier
-      const padding = 20
+      const padding = 40
       const left = layer.x - layerWidth / 2 - padding
       const right = layer.x + layerWidth / 2 + padding
       const top = layer.y - layerHeight / 2 - padding
@@ -493,8 +493,9 @@ function Model({
     const layer = layers.find(l => l.id === layerId)
     if (!layer) return
 
+    // Convert UV to canvas coordinates (invert Y: UV v=0 is bottom, canvas y=0 is top)
     const canvasX = e.uv.x * TEXTURE_SIZE
-    const canvasY = e.uv.y * TEXTURE_SIZE
+    const canvasY = (1 - e.uv.y) * TEXTURE_SIZE
 
     // Use consistent sizing matching getLayerAtPoint
     const baseSize = layer.type === 'image' ? 300 : (layer.fontSize || 48)
@@ -564,8 +565,9 @@ function Model({
       return
     }
 
+    // Convert UV to canvas coordinates (invert Y)
     const canvasX = e.uv.x * TEXTURE_SIZE
-    const canvasY = e.uv.y * TEXTURE_SIZE
+    const canvasY = (1 - e.uv.y) * TEXTURE_SIZE
     // Use consistent sizing
     const baseSize = layer.type === 'image' ? 300 : (layer.fontSize || 48)
     const width = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
@@ -605,11 +607,13 @@ function Model({
     const hit = raycaster.intersectObject(targetMesh, true)[0]
     if (!hit?.uv || !dragOffsetRef.current) return
 
-    // Direct position update - no interpolation for instant response
-    const newX = hit.uv.x * TEXTURE_SIZE - dragOffsetRef.current.dx
-    const newY = hit.uv.y * TEXTURE_SIZE - dragOffsetRef.current.dy
+    // Direct position update with inverted Y coordinate for proper alignment
+    const canvasX = hit.uv.x * TEXTURE_SIZE
+    const canvasY = (1 - hit.uv.y) * TEXTURE_SIZE
+    const newX = canvasX - dragOffsetRef.current.dx
+    const newY = canvasY - dragOffsetRef.current.dy
 
-    // Use ref to get current callback
+    // Use ref to get current callback - batch update for smoother interaction
     onLayerUpdateRef.current(currentSelectedId, { x: newX, y: newY })
   })
 
@@ -1206,14 +1210,16 @@ export default function ProductCustomizer() {
   }, [uvBounds])
 
   const defaultImageScale = useMemo(() => {
-    // Base image in the editor is treated as 300x300; scale it to fit ~60% of UV island.
-    if (!uvBounds) return 0.5
+    // Base image in the editor is treated as 300x300; scale it to fill ~90% of UV island.
+    if (!uvBounds) return 1.5 // Default to larger scale when no bounds
     const uvW = Math.max(1, (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE)
     const uvH = Math.max(1, (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE)
-    const targetW = uvW * 0.6
-    const targetH = uvH * 0.6
-    const scale = Math.min(targetW / 300, targetH / 300, 1)
-    return Math.max(0.15, Math.min(1.25, scale))
+    // Target 90% coverage of UV area for better visibility
+    const targetW = uvW * 0.9
+    const targetH = uvH * 0.9
+    const scale = Math.min(targetW / 300, targetH / 300)
+    // Allow scaling up to 3.0 for full UV coverage
+    return Math.max(0.5, Math.min(3.0, scale))
   }, [uvBounds])
 
   useEffect(() => {
