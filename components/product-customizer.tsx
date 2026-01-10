@@ -151,6 +151,7 @@ function Model({
   const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null)
   const originalMaterialsRef = useRef<Record<string, THREE.MeshStandardMaterial>>({})
   const TEXTURE_SIZE = 1024
+  const IMAGE_BASE_SIZE = TEXTURE_SIZE
 
   // Refs to prevent stale closures in useFrame
   const selectedLayerIdRef = useRef(selectedLayerId)
@@ -460,8 +461,7 @@ function Model({
     // Check each layer (in reverse order - topmost first)
     for (let i = layers.length - 1; i >= 0; i--) {
       const layer = layers[i]
-      // Use consistent sizing: images are 300px base, text uses fontSize
-      const baseSize = layer.type === 'image' ? 300 : (layer.fontSize || 48)
+      const baseSize = layer.type === 'image' ? IMAGE_BASE_SIZE : (layer.fontSize || 48)
       const layerWidth = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
       const layerHeight = baseSize * layer.scale
 
@@ -498,7 +498,7 @@ function Model({
     const canvasY = (1 - e.uv.y) * TEXTURE_SIZE
 
     // Use consistent sizing matching getLayerAtPoint
-    const baseSize = layer.type === 'image' ? 300 : (layer.fontSize || 48)
+    const baseSize = layer.type === 'image' ? IMAGE_BASE_SIZE : (layer.fontSize || 48)
     const width = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
     const height = baseSize * layer.scale
     const halfW = width / 2
@@ -530,7 +530,7 @@ function Model({
         return
       }
       if (Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {
-        onLayerUpdate(layer.id, { scale: Math.max(0.2, Math.min(layer.scale * 1.1, 3)) })
+        onLayerUpdate(layer.id, { scale: Math.max(0.2, Math.min(layer.scale * 1.1, 4)) })
         return
       }
     }
@@ -569,7 +569,7 @@ function Model({
     const canvasX = e.uv.x * TEXTURE_SIZE
     const canvasY = (1 - e.uv.y) * TEXTURE_SIZE
     // Use consistent sizing
-    const baseSize = layer.type === 'image' ? 300 : (layer.fontSize || 48)
+    const baseSize = layer.type === 'image' ? IMAGE_BASE_SIZE : (layer.fontSize || 48)
     const width = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
     const height = baseSize * layer.scale
     const halfW = width / 2
@@ -1150,6 +1150,7 @@ export default function ProductCustomizer() {
 
   // Design/Texture Layers State
   const TEXTURE_SIZE = 1024
+  const IMAGE_BASE_SIZE = TEXTURE_SIZE
   // Layers state moved to top
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null)
   const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(null)
@@ -1160,26 +1161,26 @@ export default function ProductCustomizer() {
   const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null)
 
   const getLayerSize = useCallback((layer: DesignLayer) => {
-    const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale
-    const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
+    const width = layer.type === 'image' ? IMAGE_BASE_SIZE * layer.scale : (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale
+    const height = layer.type === 'image' ? IMAGE_BASE_SIZE * layer.scale : (layer.fontSize || 48) * layer.scale
     return { width, height }
-  }, [])
+  }, [IMAGE_BASE_SIZE])
 
   const clampLayerPosition = useCallback((layer: DesignLayer) => {
     const { width, height } = getLayerSize(layer)
-    const halfW = width / 2
-    const halfH = height / 2
+    // Use diagonal to respect rotation so clamping isn’t overly tight at corners.
+    const halfDiag = Math.hypot(width, height) / 2
 
     const bounds = uvBounds ? {
-      minX: uvBounds.min[0] * TEXTURE_SIZE + halfW,
-      maxX: uvBounds.max[0] * TEXTURE_SIZE - halfW,
-      minY: uvBounds.min[1] * TEXTURE_SIZE + halfH,
-      maxY: uvBounds.max[1] * TEXTURE_SIZE - halfH,
+      minX: uvBounds.min[0] * TEXTURE_SIZE + halfDiag,
+      maxX: uvBounds.max[0] * TEXTURE_SIZE - halfDiag,
+      minY: uvBounds.min[1] * TEXTURE_SIZE + halfDiag,
+      maxY: uvBounds.max[1] * TEXTURE_SIZE - halfDiag,
     } : {
-      minX: halfW,
-      maxX: TEXTURE_SIZE - halfW,
-      minY: halfH,
-      maxY: TEXTURE_SIZE - halfH,
+      minX: halfDiag,
+      maxX: TEXTURE_SIZE - halfDiag,
+      minY: halfDiag,
+      maxY: TEXTURE_SIZE - halfDiag,
     }
 
     const minX = Math.min(bounds.minX, bounds.maxX)
@@ -1192,7 +1193,7 @@ export default function ProductCustomizer() {
       x: Math.min(Math.max(layer.x, minX), maxX),
       y: Math.min(Math.max(layer.y, minY), maxY),
     }
-  }, [getLayerSize, uvBounds])
+  }, [getLayerSize, uvBounds, TEXTURE_SIZE])
 
   // Memoized callback to prevent infinite useEffect loop
   const handleTargetFound = useCallback((data: { center: THREE.Vector3; size: THREE.Vector3; uvMapUrl?: string; uvBounds?: UvBounds }) => {
@@ -1210,17 +1211,14 @@ export default function ProductCustomizer() {
   }, [uvBounds])
 
   const defaultImageScale = useMemo(() => {
-    // Base image in the editor is treated as 300x300; scale it to fill ~90% of UV island.
-    if (!uvBounds) return 1.5 // Default to larger scale when no bounds
+    // Scale image layers to cover the UV island by default.
+    if (!uvBounds) return 1
     const uvW = Math.max(1, (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE)
     const uvH = Math.max(1, (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE)
-    // Target 90% coverage of UV area for better visibility
-    const targetW = uvW * 0.9
-    const targetH = uvH * 0.9
-    const scale = Math.min(targetW / 300, targetH / 300)
-    // Allow scaling up to 3.0 for full UV coverage
-    return Math.max(0.5, Math.min(3.0, scale))
-  }, [uvBounds])
+    const scale = Math.min(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE)
+    // Allow a wider range so users can overscale when needed.
+    return Math.max(0.5, Math.min(4, scale))
+  }, [uvBounds, IMAGE_BASE_SIZE, TEXTURE_SIZE])
 
   useEffect(() => {
     if (!uvBounds) return
@@ -1298,6 +1296,22 @@ export default function ProductCustomizer() {
     setLayers((prev) => [...prev, clampLayerPosition(cloned)])
     setSelectedLayerId(newId)
   }
+
+  const fitLayerToUv = useCallback((id: string) => {
+    setLayers((prev) => prev.map((layer) => {
+      if (layer.id !== id) return layer
+
+      const uvW = uvBounds ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE : TEXTURE_SIZE
+      const uvH = uvBounds ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE : TEXTURE_SIZE
+      const centerX = uvBounds ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE : TEXTURE_SIZE / 2
+      const centerY = uvBounds ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE : TEXTURE_SIZE / 2
+
+      const fillScale = Math.min(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE)
+      const scale = Math.max(0.5, Math.min(4, fillScale))
+
+      return clampLayerPosition({ ...layer, x: centerX, y: centerY, scale })
+    }))
+  }, [uvBounds, TEXTURE_SIZE, IMAGE_BASE_SIZE, clampLayerPosition])
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -2089,6 +2103,20 @@ export default function ProductCustomizer() {
                             className="h-8 flex-1"
                           />
                         </div>
+                      </div>
+                    )}
+
+                    {layers.find(l => l.id === selectedLayerId)?.type === 'image' && (
+                      <div className="space-y-2">
+                        <Label className="text-xs">Image Actions</Label>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => fitLayerToUv(selectedLayerId)}
+                          className="w-full"
+                        >
+                          Fit to UV area
+                        </Button>
                       </div>
                     )}
                   </div>

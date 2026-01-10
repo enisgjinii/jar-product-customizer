@@ -63,6 +63,7 @@ export const TextureEditor = forwardRef<{
     const contentLayerRef = useRef<Konva.Layer>(null)
     const controlsLayerRef = useRef<Konva.Layer>(null)
     const uvLayerRef = useRef<Konva.Layer>(null)
+    const IMAGE_BASE_SIZE = width
 
     // Counter to trigger canvas re-export when images finish loading
     const [imageLoadCounter, setImageLoadCounter] = useState(0)
@@ -162,8 +163,8 @@ export const TextureEditor = forwardRef<{
                                 <URLImage
                                     key={layer.id}
                                     src={layer.content}
-                                    width={300}
-                                    height={300}
+                                    width={IMAGE_BASE_SIZE}
+                                    height={IMAGE_BASE_SIZE}
                                     shadowColor="rgba(0,0,0,0.5)"
                                     shadowBlur={8}
                                     shadowOffset={{ x: 2, y: 2 }}
@@ -204,8 +205,8 @@ export const TextureEditor = forwardRef<{
                         if (layer.id !== selectedLayerId) return null
 
                         // Calculate dimensions
-                        const width = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
-                        const height = layer.type === 'image' ? 300 * layer.scale : (layer.fontSize || 48) * layer.scale
+                        const width = layer.type === 'image' ? IMAGE_BASE_SIZE * layer.scale : (layer.fontSize || 48) * layer.content.length * 0.6 * layer.scale
+                        const height = layer.type === 'image' ? IMAGE_BASE_SIZE * layer.scale : (layer.fontSize || 48) * layer.scale
 
                         const halfW = width / 2
                         const halfH = height / 2
