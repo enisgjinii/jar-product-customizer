@@ -27,6 +27,8 @@ interface TextureEditorProps {
     onLayerUpdate: (id: string, newAttrs: Partial<DesignLayer>) => void
     onTextureUpdate: (canvas: HTMLCanvasElement) => void
     uvOverlayUrl?: string
+    watermarkText?: string
+    watermarkOpacity?: number
 }
 
 const URLImage = ({ src, onLoadCallback, ...props }: any) => {
@@ -57,13 +59,28 @@ export const TextureEditor = forwardRef<{
     onLayerSelect,
     onLayerUpdate,
     onTextureUpdate,
-    uvOverlayUrl
+    uvOverlayUrl,
+    watermarkText = "SAMPLE",
+    watermarkOpacity = 0.12,
 }, ref) => {
     const stageRef = useRef<Konva.Stage>(null)
     const contentLayerRef = useRef<Konva.Layer>(null)
     const controlsLayerRef = useRef<Konva.Layer>(null)
     const uvLayerRef = useRef<Konva.Layer>(null)
     const IMAGE_BASE_SIZE = width
+
+    const watermarkItems = React.useMemo(() => {
+        const items: Array<{ x: number; y: number }> = []
+        const stepX = 220
+        const stepY = 180
+
+        for (let y = -height; y <= height * 2; y += stepY) {
+            for (let x = -width; x <= width * 2; x += stepX) {
+                items.push({ x, y })
+            }
+        }
+        return items
+    }, [width, height])
 
     // Counter to trigger canvas re-export when images finish loading
     const [imageLoadCounter, setImageLoadCounter] = useState(0)
@@ -206,6 +223,27 @@ export const TextureEditor = forwardRef<{
                     })}
 
                 </Layer>
+
+                {/* Watermark Overlay (exported into texture) */}
+                {watermarkText && (
+                    <Layer listening={false} scaleX={width / 1024} scaleY={height / 1024}>
+                        <KonvaGroup rotation={-25} opacity={watermarkOpacity}>
+                            {watermarkItems.map((pos, idx) => (
+                                <KonvaText
+                                    key={`wm-${idx}`}
+                                    text={watermarkText}
+                                    x={pos.x}
+                                    y={pos.y}
+                                    fontSize={42}
+                                    fontFamily="Arial"
+                                    fontStyle="bold"
+                                    fill="#000000"
+                                    align="left"
+                                />
+                            ))}
+                        </KonvaGroup>
+                    </Layer>
+                )}
 
                 {/* Separate Controls Layer - NOT exported to texture */}
                 <Layer ref={controlsLayerRef} scaleX={width / 1024} scaleY={height / 1024} listening={true}>

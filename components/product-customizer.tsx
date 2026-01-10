@@ -2056,6 +2056,8 @@ export default function ProductCustomizer() {
                         onLayerUpdate={handleLayerUpdate}
                         onTextureUpdate={handleTextureUpdate}
                         uvOverlayUrl={uvOverlayUrl || undefined}
+                        watermarkText="SAMPLE"
+                        watermarkOpacity={0.10}
                       />
                     </div>
                   </div>
