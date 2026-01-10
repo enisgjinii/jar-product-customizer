@@ -129,7 +129,13 @@ export const TextureEditor = forwardRef<{
                 ref={stageRef}
             >
                 {uvOverlayUrl && (
-                    <Layer ref={uvLayerRef} listening={false} scaleX={width / 1024} scaleY={height / 1024}>
+                    <Layer
+                        ref={uvLayerRef}
+                        listening={false}
+                        scaleX={width / 1024}
+                        scaleY={-height / 1024}
+                        y={height}
+                    >
                         <URLImage
                             src={uvOverlayUrl}
                             x={0}

@@ -349,12 +349,11 @@ function Model({
         mat.map.flipY = false
         mat.map.magFilter = THREE.LinearFilter
         mat.map.minFilter = THREE.LinearFilter
-        // Use 1:1 mapping to respect original UV layout, no artificial scaling
         mat.map.wrapS = THREE.ClampToEdgeWrapping
         mat.map.wrapT = THREE.ClampToEdgeWrapping
-
       } else {
         mat.map.image = textureCanvas
+        mat.map.flipY = false
       }
       mat.map.needsUpdate = true
       mat.needsUpdate = true
@@ -456,7 +455,7 @@ function Model({
 
     // Convert UV to canvas coordinates (invert Y: UV v=0 is bottom, canvas y=0 is top)
     const canvasX = uv.x * TEXTURE_SIZE
-    const canvasY = (1 - uv.y) * TEXTURE_SIZE
+    const canvasY = uv.y * TEXTURE_SIZE
 
     // Check each layer (in reverse order - topmost first)
     for (let i = layers.length - 1; i >= 0; i--) {
@@ -495,7 +494,7 @@ function Model({
 
     // Convert UV to canvas coordinates (invert Y: UV v=0 is bottom, canvas y=0 is top)
     const canvasX = e.uv.x * TEXTURE_SIZE
-    const canvasY = (1 - e.uv.y) * TEXTURE_SIZE
+    const canvasY = e.uv.y * TEXTURE_SIZE
 
     // Use consistent sizing matching getLayerAtPoint
     const baseSize = layer.type === 'image' ? IMAGE_BASE_SIZE : (layer.fontSize || 48)
@@ -567,7 +566,7 @@ function Model({
 
     // Convert UV to canvas coordinates (invert Y)
     const canvasX = e.uv.x * TEXTURE_SIZE
-    const canvasY = (1 - e.uv.y) * TEXTURE_SIZE
+    const canvasY = e.uv.y * TEXTURE_SIZE
     // Use consistent sizing
     const baseSize = layer.type === 'image' ? IMAGE_BASE_SIZE : (layer.fontSize || 48)
     const width = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
@@ -609,7 +608,7 @@ function Model({
 
     // Direct position update with inverted Y coordinate for proper alignment
     const canvasX = hit.uv.x * TEXTURE_SIZE
-    const canvasY = (1 - hit.uv.y) * TEXTURE_SIZE
+    const canvasY = hit.uv.y * TEXTURE_SIZE
     const newX = canvasX - dragOffsetRef.current.dx
     const newY = canvasY - dragOffsetRef.current.dy
 
