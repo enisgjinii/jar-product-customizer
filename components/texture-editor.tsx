@@ -29,6 +29,7 @@ interface TextureEditorProps {
     uvOverlayUrl?: string
     watermarkText?: string
     watermarkOpacity?: number
+    showWatermarkOverlay?: boolean
 }
 
 const URLImage = ({ src, onLoadCallback, ...props }: any) => {
@@ -60,19 +61,21 @@ export const TextureEditor = forwardRef<{
     onLayerUpdate,
     onTextureUpdate,
     uvOverlayUrl,
-    watermarkText = "SAMPLE",
+    watermarkText = "Upload your images",
     watermarkOpacity = 0.12,
+    showWatermarkOverlay = false,
 }, ref) => {
     const stageRef = useRef<Konva.Stage>(null)
     const contentLayerRef = useRef<Konva.Layer>(null)
     const controlsLayerRef = useRef<Konva.Layer>(null)
     const uvLayerRef = useRef<Konva.Layer>(null)
+    const watermarkLayerRef = useRef<Konva.Layer>(null)
     const IMAGE_BASE_SIZE = width
 
     const watermarkItems = React.useMemo(() => {
         const items: Array<{ x: number; y: number }> = []
-        const stepX = 220
-        const stepY = 180
+        const stepX = 260
+        const stepY = 220
 
         for (let y = -height; y <= height * 2; y += stepY) {
             for (let x = -width; x <= width * 2; x += stepX) {
@@ -111,8 +114,10 @@ export const TextureEditor = forwardRef<{
                 if (stageRef.current && contentLayerRef.current) {
                     const uvLayer = uvLayerRef.current
                     const controlsLayer = controlsLayerRef.current
+                    const watermarkLayer = watermarkLayerRef.current
                     if (uvLayer) uvLayer.visible(false)
                     if (controlsLayer) controlsLayer.visible(false)
+                    if (watermarkLayer) watermarkLayer.visible(false)
 
                     // Export the stage (now including controls)
                     const canvas = stageRef.current.toCanvas({
@@ -121,6 +126,7 @@ export const TextureEditor = forwardRef<{
                     } as any)
                     if (uvLayer) uvLayer.visible(true)
                     if (controlsLayer) controlsLayer.visible(true)
+                    if (watermarkLayer) watermarkLayer.visible(true)
                     onTextureUpdate(canvas)
                 }
             })
@@ -225,8 +231,8 @@ export const TextureEditor = forwardRef<{
                 </Layer>
 
                 {/* Watermark Overlay (exported into texture) */}
-                {watermarkText && (
-                    <Layer listening={false} scaleX={width / 1024} scaleY={height / 1024}>
+                {showWatermarkOverlay && watermarkText && (
+                    <Layer ref={watermarkLayerRef} listening={false} scaleX={width / 1024} scaleY={height / 1024}>
                         <KonvaGroup rotation={-25} opacity={watermarkOpacity}>
                             {watermarkItems.map((pos, idx) => (
                                 <KonvaText
@@ -234,7 +240,7 @@ export const TextureEditor = forwardRef<{
                                     text={watermarkText}
                                     x={pos.x}
                                     y={pos.y}
-                                    fontSize={42}
+                                    fontSize={28}
                                     fontFamily="Arial"
                                     fontStyle="bold"
                                     fill="#000000"

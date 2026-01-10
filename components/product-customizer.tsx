@@ -1163,6 +1163,7 @@ export default function ProductCustomizer() {
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null)
   const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(null)
   const textureEditorRef = useRef<any>(null)
+  const [showWatermarkOverlay, setShowWatermarkOverlay] = useState(false)
 
   const [targetDims, setTargetDims] = useState<{ center: THREE.Vector3; size: THREE.Vector3 } | null>(null)
   const [uvBounds, setUvBounds] = useState<UvBounds | null>(null)
@@ -1249,6 +1250,7 @@ export default function ProductCustomizer() {
     }
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)])
     setSelectedLayerId(id)
+    setShowWatermarkOverlay(false)
   }
 
   const addImageLayer = (url: string) => {
@@ -1271,6 +1273,7 @@ export default function ProductCustomizer() {
     }
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)])
     setSelectedLayerId(id)
+    setShowWatermarkOverlay(false)
   }
 
 
@@ -2056,7 +2059,8 @@ export default function ProductCustomizer() {
                         onLayerUpdate={handleLayerUpdate}
                         onTextureUpdate={handleTextureUpdate}
                         uvOverlayUrl={uvOverlayUrl || undefined}
-                        watermarkText="SAMPLE"
+                        showWatermarkOverlay={showWatermarkOverlay}
+                        watermarkText="Upload your images"
                         watermarkOpacity={0.10}
                       />
                     </div>
@@ -2078,7 +2082,11 @@ export default function ProductCustomizer() {
                   <Button onClick={addTextLayer} variant="outline" className="flex items-center gap-2">
                     <Type className="w-4 h-4" /> Add Text
                   </Button>
-                  <Label htmlFor="img-upload-layer" className="cursor-pointer">
+                  <Label
+                    htmlFor="img-upload-layer"
+                    className="cursor-pointer"
+                    onClick={() => setShowWatermarkOverlay(true)}
+                  >
                     <div className="flex items-center justify-center gap-2 h-10 px-4 py-2 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground">
                       <ImageIcon className="w-4 h-4" /> Add Image
                     </div>
