@@ -266,7 +266,7 @@ function Model({
     let target: THREE.Mesh | null = null
     let maxVolume = 0
 
-
+    let namedPlane: THREE.Mesh | null = null
     let largestPlane: THREE.Mesh | null = null
     let maxPlaneVol = 0
 
@@ -281,7 +281,12 @@ function Model({
             // Track largest mesh overall
             if (vol > maxVolume) { target = child; maxVolume = vol }
 
-            // Track largest Plane
+            // Track explicit Plane001 first
+            if (!namedPlane && child.name && child.name.toLowerCase() === 'plane001') {
+              namedPlane = child
+            }
+
+            // Track largest Plane fallback
             if (child.name && child.name.toLowerCase().includes('plane')) {
               if (vol > maxPlaneVol) {
                 largestPlane = child
@@ -293,7 +298,7 @@ function Model({
         if (!target) target = child
       }
     })
-    return largestPlane || target
+    return namedPlane || largestPlane || target
   }, [normalizedScene])
 
 
@@ -481,6 +486,8 @@ function Model({
   // Handle pointer down on the shell mesh (start drag)
   const handleShellPointerDown = (e: any) => {
     e.stopPropagation()
+    const isDecalHit = e.object?.name === 'DecalShell' || e.object === targetMesh
+    if (!isDecalHit) return
     if (!layers || layers.length === 0 || !e.uv) return
 
     const layerId = getLayerAtPoint(e.uv)
@@ -551,6 +558,8 @@ function Model({
 
   // Handle pointer move for cursor feedback
   const handleShellPointerMove = (e: any) => {
+    const isDecalHit = e.object?.name === 'DecalShell' || e.object === targetMesh
+    if (!isDecalHit) return
     if (isDraggingRef.current || !layers || layers.length === 0 || !e.uv) return
     const layerId = getLayerAtPoint(e.uv)
     if (!layerId) {
@@ -1167,19 +1176,19 @@ export default function ProductCustomizer() {
 
   const clampLayerPosition = useCallback((layer: DesignLayer) => {
     const { width, height } = getLayerSize(layer)
-    // Use diagonal to respect rotation so clamping isn’t overly tight at corners.
-    const halfDiag = Math.hypot(width, height) / 2
+    // Allow generous movement while keeping the layer roughly within the UV island.
+    const halfExtent = Math.max(width, height) / 2
 
     const bounds = uvBounds ? {
-      minX: uvBounds.min[0] * TEXTURE_SIZE + halfDiag,
-      maxX: uvBounds.max[0] * TEXTURE_SIZE - halfDiag,
-      minY: uvBounds.min[1] * TEXTURE_SIZE + halfDiag,
-      maxY: uvBounds.max[1] * TEXTURE_SIZE - halfDiag,
+      minX: uvBounds.min[0] * TEXTURE_SIZE + halfExtent,
+      maxX: uvBounds.max[0] * TEXTURE_SIZE - halfExtent,
+      minY: uvBounds.min[1] * TEXTURE_SIZE + halfExtent,
+      maxY: uvBounds.max[1] * TEXTURE_SIZE - halfExtent,
     } : {
-      minX: halfDiag,
-      maxX: TEXTURE_SIZE - halfDiag,
-      minY: halfDiag,
-      maxY: TEXTURE_SIZE - halfDiag,
+      minX: halfExtent,
+      maxX: TEXTURE_SIZE - halfExtent,
+      minY: halfExtent,
+      maxY: TEXTURE_SIZE - halfExtent,
     }
 
     const minX = Math.min(bounds.minX, bounds.maxX)
@@ -1210,13 +1219,11 @@ export default function ProductCustomizer() {
   }, [uvBounds])
 
   const defaultImageScale = useMemo(() => {
-    // Scale image layers to cover the UV island by default.
     if (!uvBounds) return 1
     const uvW = Math.max(1, (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE)
     const uvH = Math.max(1, (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE)
-    const scale = Math.min(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE)
-    // Allow a wider range so users can overscale when needed.
-    return Math.max(0.5, Math.min(4, scale))
+    const coverScale = Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02
+    return Math.max(0.5, Math.min(4, coverScale))
   }, [uvBounds, IMAGE_BASE_SIZE, TEXTURE_SIZE])
 
   useEffect(() => {
@@ -1246,13 +1253,20 @@ export default function ProductCustomizer() {
 
   const addImageLayer = (url: string) => {
     const id = Math.random().toString(36).substr(2, 9)
+    const uvW = uvBounds ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE : TEXTURE_SIZE
+    const uvH = uvBounds ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE : TEXTURE_SIZE
+    const centerX = uvBounds ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE : defaultLayerCenter.x
+    const centerY = uvBounds ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE : defaultLayerCenter.y
+    // Cover the UV island (like CSS background-size: cover) with a small overscale.
+    const coverScale = Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02
+    const scale = Math.max(0.5, Math.min(4, coverScale))
     const newLayer: DesignLayer = {
       id,
       type: 'image',
       content: url,
-      x: defaultLayerCenter.x,
-      y: defaultLayerCenter.y,
-      scale: defaultImageScale,
+      x: centerX,
+      y: centerY,
+      scale,
       rotation: 0 // No rotation needed - images display correctly on cylindrical surface
     }
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)])
@@ -1305,8 +1319,8 @@ export default function ProductCustomizer() {
       const centerX = uvBounds ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE : TEXTURE_SIZE / 2
       const centerY = uvBounds ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE : TEXTURE_SIZE / 2
 
-      const fillScale = Math.min(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE)
-      const scale = Math.max(0.5, Math.min(4, fillScale))
+      const coverScale = Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02
+      const scale = Math.max(0.5, Math.min(4, coverScale))
 
       return clampLayerPosition({ ...layer, x: centerX, y: centerY, scale })
     }))
