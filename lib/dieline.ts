@@ -34,6 +34,12 @@ export type UvBounds = {
   max: [number, number];
 };
 
+export type ModelSize3 = {
+  x: number;
+  y: number;
+  z: number;
+};
+
 const DEFAULT_STYLE: DielineStyle = {
   bleedColor: "#ff3ea5",
   trimColor: "#00a7ff",
@@ -160,6 +166,10 @@ export function applyDielineOverlay(
   sourceCanvas: HTMLCanvasElement,
   uvBounds?: UvBounds | null,
   style?: Partial<DielineStyle>,
+  sizes?: {
+    modelSize?: ModelSize3 | null;
+    targetSize?: ModelSize3 | null;
+  },
 ): HTMLCanvasElement {
   const out = document.createElement("canvas");
   out.width = sourceCanvas.width;
@@ -173,9 +183,30 @@ export function applyDielineOverlay(
 
   const mergedStyle: DielineStyle = { ...DEFAULT_STYLE, ...(style ?? {}) };
 
-  const rect = uvBounds
-    ? uvBoundsToRect(uvBounds, out.width, out.height)
-    : { x: 0, y: 0, width: out.width, height: out.height };
+  let rect: DielineRect | null = null;
+
+  if (uvBounds) {
+    rect = uvBoundsToRect(uvBounds, out.width, out.height);
+  } else if (sizes?.modelSize && sizes?.targetSize) {
+    const modelW = Math.max(0.00001, sizes.modelSize.x);
+    const modelH = Math.max(0.00001, sizes.modelSize.y);
+
+    const ratioW = clamp(sizes.targetSize.x / modelW, 0.05, 1);
+    const ratioH = clamp(sizes.targetSize.y / modelH, 0.05, 1);
+
+    const width = out.width * ratioW;
+    const height = out.height * ratioH;
+    rect = {
+      x: (out.width - width) / 2,
+      y: (out.height - height) / 2,
+      width,
+      height,
+    };
+  }
+
+  if (!rect) {
+    rect = { x: 0, y: 0, width: out.width, height: out.height };
+  }
 
   // Keep the stroke inside the available rect.
   const pad = Math.max(1, Math.min(rect.width, rect.height) * 0.01);

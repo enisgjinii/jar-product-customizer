@@ -1424,13 +1424,16 @@ export default function ProductCustomizer() {
 
     // Build a 2D preview (label texture + dieline) for the UI.
     // This is separate from the 3D viewport export swap.
-    const composed = applyDielineOverlay(textureCanvas, uvBounds);
+    const composed = applyDielineOverlay(textureCanvas, uvBounds, undefined, {
+      modelSize: modelDims,
+      targetSize: targetDims?.size ?? null,
+    });
     try {
       setDielinePreviewUrl(composed.toDataURL("image/png"));
     } catch {
       setDielinePreviewUrl(null);
     }
-  }, [isDielinePreviewOpen, textureCanvas, uvBounds]);
+  }, [isDielinePreviewOpen, textureCanvas, uvBounds, modelDims, targetDims]);
 
   const getLayerSize = useCallback(
     (layer: DesignLayer) => {
@@ -1748,7 +1751,10 @@ export default function ProductCustomizer() {
     // Temporarily swap in a dieline version of the label texture for exports
     const prevTexture = textureCanvas;
     const dielineTexture = prevTexture
-      ? applyDielineOverlay(prevTexture, uvBounds)
+      ? applyDielineOverlay(prevTexture, uvBounds, undefined, {
+          modelSize: modelDims,
+          targetSize: targetDims?.size ?? null,
+        })
       : null;
     if (dielineTexture) setTextureCanvas(dielineTexture);
 
@@ -1779,7 +1785,10 @@ export default function ProductCustomizer() {
 
     const prevTexture = textureCanvas;
     const dielineTexture = prevTexture
-      ? applyDielineOverlay(prevTexture, uvBounds)
+      ? applyDielineOverlay(prevTexture, uvBounds, undefined, {
+          modelSize: modelDims,
+          targetSize: targetDims?.size ?? null,
+        })
       : null;
     if (dielineTexture) setTextureCanvas(dielineTexture);
 
