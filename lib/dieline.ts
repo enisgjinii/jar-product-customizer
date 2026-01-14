@@ -187,12 +187,38 @@ export function applyDielineOverlay(
 
   if (uvBounds) {
     rect = uvBoundsToRect(uvBounds, out.width, out.height);
-  } else if (sizes?.modelSize && sizes?.targetSize) {
+  } else if (sizes?.targetSize) {
+    // Cylindrical assumption for label: width = circumference, height = label height
+    const diameter =
+      (Math.abs(sizes.targetSize.x) + Math.abs(sizes.targetSize.z)) / 2;
+    const height = Math.abs(sizes.targetSize.y);
+    const circumference = Math.PI * Math.max(diameter, 0.00001);
+
+    const aspect = clamp(circumference / Math.max(height, 0.00001), 0.2, 5);
+
+    const padRatio = 0.06;
+    const maxWidth = out.width * (1 - padRatio * 2);
+    const maxHeight = out.height * (1 - padRatio * 2);
+
+    let width = maxWidth;
+    let scaledHeight = width / aspect;
+    if (scaledHeight > maxHeight) {
+      scaledHeight = maxHeight;
+      width = scaledHeight * aspect;
+    }
+
+    rect = {
+      x: (out.width - width) / 2,
+      y: (out.height - scaledHeight) / 2,
+      width,
+      height: scaledHeight,
+    };
+  } else if (sizes?.modelSize) {
     const modelW = Math.max(0.00001, sizes.modelSize.x);
     const modelH = Math.max(0.00001, sizes.modelSize.y);
 
-    const ratioW = clamp(sizes.targetSize.x / modelW, 0.05, 1);
-    const ratioH = clamp(sizes.targetSize.y / modelH, 0.05, 1);
+    const ratioW = clamp(modelW / Math.max(modelW, modelH), 0.2, 1);
+    const ratioH = clamp(modelH / Math.max(modelW, modelH), 0.2, 1);
 
     const width = out.width * ratioW;
     const height = out.height * ratioH;

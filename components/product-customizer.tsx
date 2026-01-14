@@ -134,6 +134,7 @@ type TargetFoundData = {
   uvMapUrl?: string;
   uvBounds?: UvBounds;
   modelSize?: THREE.Vector3;
+  dielineEdgesUrl?: string | null;
 };
 
 // Function to generate text texture
@@ -196,6 +197,7 @@ function Model({
     uvMapUrl?: string;
     uvBounds?: UvBounds;
     modelSize?: THREE.Vector3;
+    dielineEdgesUrl?: string | null;
   }) => void;
   meshColorOverrides: Record<string, string>;
   onMeshSelect: (id: string | null) => void;
@@ -554,6 +556,93 @@ function Model({
     };
   };
 
+  const generateDielineEdges = (mesh: THREE.Mesh, size: number = 1024) => {
+    const geom = mesh.geometry;
+    if (!geom) return null;
+
+    geom.computeBoundingBox();
+    const box = geom.boundingBox;
+    if (!box) return null;
+
+    const dims = new THREE.Vector3();
+    box.getSize(dims);
+    const axes = [dims.x, dims.y, dims.z];
+    const normalAxis = axes.indexOf(Math.min(...axes));
+    const axisA = (normalAxis + 1) % 3;
+    const axisB = (normalAxis + 2) % 3;
+
+    const edges = new THREE.EdgesGeometry(geom, 10);
+    const pos = edges.attributes.position as THREE.BufferAttribute | undefined;
+    if (!pos || pos.count < 2) return null;
+
+    let minA = Infinity;
+    let maxA = -Infinity;
+    let minB = Infinity;
+    let maxB = -Infinity;
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const coords = [x, y, z];
+      const a = coords[axisA];
+      const b = coords[axisB];
+      if (a < minA) minA = a;
+      if (a > maxA) maxA = a;
+      if (b < minB) minB = b;
+      if (b > maxB) maxB = b;
+    }
+
+    if (!Number.isFinite(minA) || !Number.isFinite(minB)) return null;
+
+    const width = Math.max(0.00001, maxA - minA);
+    const height = Math.max(0.00001, maxB - minB);
+    const pad = size * 0.06;
+    const usable = size - pad * 2;
+    const scale = Math.min(usable / width, usable / height);
+    const drawW = width * scale;
+    const drawH = height * scale;
+    const offsetX = (size - drawW) / 2;
+    const offsetY = (size - drawH) / 2;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.strokeStyle = "#00a7ff";
+    ctx.lineWidth = Math.max(2, size * 0.002);
+    ctx.beginPath();
+
+    for (let i = 0; i < pos.count; i += 2) {
+      const x1 = pos.getX(i);
+      const y1 = pos.getY(i);
+      const z1 = pos.getZ(i);
+      const x2 = pos.getX(i + 1);
+      const y2 = pos.getY(i + 1);
+      const z2 = pos.getZ(i + 1);
+      const c1 = [x1, y1, z1];
+      const c2 = [x2, y2, z2];
+      const a1 = c1[axisA];
+      const b1 = c1[axisB];
+      const a2 = c2[axisA];
+      const b2 = c2[axisB];
+
+      const px1 = (a1 - minA) * scale + offsetX;
+      const py1 = (maxB - b1) * scale + offsetY;
+      const px2 = (a2 - minA) * scale + offsetX;
+      const py2 = (maxB - b2) * scale + offsetY;
+
+      ctx.moveTo(px1, py1);
+      ctx.lineTo(px2, py2);
+    }
+
+    ctx.stroke();
+    return canvas.toDataURL("image/png");
+  };
+
   const handleMeshClick = (e: any) => {
     e.stopPropagation();
     onMeshSelect(e.object.uuid);
@@ -810,6 +899,17 @@ function Model({
           }
         }
 
+        if (targetMesh.userData.dielineEdgesUrl === undefined) {
+          try {
+            targetMesh.userData.dielineEdgesUrl = generateDielineEdges(
+              targetMesh,
+              TEXTURE_SIZE,
+            );
+          } catch {
+            targetMesh.userData.dielineEdgesUrl = null;
+          }
+        }
+
         console.log(
           "[UV DEBUG] Calling onTargetFound with uvMapUrl:",
           targetMesh.userData.uvMapUrl ? "Present" : "Missing",
@@ -820,6 +920,7 @@ function Model({
           uvMapUrl: targetMesh.userData.uvMapUrl,
           uvBounds: targetMesh.userData.uvBounds ?? undefined,
           modelSize: originalSize,
+          dielineEdgesUrl: targetMesh.userData.dielineEdgesUrl ?? null,
         });
       }
     }
@@ -901,6 +1002,7 @@ function Scene({
     uvMapUrl?: string;
     uvBounds?: UvBounds;
     modelSize?: THREE.Vector3;
+    dielineEdgesUrl?: string | null;
   }) => void;
   meshColorOverrides: Record<string, string>;
   onMeshSelect: (id: string | null) => void;
@@ -1409,6 +1511,7 @@ export default function ProductCustomizer() {
   const [modelDims, setModelDims] = useState<THREE.Vector3 | null>(null);
   const [uvBounds, setUvBounds] = useState<UvBounds | null>(null);
   const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null);
+  const [dielineEdgesUrl, setDielineEdgesUrl] = useState<string | null>(null);
 
   // Dieline preview panel (Export step)
   const [isDielinePreviewOpen, setIsDielinePreviewOpen] = useState(false);
@@ -1417,13 +1520,21 @@ export default function ProductCustomizer() {
   );
 
   useEffect(() => {
-    if (!isDielinePreviewOpen || !textureCanvas) {
+    if (!isDielinePreviewOpen) {
       setDielinePreviewUrl(null);
       return;
     }
 
-    // Build a 2D preview (label texture + dieline) for the UI.
-    // This is separate from the 3D viewport export swap.
+    if (dielineEdgesUrl) {
+      setDielinePreviewUrl(dielineEdgesUrl);
+      return;
+    }
+
+    if (!textureCanvas) {
+      setDielinePreviewUrl(null);
+      return;
+    }
+
     const composed = applyDielineOverlay(textureCanvas, uvBounds, undefined, {
       modelSize: modelDims,
       targetSize: targetDims?.size ?? null,
@@ -1433,7 +1544,14 @@ export default function ProductCustomizer() {
     } catch {
       setDielinePreviewUrl(null);
     }
-  }, [isDielinePreviewOpen, textureCanvas, uvBounds, modelDims, targetDims]);
+  }, [
+    isDielinePreviewOpen,
+    textureCanvas,
+    uvBounds,
+    modelDims,
+    targetDims,
+    dielineEdgesUrl,
+  ]);
 
   const getLayerSize = useCallback(
     (layer: DesignLayer) => {
@@ -1494,6 +1612,7 @@ export default function ProductCustomizer() {
     if (data.uvMapUrl) setUvOverlayUrl(data.uvMapUrl);
     if (data.uvBounds) setUvBounds(data.uvBounds);
     if (data.modelSize) setModelDims(data.modelSize);
+    if (data.dielineEdgesUrl) setDielineEdgesUrl(data.dielineEdgesUrl);
   }, []);
 
   const defaultLayerCenter = useMemo(() => {
@@ -1737,6 +1856,36 @@ export default function ProductCustomizer() {
 
   // UI Rendering helpers
 
+  const loadImage = (url: string) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = url;
+    });
+
+  const composeTextureWithEdges = async (
+    base: HTMLCanvasElement,
+    edgesUrl?: string | null,
+  ) => {
+    if (!edgesUrl) return base;
+
+    const out = document.createElement("canvas");
+    out.width = base.width;
+    out.height = base.height;
+    const ctx = out.getContext("2d");
+    if (!ctx) return base;
+
+    ctx.drawImage(base, 0, 0);
+    try {
+      const img = await loadImage(edgesUrl);
+      ctx.drawImage(img, 0, 0, out.width, out.height);
+    } catch {
+      return base;
+    }
+    return out;
+  };
+
   const handleExportImage = async () => {
     const canvas = document.querySelector("canvas");
     if (!canvas) return;
@@ -1751,10 +1900,12 @@ export default function ProductCustomizer() {
     // Temporarily swap in a dieline version of the label texture for exports
     const prevTexture = textureCanvas;
     const dielineTexture = prevTexture
-      ? applyDielineOverlay(prevTexture, uvBounds, undefined, {
-          modelSize: modelDims,
-          targetSize: targetDims?.size ?? null,
-        })
+      ? await (dielineEdgesUrl
+          ? composeTextureWithEdges(prevTexture, dielineEdgesUrl)
+          : applyDielineOverlay(prevTexture, uvBounds, undefined, {
+              modelSize: modelDims,
+              targetSize: targetDims?.size ?? null,
+            }))
       : null;
     if (dielineTexture) setTextureCanvas(dielineTexture);
 
@@ -1785,10 +1936,12 @@ export default function ProductCustomizer() {
 
     const prevTexture = textureCanvas;
     const dielineTexture = prevTexture
-      ? applyDielineOverlay(prevTexture, uvBounds, undefined, {
-          modelSize: modelDims,
-          targetSize: targetDims?.size ?? null,
-        })
+      ? await (dielineEdgesUrl
+          ? composeTextureWithEdges(prevTexture, dielineEdgesUrl)
+          : applyDielineOverlay(prevTexture, uvBounds, undefined, {
+              modelSize: modelDims,
+              targetSize: targetDims?.size ?? null,
+            }))
       : null;
     if (dielineTexture) setTextureCanvas(dielineTexture);
 
@@ -1837,10 +1990,11 @@ export default function ProductCustomizer() {
   };
 
   const handleDownloadDielinePreview = () => {
-    if (!dielinePreviewUrl) return;
+    const url = dielineEdgesUrl || dielinePreviewUrl;
+    if (!url) return;
     const link = document.createElement("a");
     link.download = `label-dieline-preview-${Date.now()}.png`;
-    link.href = dielinePreviewUrl;
+    link.href = url;
     link.click();
   };
 
