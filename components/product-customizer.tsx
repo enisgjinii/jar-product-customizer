@@ -86,6 +86,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TextureEditor } from "@/components/texture-editor";
 
 import { formatPrice, getCurrencyData } from "@/lib/currency";
+import { applyDielineOverlay } from "@/lib/dieline";
 
 interface DesignLayer {
   id: string;
@@ -125,6 +126,14 @@ type UvBounds = {
   min: [number, number];
   max: [number, number];
   center: [number, number];
+};
+
+type TargetFoundData = {
+  center: THREE.Vector3;
+  size: THREE.Vector3;
+  uvMapUrl?: string;
+  uvBounds?: UvBounds;
+  modelSize?: THREE.Vector3;
 };
 
 // Function to generate text texture
@@ -186,6 +195,7 @@ function Model({
     size: THREE.Vector3;
     uvMapUrl?: string;
     uvBounds?: UvBounds;
+    modelSize?: THREE.Vector3;
   }) => void;
   meshColorOverrides: Record<string, string>;
   onMeshSelect: (id: string | null) => void;
@@ -231,15 +241,15 @@ function Model({
   }, [onLayerUpdate]);
 
   // Normalize model: center at origin and scale to fit unit size
-  const { normalizedScene, scale, center } = useMemo(() => {
+  const { normalizedScene, scale, center, originalSize } = useMemo(() => {
     const clonedScene = scene.clone(true);
     const box = new THREE.Box3().setFromObject(clonedScene);
-    const size = box.getSize(new THREE.Vector3());
+    const originalSize = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
-    const maxDim = Math.max(size.x, size.y, size.z);
+    const maxDim = Math.max(originalSize.x, originalSize.y, originalSize.z);
     const targetSize = 2;
     const scale = maxDim > 0 ? targetSize / maxDim : 1;
-    return { normalizedScene: clonedScene, scale, center };
+    return { normalizedScene: clonedScene, scale, center, originalSize };
   }, [scene]);
 
   useEffect(() => {
@@ -809,10 +819,11 @@ function Model({
           size,
           uvMapUrl: targetMesh.userData.uvMapUrl,
           uvBounds: targetMesh.userData.uvBounds ?? undefined,
+          modelSize: originalSize,
         });
       }
     }
-  }, [targetMesh, onTargetFound]);
+  }, [targetMesh, onTargetFound, originalSize]);
 
   const handlePointerMissed = useCallback(
     (e: any) => {
@@ -887,6 +898,9 @@ function Scene({
   onTargetFound?: (data: {
     center: THREE.Vector3;
     size: THREE.Vector3;
+    uvMapUrl?: string;
+    uvBounds?: UvBounds;
+    modelSize?: THREE.Vector3;
   }) => void;
   meshColorOverrides: Record<string, string>;
   onMeshSelect: (id: string | null) => void;
@@ -1392,8 +1406,31 @@ export default function ProductCustomizer() {
     center: THREE.Vector3;
     size: THREE.Vector3;
   } | null>(null);
+  const [modelDims, setModelDims] = useState<THREE.Vector3 | null>(null);
   const [uvBounds, setUvBounds] = useState<UvBounds | null>(null);
   const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null);
+
+  // Dieline preview panel (Export step)
+  const [isDielinePreviewOpen, setIsDielinePreviewOpen] = useState(false);
+  const [dielinePreviewUrl, setDielinePreviewUrl] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!isDielinePreviewOpen || !textureCanvas) {
+      setDielinePreviewUrl(null);
+      return;
+    }
+
+    // Build a 2D preview (label texture + dieline) for the UI.
+    // This is separate from the 3D viewport export swap.
+    const composed = applyDielineOverlay(textureCanvas, uvBounds);
+    try {
+      setDielinePreviewUrl(composed.toDataURL("image/png"));
+    } catch {
+      setDielinePreviewUrl(null);
+    }
+  }, [isDielinePreviewOpen, textureCanvas, uvBounds]);
 
   const getLayerSize = useCallback(
     (layer: DesignLayer) => {
@@ -1445,23 +1482,16 @@ export default function ProductCustomizer() {
   );
 
   // Memoized callback to prevent infinite useEffect loop
-  const handleTargetFound = useCallback(
-    (data: {
-      center: THREE.Vector3;
-      size: THREE.Vector3;
-      uvMapUrl?: string;
-      uvBounds?: UvBounds;
-    }) => {
-      console.log(
-        "[UV DEBUG] ProductCustomizer received onTargetFound, uvMapUrl:",
-        data.uvMapUrl ? "Present" : "Missing",
-      );
-      setTargetDims({ center: data.center, size: data.size });
-      if (data.uvMapUrl) setUvOverlayUrl(data.uvMapUrl);
-      if (data.uvBounds) setUvBounds(data.uvBounds);
-    },
-    [],
-  );
+  const handleTargetFound = useCallback((data: TargetFoundData) => {
+    console.log(
+      "[UV DEBUG] ProductCustomizer received onTargetFound, uvMapUrl:",
+      data.uvMapUrl ? "Present" : "Missing",
+    );
+    setTargetDims({ center: data.center, size: data.size });
+    if (data.uvMapUrl) setUvOverlayUrl(data.uvMapUrl);
+    if (data.uvBounds) setUvBounds(data.uvBounds);
+    if (data.modelSize) setModelDims(data.modelSize);
+  }, []);
 
   const defaultLayerCenter = useMemo(() => {
     if (!uvBounds) return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 };
@@ -1708,21 +1738,33 @@ export default function ProductCustomizer() {
     const canvas = document.querySelector("canvas");
     if (!canvas) return;
 
+    const nextFrame = () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
     // Clear selection for clean export
     const prevSelected = selectedLayerId;
     setSelectedLayerId(null);
 
-    // Wait a frame for React to update and R3F to render
-    setTimeout(() => {
-      const link = document.createElement("a");
-      link.download = `custom-design-${Date.now()}.png`;
-      link.href = canvas.toDataURL("image/png", 1.0);
-      link.click();
+    // Temporarily swap in a dieline version of the label texture for exports
+    const prevTexture = textureCanvas;
+    const dielineTexture = prevTexture
+      ? applyDielineOverlay(prevTexture, uvBounds)
+      : null;
+    if (dielineTexture) setTextureCanvas(dielineTexture);
 
-      // Restore selection
-      if (prevSelected) setSelectedLayerId(prevSelected);
-      toast.success("4K Image Exported");
-    }, 100);
+    // Allow React + R3F a couple frames to render updates
+    await nextFrame();
+    await nextFrame();
+
+    const link = document.createElement("a");
+    link.download = `custom-design-${Date.now()}.png`;
+    link.href = canvas.toDataURL("image/png", 1.0);
+    link.click();
+
+    // Restore
+    if (dielineTexture) setTextureCanvas(prevTexture);
+    if (prevSelected) setSelectedLayerId(prevSelected);
+    toast.success("4K Image Exported");
   };
 
   const handleExportVideo = async () => {
@@ -1730,6 +1772,20 @@ export default function ProductCustomizer() {
     if (!canvas) return;
 
     const toastId = toast.loading("Recording 360 rotation...");
+
+    // Clear selection & apply dieline overlay for the whole recording
+    const prevSelected = selectedLayerId;
+    setSelectedLayerId(null);
+
+    const prevTexture = textureCanvas;
+    const dielineTexture = prevTexture
+      ? applyDielineOverlay(prevTexture, uvBounds)
+      : null;
+    if (dielineTexture) setTextureCanvas(dielineTexture);
+
+    const nextFrame = () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await nextFrame();
 
     setAutoRotate(true);
 
@@ -1748,6 +1804,11 @@ export default function ProductCustomizer() {
 
     mediaRecorder.onstop = () => {
       setAutoRotate(false);
+
+      // Restore original label texture + selection
+      if (dielineTexture) setTextureCanvas(prevTexture);
+      if (prevSelected) setSelectedLayerId(prevSelected);
+
       const blob = new Blob(chunks, { type: mimeType });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -1764,6 +1825,14 @@ export default function ProductCustomizer() {
     setTimeout(() => {
       mediaRecorder.stop();
     }, 6000);
+  };
+
+  const handleDownloadDielinePreview = () => {
+    if (!dielinePreviewUrl) return;
+    const link = document.createElement("a");
+    link.download = `label-dieline-preview-${Date.now()}.png`;
+    link.href = dielinePreviewUrl;
+    link.click();
   };
 
   const handleShare = () => {
@@ -3106,6 +3175,26 @@ export default function ProductCustomizer() {
                   Add to Cart
                 </Button>
               </div>
+
+              {/* Dieline Preview entry (opens sidebar/drawer) */}
+              <div className="flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => setIsDielinePreviewOpen(true)}
+                  className="border-border/60 bg-muted/20 hover:bg-muted/35 hover:border-primary/40 flex w-full max-w-[520px] items-center gap-3 rounded-2xl border px-4 py-3 transition-all"
+                >
+                  <div className="bg-primary/10 text-primary flex h-10 w-10 items-center justify-center rounded-xl">
+                    <Layers className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1 text-left">
+                    <p className="text-sm font-semibold">Dieline Preview</p>
+                    <p className="text-muted-foreground truncate text-[11px]">
+                      View label trim/bleed/safe lines for your current design
+                    </p>
+                  </div>
+                  <ChevronRight className="text-muted-foreground h-5 w-5" />
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -3242,6 +3331,191 @@ export default function ProductCustomizer() {
             </Button>
           </div>
         </div>
+      )}
+
+      {/* Dieline Preview Panel */}
+      {isDielinePreviewOpen && (
+        <>
+          {/* Backdrop */}
+          <button
+            type="button"
+            aria-label="Close dieline preview"
+            onClick={() => setIsDielinePreviewOpen(false)}
+            className="fixed inset-0 z-[70] bg-black/40 backdrop-blur-[2px]"
+          />
+
+          {/* Desktop: right sidebar */}
+          <div className="fixed top-0 right-0 z-[80] hidden h-full w-[420px] max-w-[92vw] flex-col border-l border-white/10 bg-white/95 shadow-2xl backdrop-blur-xl md:flex">
+            <div className="flex items-center justify-between border-b border-black/10 p-4">
+              <div>
+                <p className="text-sm font-semibold">Dieline Preview</p>
+                <p className="text-muted-foreground text-xs">
+                  Trim / Bleed / Safe
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsDielinePreviewOpen(false)}
+                className="hover:bg-muted flex h-9 w-9 items-center justify-center rounded-full"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              <div className="border-border/60 bg-muted/15 mb-4 rounded-2xl border p-4">
+                <p className="text-xs font-semibold">
+                  Dimensions (from 3D model)
+                </p>
+                <p className="text-muted-foreground mt-1 text-[11px]">
+                  Units are the model&apos;s native units.
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                  <div className="bg-muted/20 rounded-xl p-3">
+                    <p className="text-muted-foreground text-[10px] font-semibold uppercase">
+                      Model (W×H×D)
+                    </p>
+                    <p className="mt-1 font-mono">
+                      {modelDims
+                        ? `${modelDims.x.toFixed(3)} × ${modelDims.y.toFixed(3)} × ${modelDims.z.toFixed(3)}`
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="bg-muted/20 rounded-xl p-3">
+                    <p className="text-muted-foreground text-[10px] font-semibold uppercase">
+                      Label Mesh (W×H×D)
+                    </p>
+                    <p className="mt-1 font-mono">
+                      {targetDims
+                        ? `${targetDims.size.x.toFixed(3)} × ${targetDims.size.y.toFixed(3)} × ${targetDims.size.z.toFixed(3)}`
+                        : "—"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-border/60 bg-muted/20 overflow-hidden rounded-2xl border">
+                <div className="aspect-square w-full bg-white">
+                  {dielinePreviewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={dielinePreviewUrl}
+                      alt="Dieline preview"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <div className="text-muted-foreground flex h-full items-center justify-center p-6 text-center text-sm">
+                      Add a layer or wait for the label texture to generate.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <Button
+                  variant="outline"
+                  onClick={handleDownloadDielinePreview}
+                  disabled={!dielinePreviewUrl}
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Download PNG
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setIsDielinePreviewOpen(false)}
+                >
+                  Close
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile: bottom drawer */}
+          <div className="fixed right-0 bottom-0 left-0 z-[80] flex max-h-[82vh] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-white/95 shadow-2xl backdrop-blur-xl md:hidden">
+            <div className="flex items-center justify-between border-b border-black/10 p-4">
+              <div>
+                <p className="text-sm font-semibold">Dieline Preview</p>
+                <p className="text-muted-foreground text-xs">
+                  Trim / Bleed / Safe
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsDielinePreviewOpen(false)}
+                className="hover:bg-muted flex h-9 w-9 items-center justify-center rounded-full"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              <div className="border-border/60 bg-muted/15 mb-4 rounded-2xl border p-4">
+                <p className="text-xs font-semibold">
+                  Dimensions (from 3D model)
+                </p>
+                <p className="text-muted-foreground mt-1 text-[11px]">
+                  Units are the model&apos;s native units.
+                </p>
+                <div className="mt-3 grid grid-cols-1 gap-3 text-xs">
+                  <div className="bg-muted/20 rounded-xl p-3">
+                    <p className="text-muted-foreground text-[10px] font-semibold uppercase">
+                      Model (W×H×D)
+                    </p>
+                    <p className="mt-1 font-mono">
+                      {modelDims
+                        ? `${modelDims.x.toFixed(3)} × ${modelDims.y.toFixed(3)} × ${modelDims.z.toFixed(3)}`
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="bg-muted/20 rounded-xl p-3">
+                    <p className="text-muted-foreground text-[10px] font-semibold uppercase">
+                      Label Mesh (W×H×D)
+                    </p>
+                    <p className="mt-1 font-mono">
+                      {targetDims
+                        ? `${targetDims.size.x.toFixed(3)} × ${targetDims.size.y.toFixed(3)} × ${targetDims.size.z.toFixed(3)}`
+                        : "—"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-border/60 bg-muted/20 overflow-hidden rounded-2xl border">
+                <div className="aspect-square w-full bg-white">
+                  {dielinePreviewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={dielinePreviewUrl}
+                      alt="Dieline preview"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <div className="text-muted-foreground flex h-full items-center justify-center p-6 text-center text-sm">
+                      Add a layer or wait for the label texture to generate.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-3">
+                <Button
+                  variant="outline"
+                  onClick={handleDownloadDielinePreview}
+                  disabled={!dielinePreviewUrl}
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Download PNG
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setIsDielinePreviewOpen(false)}
+                >
+                  Close
+                </Button>
+              </div>
+            </div>
+          </div>
+        </>
       )}
 
       {/* Hidden Texture Editor for generating canvas */}
