@@ -1,76 +1,76 @@
-"use client"
+"use client";
 
-import { useState, useEffect, useMemo } from "react"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Button } from "@/components/ui/button"
-import { Trash2, Heart, Copy, Check } from "lucide-react"
+import { useState, useEffect, useMemo } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Trash2, Heart, Copy, Check } from "lucide-react";
 
 interface ColorPickerProps {
-  value: string
-  onChange: (color: string) => void
-  label?: string
-  onColorHistoryChange?: (colors: string[]) => void
+  value: string;
+  onChange: (color: string) => void;
+  label?: string;
+  onColorHistoryChange?: (colors: string[]) => void;
 }
 
 interface ColorConversion {
-  hex: string
-  rgb: { r: number; g: number; b: number }
-  hsl: { h: number; s: number; l: number }
+  hex: string;
+  rgb: { r: number; g: number; b: number };
+  hsl: { h: number; s: number; l: number };
 }
 
 const hexToRgb = (hex: string): { r: number; g: number; b: number } => {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
   return result
     ? {
         r: parseInt(result[1], 16),
         g: parseInt(result[2], 16),
         b: parseInt(result[3], 16),
       }
-    : { r: 0, g: 0, b: 0 }
-}
+    : { r: 0, g: 0, b: 0 };
+};
 
 const rgbToHex = (r: number, g: number, b: number): string => {
   return (
     "#" +
     [r, g, b]
       .map((x) => {
-        const hex = x.toString(16)
-        return hex.length === 1 ? "0" + hex : hex
+        const hex = x.toString(16);
+        return hex.length === 1 ? "0" + hex : hex;
       })
       .join("")
       .toUpperCase()
-  )
-}
+  );
+};
 
 const rgbToHsl = (
   r: number,
   g: number,
-  b: number
+  b: number,
 ): { h: number; s: number; l: number } => {
-  r /= 255
-  g /= 255
-  b /= 255
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  let h = 0
-  let s = 0
-  const l = (max + min) / 2
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
 
   if (max !== min) {
-    const d = max - min
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
 
     switch (max) {
       case r:
-        h = ((g - b) / d + (g < b ? 6 : 0)) / 6
-        break
+        h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+        break;
       case g:
-        h = ((b - r) / d + 2) / 6
-        break
+        h = ((b - r) / d + 2) / 6;
+        break;
       case b:
-        h = ((r - g) / d + 4) / 6
-        break
+        h = ((r - g) / d + 4) / 6;
+        break;
     }
   }
 
@@ -78,45 +78,45 @@ const rgbToHsl = (
     h: Math.round(h * 360),
     s: Math.round(s * 100),
     l: Math.round(l * 100),
-  }
-}
+  };
+};
 
 const hslToRgb = (
   h: number,
   s: number,
-  l: number
+  l: number,
 ): { r: number; g: number; b: number } => {
-  h = h / 360
-  s = s / 100
-  l = l / 100
+  h = h / 360;
+  s = s / 100;
+  l = l / 100;
 
-  let r: number, g: number, b: number
+  let r: number, g: number, b: number;
 
   if (s === 0) {
-    r = g = b = l
+    r = g = b = l;
   } else {
     const hue2rgb = (p: number, q: number, t: number) => {
-      if (t < 0) t += 1
-      if (t > 1) t -= 1
-      if (t < 1 / 6) return p + (q - p) * 6 * t
-      if (t < 1 / 2) return q
-      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6
-      return p
-    }
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
 
-    const q = l < 0.5 ? l * (1 + s) : l + s - l * s
-    const p = 2 * l - q
-    r = hue2rgb(p, q, h + 1 / 3)
-    g = hue2rgb(p, q, h)
-    b = hue2rgb(p, q, h - 1 / 3)
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    r = hue2rgb(p, q, h + 1 / 3);
+    g = hue2rgb(p, q, h);
+    b = hue2rgb(p, q, h - 1 / 3);
   }
 
   return {
     r: Math.round(r * 255),
     g: Math.round(g * 255),
     b: Math.round(b * 255),
-  }
-}
+  };
+};
 
 const getColorName = (hex: string): string => {
   const colorNames: Record<string, string> = {
@@ -141,50 +141,48 @@ const getColorName = (hex: string): string => {
     "#F59E0B": "Amber",
     "#F8FAFC": "Slate",
     "#0F172A": "Ink",
-  }
+  };
 
-  return colorNames[hex.toUpperCase()] || "Custom Color"
-}
+  return colorNames[hex.toUpperCase()] || "Custom Color";
+};
 
 const generateComplementary = (hex: string): string => {
-  const rgb = hexToRgb(hex)
-  const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b)
+  const rgb = hexToRgb(hex);
+  const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
   const complementaryHsl = {
     h: (hsl.h + 180) % 360,
     s: hsl.s,
     l: hsl.l,
-  }
+  };
   const complementaryRgb = hslToRgb(
     complementaryHsl.h,
     complementaryHsl.s,
-    complementaryHsl.l
-  )
-  return rgbToHex(complementaryRgb.r, complementaryRgb.g, complementaryRgb.b)
-}
+    complementaryHsl.l,
+  );
+  return rgbToHex(complementaryRgb.r, complementaryRgb.g, complementaryRgb.b);
+};
 
 const generateAnalogous = (hex: string): string[] => {
-  const rgb = hexToRgb(hex)
-  const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b)
+  const rgb = hexToRgb(hex);
+  const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
 
-  const colors = []
+  const colors = [];
   for (let offset of [-30, 30]) {
     const analogousHsl = {
       h: (hsl.h + offset + 360) % 360,
       s: hsl.s,
       l: hsl.l,
-    }
+    };
     const analogousRgb = hslToRgb(
       analogousHsl.h,
       analogousHsl.s,
-      analogousHsl.l
-    )
-    colors.push(
-      rgbToHex(analogousRgb.r, analogousRgb.g, analogousRgb.b)
-    )
+      analogousHsl.l,
+    );
+    colors.push(rgbToHex(analogousRgb.r, analogousRgb.g, analogousRgb.b));
   }
 
-  return colors
-}
+  return colors;
+};
 
 export function AdvancedColorPicker({
   value,
@@ -192,79 +190,79 @@ export function AdvancedColorPicker({
   label = "Advanced Color Picker",
   onColorHistoryChange,
 }: ColorPickerProps) {
-  const [colorHistory, setColorHistory] = useState<string[]>([])
-  const [savedColors, setSavedColors] = useState<string[]>([])
-  const [copied, setCopied] = useState(false)
-  const [mode, setMode] = useState<"picker" | "palettes" | "saved">("picker")
-  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [colorHistory, setColorHistory] = useState<string[]>([]);
+  const [savedColors, setSavedColors] = useState<string[]>([]);
+  const [copied, setCopied] = useState(false);
+  const [mode, setMode] = useState<"picker" | "palettes" | "saved">("picker");
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const rgb = useMemo(() => hexToRgb(value), [value])
-  const hsl = useMemo(() => rgbToHsl(rgb.r, rgb.g, rgb.b), [rgb])
-  const complementary = useMemo(() => generateComplementary(value), [value])
-  const analogous = useMemo(() => generateAnalogous(value), [value])
+  const rgb = useMemo(() => hexToRgb(value), [value]);
+  const hsl = useMemo(() => rgbToHsl(rgb.r, rgb.g, rgb.b), [rgb]);
+  const complementary = useMemo(() => generateComplementary(value), [value]);
+  const analogous = useMemo(() => generateAnalogous(value), [value]);
 
   // Load saved colors from localStorage
   useEffect(() => {
-    const saved = localStorage.getItem("savedColors")
+    const saved = localStorage.getItem("savedColors");
     if (saved) {
-      setSavedColors(JSON.parse(saved))
+      setSavedColors(JSON.parse(saved));
     }
-  }, [])
+  }, []);
 
   // Load color history from localStorage
   useEffect(() => {
-    const history = localStorage.getItem("colorHistory")
+    const history = localStorage.getItem("colorHistory");
     if (history) {
-      setColorHistory(JSON.parse(history))
+      setColorHistory(JSON.parse(history));
     }
-  }, [])
+  }, []);
 
   // Update color history
   useEffect(() => {
     if (value && !colorHistory.includes(value)) {
-      const newHistory = [value, ...colorHistory].slice(0, 12)
-      setColorHistory(newHistory)
-      localStorage.setItem("colorHistory", JSON.stringify(newHistory))
-      onColorHistoryChange?.(newHistory)
+      const newHistory = [value, ...colorHistory].slice(0, 12);
+      setColorHistory(newHistory);
+      localStorage.setItem("colorHistory", JSON.stringify(newHistory));
+      onColorHistoryChange?.(newHistory);
     }
-  }, [value])
+  }, [value, colorHistory, onColorHistoryChange]);
 
   const handleRgbChange = (channel: "r" | "g" | "b", val: number) => {
-    const newRgb = { ...rgb, [channel]: Math.max(0, Math.min(255, val)) }
-    const newHex = rgbToHex(newRgb.r, newRgb.g, newRgb.b)
-    onChange(newHex)
-  }
+    const newRgb = { ...rgb, [channel]: Math.max(0, Math.min(255, val)) };
+    const newHex = rgbToHex(newRgb.r, newRgb.g, newRgb.b);
+    onChange(newHex);
+  };
 
   const handleHslChange = (channel: "h" | "s" | "l", val: number) => {
-    const limits = { h: 360, s: 100, l: 100 }
+    const limits = { h: 360, s: 100, l: 100 };
     const newHsl = {
       ...hsl,
       [channel]: Math.max(0, Math.min(limits[channel], val)),
-    }
-    const newRgb = hslToRgb(newHsl.h, newHsl.s, newHsl.l)
-    const newHex = rgbToHex(newRgb.r, newRgb.g, newRgb.b)
-    onChange(newHex)
-  }
+    };
+    const newRgb = hslToRgb(newHsl.h, newHsl.s, newHsl.l);
+    const newHex = rgbToHex(newRgb.r, newRgb.g, newRgb.b);
+    onChange(newHex);
+  };
 
   const handleSaveColor = () => {
     if (!savedColors.includes(value)) {
-      const newSavedColors = [...savedColors, value].slice(-12)
-      setSavedColors(newSavedColors)
-      localStorage.setItem("savedColors", JSON.stringify(newSavedColors))
+      const newSavedColors = [...savedColors, value].slice(-12);
+      setSavedColors(newSavedColors);
+      localStorage.setItem("savedColors", JSON.stringify(newSavedColors));
     }
-  }
+  };
 
   const handleRemoveSavedColor = (color: string) => {
-    const newSavedColors = savedColors.filter((c) => c !== color)
-    setSavedColors(newSavedColors)
-    localStorage.setItem("savedColors", JSON.stringify(newSavedColors))
-  }
+    const newSavedColors = savedColors.filter((c) => c !== color);
+    setSavedColors(newSavedColors);
+    localStorage.setItem("savedColors", JSON.stringify(newSavedColors));
+  };
 
   const handleCopyColor = () => {
-    navigator.clipboard.writeText(value)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
+    navigator.clipboard.writeText(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   const colorPresets = {
     pastels: [
@@ -326,7 +324,7 @@ export function AdvancedColorPicker({
       "#DDDDDD",
       "#F5F5F5",
     ],
-  }
+  };
 
   return (
     <div className="space-y-6 p-4 bg-gradient-to-br from-background to-secondary/30 rounded-xl border border-border/50">
@@ -378,7 +376,10 @@ export function AdvancedColorPicker({
 
           {/* Hex Input */}
           <div>
-            <Label htmlFor="hex-input" className="text-xs font-medium mb-2 block">
+            <Label
+              htmlFor="hex-input"
+              className="text-xs font-medium mb-2 block"
+            >
               Hex Value
             </Label>
             <div className="flex gap-2">
@@ -387,9 +388,9 @@ export function AdvancedColorPicker({
                 type="text"
                 value={value}
                 onChange={(e) => {
-                  const hex = e.target.value
+                  const hex = e.target.value;
                   if (/^#[0-9A-F]{6}$/i.test(hex)) {
-                    onChange(hex)
+                    onChange(hex);
                   }
                 }}
                 className="font-mono text-sm"
@@ -581,7 +582,9 @@ export function AdvancedColorPicker({
       {/* Color History */}
       {colorHistory.length > 0 && (
         <div className="border-t pt-4 space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">Recent Colors</p>
+          <p className="text-xs font-medium text-muted-foreground">
+            Recent Colors
+          </p>
           <div className="flex gap-1 flex-wrap">
             {colorHistory.slice(0, 6).map((color) => (
               <button
@@ -596,5 +599,5 @@ export function AdvancedColorPicker({
         </div>
       )}
     </div>
-  )
+  );
 }

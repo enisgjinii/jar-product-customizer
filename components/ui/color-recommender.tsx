@@ -1,9 +1,9 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Label } from "@/components/ui/label"
-import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
+import { useState } from "react";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   getColorRecommendations,
   SEASONAL_PALETTES,
@@ -14,13 +14,13 @@ import {
   generateShades,
   generateTints,
   isLightColor,
-} from "@/lib/color-utils"
-import { Copy, Lightbulb, Check } from "lucide-react"
+} from "@/lib/color-utils";
+import { Copy, Lightbulb, Check } from "lucide-react";
 
 interface ColorRecommenderProps {
-  currentColor: string
-  onColorSelect: (color: string) => void
-  material?: "standard" | "metallic" | "matte" | "glossy"
+  currentColor: string;
+  onColorSelect: (color: string) => void;
+  material?: "standard" | "metallic" | "matte" | "glossy";
 }
 
 export function ColorRecommender({
@@ -30,25 +30,25 @@ export function ColorRecommender({
 }: ColorRecommenderProps) {
   const [activeTab, setActiveTab] = useState<
     "recommendations" | "seasonal" | "brand" | "shades" | "accessibility"
-  >("recommendations")
-  const [copied, setCopied] = useState<string | null>(null)
+  >("recommendations");
+  const [copied, setCopied] = useState<string | null>(null);
 
-  const recommendations = getColorRecommendations(currentColor)
-  const materialColors = MATERIAL_COLOR_RECOMMENDATIONS[material] || []
-  const wcagCheck = checkWCAGCompliance(currentColor, "#FFFFFF")
-  const shades = generateShades(currentColor, 4)
-  const tints = generateTints(currentColor, 4)
+  const recommendations = getColorRecommendations(currentColor);
+  const materialColors = MATERIAL_COLOR_RECOMMENDATIONS[material] || [];
+  const wcagCheck = checkWCAGCompliance(currentColor, "#FFFFFF");
+  const shades = generateShades(currentColor, 4);
+  const tints = generateTints(currentColor, 4);
 
   const handleCopy = (color: string) => {
-    navigator.clipboard.writeText(color)
-    setCopied(color)
-    setTimeout(() => setCopied(null), 2000)
-  }
+    navigator.clipboard.writeText(color);
+    setCopied(color);
+    setTimeout(() => setCopied(null), 2000);
+  };
 
   const handleColorSelect = (color: string) => {
-    onColorSelect(color)
-    handleCopy(color)
-  }
+    onColorSelect(color);
+    handleCopy(color);
+  };
 
   return (
     <div className="space-y-4 p-4 bg-gradient-to-br from-background to-secondary/30 rounded-xl border border-border/50">
@@ -60,28 +60,32 @@ export function ColorRecommender({
 
       {/* Tab Navigation */}
       <div className="flex gap-2 overflow-x-auto pb-2">
-        {["recommendations", "seasonal", "brand", "shades", "accessibility"].map(
-          (tab) => (
-            <Button
-              key={tab}
-              variant={activeTab === tab ? "default" : "outline"}
-              size="sm"
-              onClick={() =>
-                setActiveTab(
-                  tab as
+        {[
+          "recommendations",
+          "seasonal",
+          "brand",
+          "shades",
+          "accessibility",
+        ].map((tab) => (
+          <Button
+            key={tab}
+            variant={activeTab === tab ? "default" : "outline"}
+            size="sm"
+            onClick={() =>
+              setActiveTab(
+                tab as
                   | "recommendations"
                   | "seasonal"
                   | "brand"
                   | "shades"
-                  | "accessibility"
-                )
-              }
-              className="text-xs whitespace-nowrap"
-            >
-              {tab.charAt(0).toUpperCase() + tab.slice(1)}
-            </Button>
-          )
-        )}
+                  | "accessibility",
+              )
+            }
+            className="text-xs whitespace-nowrap"
+          >
+            {tab.charAt(0).toUpperCase() + tab.slice(1)}
+          </Button>
+        ))}
       </div>
 
       {/* Recommendations Tab */}
@@ -122,7 +126,9 @@ export function ColorRecommender({
           </div>
           {materialColors.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-medium">Best for {material} materials:</p>
+              <p className="text-xs font-medium">
+                Best for {material} materials:
+              </p>
               <div className="flex gap-2 flex-wrap">
                 {materialColors.map((color, idx) => (
                   <button
@@ -145,7 +151,9 @@ export function ColorRecommender({
           {SEASONAL_PALETTES.map((palette) => (
             <Card key={palette.season} className="p-3 space-y-2">
               <p className="text-sm font-semibold">{palette.season}</p>
-              <p className="text-xs text-muted-foreground">{palette.description}</p>
+              <p className="text-xs text-muted-foreground">
+                {palette.description}
+              </p>
               <div className="grid grid-cols-5 gap-2">
                 {palette.colors.map((color, idx) => (
                   <button
@@ -249,14 +257,16 @@ export function ColorRecommender({
               </div>
             </div>
             <div
-              className={`text-xs p-2 rounded ${wcagCheck.level === "AAA"
-                ? "bg-green-500/20 text-green-700"
-                : wcagCheck.level === "AA"
-                  ? "bg-yellow-500/20 text-yellow-700"
-                  : "bg-red-500/20 text-red-700"
-                }`}
+              className={`text-xs p-2 rounded ${
+                wcagCheck.level === "AAA"
+                  ? "bg-green-500/20 text-green-700"
+                  : wcagCheck.level === "AA"
+                    ? "bg-yellow-500/20 text-yellow-700"
+                    : "bg-red-500/20 text-red-700"
+              }`}
             >
-              WCAG {wcagCheck.level} - {wcagCheck.ratio.toFixed(2)}:1 contrast ratio
+              WCAG {wcagCheck.level} - {wcagCheck.ratio.toFixed(2)}:1 contrast
+              ratio
             </div>
           </Card>
 
@@ -264,8 +274,14 @@ export function ColorRecommender({
             <p className="text-sm font-semibold">Accessible Alternatives</p>
             <div className="space-y-2">
               {[
-                { color: isLightColor(currentColor) ? "#000000" : "#FFFFFF", label: "High Contrast" },
-                { color: isLightColor(currentColor) ? "#1F2937" : "#F3F4F6", label: "Safe Contrast" },
+                {
+                  color: isLightColor(currentColor) ? "#000000" : "#FFFFFF",
+                  label: "High Contrast",
+                },
+                {
+                  color: isLightColor(currentColor) ? "#1F2937" : "#F3F4F6",
+                  label: "Safe Contrast",
+                },
               ].map((alt, idx) => (
                 <button
                   key={`alt-${idx}`}
@@ -290,5 +306,5 @@ export function ColorRecommender({
         </div>
       )}
     </div>
-  )
+  );
 }

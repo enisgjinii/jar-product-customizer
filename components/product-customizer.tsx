@@ -1,109 +1,164 @@
-"use client"
+"use client";
 
-import type React from "react"
+import type React from "react";
 
-import { Canvas, useThree, extend, useFrame, createPortal } from "@react-three/fiber"
-import { OrbitControls, PerspectiveCamera, Environment, useGLTF, ContactShadows, Html, Decal, Line, Billboard, Bounds, Center } from "@react-three/drei"
+import {
+  Canvas,
+  useThree,
+  extend,
+  useFrame,
+  createPortal,
+} from "@react-three/fiber";
+import {
+  OrbitControls,
+  PerspectiveCamera,
+  Environment,
+  useGLTF,
+  ContactShadows,
+  Html,
+  Decal,
+  Line,
+  Billboard,
+  Bounds,
+  Center,
+} from "@react-three/drei";
 // @ts-ignore
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader"
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
 // @ts-ignore
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils"
-import { Suspense, useState, useEffect, useRef, useMemo, useCallback } from "react"
-import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Slider } from "@/components/ui/slider"
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils";
+import {
+  Suspense,
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback,
+} from "react";
+import Image from "next/image";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Slider } from "@/components/ui/slider";
 
-import { Upload, ShoppingCart, Loader2, Plus, Trash2, Move, Type, Image as ImageIcon, Box, Search, Download, Video, Copy, RotateCw, ChevronDown, X, Palette, Layers, ChevronLeft, ChevronRight, Menu, Share2 } from "lucide-react"
-import { ModeToggle } from "@/components/ui/mode-toggle"
+import {
+  Upload,
+  ShoppingCart,
+  Loader2,
+  Plus,
+  Trash2,
+  Move,
+  Type,
+  Image as ImageIcon,
+  Box,
+  Search,
+  Download,
+  Video,
+  Copy,
+  RotateCw,
+  ChevronDown,
+  X,
+  Palette,
+  Layers,
+  ChevronLeft,
+  ChevronRight,
+  Menu,
+  Share2,
+} from "lucide-react";
+import { ModeToggle } from "@/components/ui/mode-toggle";
 
-import { addToCart } from "@/app/actions/cart"
-import { toast } from "react-hot-toast"
-import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker"
-import { GradientPicker } from "@/components/ui/gradient-picker"
-import { ColorRecommender } from "@/components/ui/color-recommender"
-import { ColorHarmonyAnalyzer } from "@/components/ui/color-harmony-analyzer"
-import { ColorPaletteManager } from "@/components/ui/color-palette-manager"
-import { ColorHistory } from "@/components/ui/color-history"
-import * as THREE from "three"
-import { TextureEditor } from "@/components/texture-editor"
+import { addToCart } from "@/app/actions/cart";
+import { toast } from "react-hot-toast";
+import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
+import { GradientPicker } from "@/components/ui/gradient-picker";
+import { ColorRecommender } from "@/components/ui/color-recommender";
+import { ColorHarmonyAnalyzer } from "@/components/ui/color-harmony-analyzer";
+import { ColorPaletteManager } from "@/components/ui/color-palette-manager";
+import { ColorHistory } from "@/components/ui/color-history";
+import * as THREE from "three";
+import { TextureEditor } from "@/components/texture-editor";
 
-import { getModels, type ModelCategory } from "@/app/actions/models"
-import { formatPrice, getCurrencyData } from "@/lib/currency"
-import { getLiveCurrencyRate } from "@/app/actions/currency"
-import { detectUserCurrency } from "@/app/actions/location"
-import { useSearchParams, useRouter } from "next/navigation"
-
+import { getModels, type ModelCategory } from "@/app/actions/models";
+import { formatPrice, getCurrencyData } from "@/lib/currency";
+import { getLiveCurrencyRate } from "@/app/actions/currency";
+import { detectUserCurrency } from "@/app/actions/location";
+import { useSearchParams, useRouter } from "next/navigation";
 
 interface DesignLayer {
-  id: string
-  type: 'text' | 'image'
-  content: string
-  x: number
-  y: number
-  rotation: number
-  scale: number
-  color?: string
-  fontSize?: number
-  fontFamily?: string
+  id: string;
+  type: "text" | "image";
+  content: string;
+  x: number;
+  y: number;
+  rotation: number;
+  scale: number;
+  color?: string;
+  fontSize?: number;
+  fontFamily?: string;
 }
 
 interface CustomizationState {
-  color: string
-  material: string
-  roughness: number
-  metalness: number
-  useGradient: boolean
-  gradient?: { stops: Array<{ color: string; position: number }>; angle: number }
+  color: string;
+  material: string;
+  roughness: number;
+  metalness: number;
+  useGradient: boolean;
+  gradient?: {
+    stops: Array<{ color: string; position: number }>;
+    angle: number;
+  };
 }
 
-type CustomizationUpdater = CustomizationState | ((prev: CustomizationState) => CustomizationState)
-
-
+type CustomizationUpdater =
+  | CustomizationState
+  | ((prev: CustomizationState) => CustomizationState);
 
 interface MeshInfo {
-  id: string
-  name: string
+  id: string;
+  name: string;
 }
 
 type UvBounds = {
-  min: [number, number]
-  max: [number, number]
-  center: [number, number]
-}
+  min: [number, number];
+  max: [number, number];
+  center: [number, number];
+};
 
 // Function to generate text texture
-const createTextTexture = (text: string, color: string, font: string = "Arial") => {
-  const canvas = document.createElement("canvas")
-  const ctx = canvas.getContext("2d")
-  if (!ctx) return "" // Return empty string or handle error appropriately
+const createTextTexture = (
+  text: string,
+  color: string,
+  font: string = "Arial",
+) => {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return ""; // Return empty string or handle error appropriately
 
   // Canvas size - increased for better quality
-  canvas.width = 1024
-  canvas.height = 1024
-  if (!ctx) return ""
+  canvas.width = 1024;
+  canvas.height = 1024;
+  if (!ctx) return "";
 
   // Set canvas size (large enough for quality)
-  canvas.width = 1024
-  canvas.height = 1024
+  canvas.width = 1024;
+  canvas.height = 1024;
 
   // Clear
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   // Configure text
-  ctx.font = `bold 200px ${font}`
-  ctx.fillStyle = color
-  ctx.textAlign = "center"
-  ctx.textBaseline = "middle"
+  ctx.font = `bold 200px ${font}`;
+  ctx.fillStyle = color;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
 
   // Draw text
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2)
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
 
-  return canvas.toDataURL("image/png")
-}
+  return canvas.toDataURL("image/png");
+};
 
 function Model({
   modelUrl,
@@ -122,195 +177,226 @@ function Model({
   onLayerSelect,
   globalMaterialOverride,
 }: {
-  modelUrl: string
-  customization: CustomizationState
-  textureCanvas: HTMLCanvasElement | null
-  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3; uvMapUrl?: string; uvBounds?: UvBounds }) => void
-  meshColorOverrides: Record<string, string>
-  onMeshSelect: (id: string | null) => void
-  onMeshesReady?: (meshes: MeshInfo[]) => void
-  layers: DesignLayer[]
-  selectedLayerId: string | null
-  onLayerUpdate: (id: string, updates: Partial<DesignLayer>) => void
-  onDragStateChange: (isDragging: boolean) => void
-  onLayerDelete: (id: string) => void
-  onLayerDuplicate: (id: string) => void
-  onLayerSelect: (id: string | null) => void
-  globalMaterialOverride: boolean
+  modelUrl: string;
+  customization: CustomizationState;
+  textureCanvas: HTMLCanvasElement | null;
+  onTargetFound?: (data: {
+    center: THREE.Vector3;
+    size: THREE.Vector3;
+    uvMapUrl?: string;
+    uvBounds?: UvBounds;
+  }) => void;
+  meshColorOverrides: Record<string, string>;
+  onMeshSelect: (id: string | null) => void;
+  onMeshesReady?: (meshes: MeshInfo[]) => void;
+  layers: DesignLayer[];
+  selectedLayerId: string | null;
+  onLayerUpdate: (id: string, updates: Partial<DesignLayer>) => void;
+  onDragStateChange: (isDragging: boolean) => void;
+  onLayerDelete: (id: string) => void;
+  onLayerDuplicate: (id: string) => void;
+  onLayerSelect: (id: string | null) => void;
+  globalMaterialOverride: boolean;
 }) {
   const { scene } = useGLTF(modelUrl, true, true, (loader) => {
-    const dracoLoader = new DRACOLoader()
-    dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')
-      ; (loader as any).setDRACOLoader(dracoLoader)
-  })
-  const { camera, raycaster, pointer, controls, invalidate } = useThree()
-  const groupRef = useRef<THREE.Group>(null)
-  const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({})
-  const textureRef = useRef<THREE.CanvasTexture | null>(null)
-  const isDraggingRef = useRef(false)
-  const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null)
-  const originalMaterialsRef = useRef<Record<string, THREE.MeshStandardMaterial>>({})
-  const TEXTURE_SIZE = 1024
-  const IMAGE_BASE_SIZE = TEXTURE_SIZE
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath(
+      "https://www.gstatic.com/draco/versioned/decoders/1.5.7/",
+    );
+    (loader as any).setDRACOLoader(dracoLoader);
+  });
+  const { camera, raycaster, pointer, controls, invalidate } = useThree();
+  const groupRef = useRef<THREE.Group>(null);
+  const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({});
+  const textureRef = useRef<THREE.CanvasTexture | null>(null);
+  const isDraggingRef = useRef(false);
+  const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
+  const originalMaterialsRef = useRef<
+    Record<string, THREE.MeshStandardMaterial>
+  >({});
+  const TEXTURE_SIZE = 1024;
+  const IMAGE_BASE_SIZE = TEXTURE_SIZE;
 
   // Refs to prevent stale closures in useFrame
-  const selectedLayerIdRef = useRef(selectedLayerId)
-  const onLayerUpdateRef = useRef(onLayerUpdate)
+  const selectedLayerIdRef = useRef(selectedLayerId);
+  const onLayerUpdateRef = useRef(onLayerUpdate);
 
   // Keep refs in sync with props
-  useEffect(() => { selectedLayerIdRef.current = selectedLayerId }, [selectedLayerId])
-  useEffect(() => { onLayerUpdateRef.current = onLayerUpdate }, [onLayerUpdate])
+  useEffect(() => {
+    selectedLayerIdRef.current = selectedLayerId;
+  }, [selectedLayerId]);
+  useEffect(() => {
+    onLayerUpdateRef.current = onLayerUpdate;
+  }, [onLayerUpdate]);
 
   // Normalize model: center at origin and scale to fit unit size
   const { normalizedScene, scale, center } = useMemo(() => {
-    const clonedScene = scene.clone(true)
-    const box = new THREE.Box3().setFromObject(clonedScene)
-    const size = box.getSize(new THREE.Vector3())
-    const center = box.getCenter(new THREE.Vector3())
-    const maxDim = Math.max(size.x, size.y, size.z)
-    const targetSize = 2
-    const scale = maxDim > 0 ? targetSize / maxDim : 1
-    return { normalizedScene: clonedScene, scale, center }
-  }, [scene, modelUrl])
+    const clonedScene = scene.clone(true);
+    const box = new THREE.Box3().setFromObject(clonedScene);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const targetSize = 2;
+    const scale = maxDim > 0 ? targetSize / maxDim : 1;
+    return { normalizedScene: clonedScene, scale, center };
+  }, [scene]);
 
   useEffect(() => {
-    if (!normalizedScene) return
+    if (!normalizedScene) return;
 
-    const meshMap: { [key: string]: THREE.Mesh } = {}
-    const meshInfos: MeshInfo[] = []
-    let meshCounter = 1
-    originalMaterialsRef.current = {}
+    const meshMap: { [key: string]: THREE.Mesh } = {};
+    const meshInfos: MeshInfo[] = [];
+    let meshCounter = 1;
+    originalMaterialsRef.current = {};
 
     normalizedScene.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
-        const mesh = child as THREE.Mesh
-        meshMap[mesh.uuid] = mesh
-        const defaultName = mesh.name?.trim() || `Mesh ${meshCounter}`
-        meshInfos.push({ id: mesh.uuid, name: defaultName })
-        meshCounter += 1
+        const mesh = child as THREE.Mesh;
+        meshMap[mesh.uuid] = mesh;
+        const defaultName = mesh.name?.trim() || `Mesh ${meshCounter}`;
+        meshInfos.push({ id: mesh.uuid, name: defaultName });
+        meshCounter += 1;
 
         // Fix faceted look: merge vertices at same position and compute smooth normals
         // GLB files often have split vertices for hard edges - we merge them for smooth shading
         if (mesh.geometry) {
           try {
             // Merge vertices that are at the same position (removes split normals)
-            const mergedGeometry = mergeVertices(mesh.geometry)
+            const mergedGeometry = mergeVertices(mesh.geometry);
             // Compute smooth vertex normals
-            mergedGeometry.computeVertexNormals()
+            mergedGeometry.computeVertexNormals();
             // Replace the geometry
-            mesh.geometry.dispose()
-            mesh.geometry = mergedGeometry
+            mesh.geometry.dispose();
+            mesh.geometry = mergedGeometry;
           } catch (e) {
             // If merge fails, just compute normals on original geometry
-            console.warn('Failed to merge vertices:', e)
-            mesh.geometry.computeVertexNormals()
+            console.warn("Failed to merge vertices:", e);
+            mesh.geometry.computeVertexNormals();
           }
         }
 
         if (mesh.material && !Array.isArray(mesh.material)) {
-          const mat = mesh.material as THREE.MeshStandardMaterial
+          const mat = mesh.material as THREE.MeshStandardMaterial;
           if (mat && typeof mat.clone === "function") {
-            const cloned = mat.clone()
+            const cloned = mat.clone();
 
             // Force smooth shading
-            cloned.flatShading = false
-            cloned.needsUpdate = true
+            cloned.flatShading = false;
+            cloned.needsUpdate = true;
 
-            mesh.material = cloned
-            originalMaterialsRef.current[mesh.uuid] = cloned.clone()
+            mesh.material = cloned;
+            originalMaterialsRef.current[mesh.uuid] = cloned.clone();
           }
         }
       }
-    })
+    });
 
-    setMeshes(meshMap)
-    onMeshesReady?.(meshInfos)
-  }, [normalizedScene, onMeshesReady])
+    setMeshes(meshMap);
+    onMeshesReady?.(meshInfos);
+  }, [normalizedScene, onMeshesReady]);
 
   // Update colors and material properties when customization changes
   useEffect(() => {
     Object.values(meshes).forEach((mesh) => {
-      if (!mesh.material || Array.isArray(mesh.material)) return
-      const mat = mesh.material as THREE.MeshStandardMaterial
-      const overrideColor = meshColorOverrides[mesh.uuid]
+      if (!mesh.material || Array.isArray(mesh.material)) return;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      const overrideColor = meshColorOverrides[mesh.uuid];
 
       if (overrideColor) {
-        mat.color.set(overrideColor)
-        mat.roughness = customization.roughness
-        mat.metalness = customization.metalness
-        mat.flatShading = false
-        mat.needsUpdate = true
-        return
+        mat.color.set(overrideColor);
+        mat.roughness = customization.roughness;
+        mat.metalness = customization.metalness;
+        mat.flatShading = false;
+        mat.needsUpdate = true;
+        return;
       }
 
       if (globalMaterialOverride) {
-        mat.color.set(customization.color)
-        mat.roughness = customization.roughness
-        mat.metalness = customization.metalness
-        mat.flatShading = false
-        mat.needsUpdate = true
-        return
+        mat.color.set(customization.color);
+        mat.roughness = customization.roughness;
+        mat.metalness = customization.metalness;
+        mat.flatShading = false;
+        mat.needsUpdate = true;
+        return;
       }
 
-      const original = originalMaterialsRef.current[mesh.uuid]
+      const original = originalMaterialsRef.current[mesh.uuid];
       if (original) {
-        mat.copy(original)
-        mat.flatShading = false
-        mat.needsUpdate = true
+        mat.copy(original);
+        mat.flatShading = false;
+        mat.needsUpdate = true;
       }
-    })
-  }, [customization.color, customization.roughness, customization.metalness, meshes, meshColorOverrides, globalMaterialOverride])
+    });
+  }, [
+    customization.color,
+    customization.roughness,
+    customization.metalness,
+    meshes,
+    meshColorOverrides,
+    globalMaterialOverride,
+  ]);
 
   // Determine target mesh (Plane or largest)
   const targetMesh = useMemo((): THREE.Mesh | null => {
-    let target: THREE.Mesh | null = null
-    let maxVolume = 0
+    let target: THREE.Mesh | null = null;
+    let maxVolume = 0;
 
-    let namedPlane: THREE.Mesh | null = null
-    let largestPlane: THREE.Mesh | null = null
-    let maxPlaneVol = 0
+    let namedPlane: THREE.Mesh | null = null;
+    let largestPlane: THREE.Mesh | null = null;
+    let maxPlaneVol = 0;
 
     normalizedScene.traverse((child: any) => {
       if (child.isMesh) {
         if (child.geometry) {
-          child.geometry.computeBoundingBox()
-          const box = child.geometry.boundingBox
+          child.geometry.computeBoundingBox();
+          const box = child.geometry.boundingBox;
           if (box) {
-            const vol = (box.max.x - box.min.x) * (box.max.y - box.min.y) * (box.max.z - box.min.z)
+            const vol =
+              (box.max.x - box.min.x) *
+              (box.max.y - box.min.y) *
+              (box.max.z - box.min.z);
 
             // Track largest mesh overall
-            if (vol > maxVolume) { target = child; maxVolume = vol }
+            if (vol > maxVolume) {
+              target = child;
+              maxVolume = vol;
+            }
 
             // Track explicit Plane001 first
-            if (!namedPlane && child.name && child.name.toLowerCase() === 'plane001') {
-              namedPlane = child
+            if (
+              !namedPlane &&
+              child.name &&
+              child.name.toLowerCase() === "plane001"
+            ) {
+              namedPlane = child;
             }
 
             // Track largest Plane fallback
-            if (child.name && child.name.toLowerCase().includes('plane')) {
+            if (child.name && child.name.toLowerCase().includes("plane")) {
               if (vol > maxPlaneVol) {
-                largestPlane = child
-                maxPlaneVol = vol
+                largestPlane = child;
+                maxPlaneVol = vol;
               }
             }
           }
         }
-        if (!target) target = child
+        if (!target) target = child;
       }
-    })
-    return namedPlane || largestPlane || target
-  }, [normalizedScene])
-
+    });
+    return namedPlane || largestPlane || target;
+  }, [normalizedScene]);
 
   // Split Effect: Shell Lifecycle (Stable & Idempotent)
   useEffect(() => {
-    if (!targetMesh) return
+    if (!targetMesh) return;
 
     // IMPORTANT: Check if shell already exists (React Strict Mode can run effects twice)
-    let existingShell = targetMesh.children.find(c => c.name === 'DecalShell') as THREE.Mesh | undefined
+    let existingShell = targetMesh.children.find(
+      (c) => c.name === "DecalShell",
+    ) as THREE.Mesh | undefined;
     if (existingShell) {
       // Shell already exists, do nothing on mount
-      return () => { } // No cleanup needed for existing shell in this effect instance
+      return () => {}; // No cleanup needed for existing shell in this effect instance
     }
 
     const shell = new THREE.Mesh(
@@ -321,374 +407,424 @@ function Model({
         polygonOffset: true,
         polygonOffsetFactor: -1,
         roughness: 1,
-        metalness: 0
-      })
-    )
-    shell.name = 'DecalShell'
-    shell.scale.setScalar(1.001)
-    targetMesh.add(shell)
+        metalness: 0,
+      }),
+    );
+    shell.name = "DecalShell";
+    shell.scale.setScalar(1.001);
+    targetMesh.add(shell);
 
     return () => {
       if (targetMesh && shell) {
-        targetMesh.remove(shell)
-        shell.geometry.dispose()
+        targetMesh.remove(shell);
+        shell.geometry.dispose();
         if (shell.material) {
-          const m = shell.material as THREE.MeshStandardMaterial
-          if (m.map) m.map.dispose()
-          m.dispose()
+          const m = shell.material as THREE.MeshStandardMaterial;
+          if (m.map) m.map.dispose();
+          m.dispose();
         }
       }
-    }
-  }, [targetMesh])
+    };
+  }, [targetMesh]);
 
   // Split Effect: Texture Update (Dynamic)
   useEffect(() => {
-    if (!targetMesh || !textureCanvas) return
+    if (!targetMesh || !textureCanvas) return;
 
-    const shell = targetMesh.children.find(c => c.name === 'DecalShell') as THREE.Mesh
+    const shell = targetMesh.children.find(
+      (c) => c.name === "DecalShell",
+    ) as THREE.Mesh;
     if (shell && shell.material) {
-      const mat = shell.material as THREE.MeshStandardMaterial
+      const mat = shell.material as THREE.MeshStandardMaterial;
       if (!mat.map) {
-        mat.map = new THREE.CanvasTexture(textureCanvas)
-        mat.map.colorSpace = THREE.SRGBColorSpace
-        mat.map.flipY = false
-        mat.map.magFilter = THREE.LinearFilter
-        mat.map.minFilter = THREE.LinearFilter
-        mat.map.wrapS = THREE.ClampToEdgeWrapping
-        mat.map.wrapT = THREE.ClampToEdgeWrapping
+        mat.map = new THREE.CanvasTexture(textureCanvas);
+        mat.map.colorSpace = THREE.SRGBColorSpace;
+        mat.map.flipY = false;
+        mat.map.magFilter = THREE.LinearFilter;
+        mat.map.minFilter = THREE.LinearFilter;
+        mat.map.wrapS = THREE.ClampToEdgeWrapping;
+        mat.map.wrapT = THREE.ClampToEdgeWrapping;
       } else {
-        mat.map.image = textureCanvas
-        mat.map.flipY = false
+        mat.map.image = textureCanvas;
+        mat.map.flipY = false;
       }
-      mat.map.needsUpdate = true
-      mat.needsUpdate = true
+      mat.map.needsUpdate = true;
+      mat.needsUpdate = true;
     }
-  }, [targetMesh, textureCanvas])
-
+  }, [targetMesh, textureCanvas]);
 
   // Helper to extract UV wireframe
   const extractUVMap = (mesh: THREE.Mesh): string | null => {
-    if (!mesh.geometry) return null
-    const geom = mesh.geometry
-    const uvs = geom.attributes.uv
-    const index = geom.index
-    if (!uvs) return null
+    if (!mesh.geometry) return null;
+    const geom = mesh.geometry;
+    const uvs = geom.attributes.uv;
+    const index = geom.index;
+    if (!uvs) return null;
 
-    const size = 1024
-    const canvas = document.createElement('canvas')
-    canvas.width = size
-    canvas.height = size
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return null
+    const size = 1024;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
 
-    ctx.strokeStyle = 'rgba(100, 100, 255, 0.8)'  // Blue for visibility
-    ctx.lineWidth = 2
-    ctx.beginPath()
+    ctx.strokeStyle = "rgba(100, 100, 255, 0.8)"; // Blue for visibility
+    ctx.lineWidth = 2;
+    ctx.beginPath();
 
     // Draw logic
     const drawLine = (a: number, b: number) => {
-      const ax = uvs.getX(a) * size
-      const ay = (1 - uvs.getY(a)) * size // Flip Y for canvas
-      const bx = uvs.getX(b) * size
-      const by = (1 - uvs.getY(b)) * size
-      ctx.moveTo(ax, ay)
-      ctx.lineTo(bx, by)
-    }
+      const ax = uvs.getX(a) * size;
+      const ay = (1 - uvs.getY(a)) * size; // Flip Y for canvas
+      const bx = uvs.getX(b) * size;
+      const by = (1 - uvs.getY(b)) * size;
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+    };
 
     if (index) {
       for (let i = 0; i < index.count; i += 3) {
-        const a = index.getX(i)
-        const b = index.getX(i + 1)
-        const c = index.getX(i + 2)
-        drawLine(a, b)
-        drawLine(b, c)
-        drawLine(c, a)
+        const a = index.getX(i);
+        const b = index.getX(i + 1);
+        const c = index.getX(i + 2);
+        drawLine(a, b);
+        drawLine(b, c);
+        drawLine(c, a);
       }
     } else {
       for (let i = 0; i < uvs.count; i += 3) {
-        drawLine(i, i + 1)
-        drawLine(i + 1, i + 2)
-        drawLine(i + 2, i)
+        drawLine(i, i + 1);
+        drawLine(i + 1, i + 2);
+        drawLine(i + 2, i);
       }
     }
-    ctx.stroke()
-    return canvas.toDataURL()
-  }
+    ctx.stroke();
+    return canvas.toDataURL();
+  };
 
   const computeUvBounds = (mesh: THREE.Mesh): UvBounds | null => {
-    const uvs = mesh.geometry?.attributes?.uv as THREE.BufferAttribute | undefined
-    if (!uvs) return null
+    const uvs = mesh.geometry?.attributes?.uv as
+      | THREE.BufferAttribute
+      | undefined;
+    if (!uvs) return null;
 
-    let minU = Infinity
-    let minV = Infinity
-    let maxU = -Infinity
-    let maxV = -Infinity
+    let minU = Infinity;
+    let minV = Infinity;
+    let maxU = -Infinity;
+    let maxV = -Infinity;
 
     for (let i = 0; i < uvs.count; i++) {
-      const u = uvs.getX(i)
-      const v = uvs.getY(i)
-      if (u < minU) minU = u
-      if (v < minV) minV = v
-      if (u > maxU) maxU = u
-      if (v > maxV) maxV = v
+      const u = uvs.getX(i);
+      const v = uvs.getY(i);
+      if (u < minU) minU = u;
+      if (v < minV) minV = v;
+      if (u > maxU) maxU = u;
+      if (v > maxV) maxV = v;
     }
 
-    if (!Number.isFinite(minU) || !Number.isFinite(minV) || !Number.isFinite(maxU) || !Number.isFinite(maxV)) return null
+    if (
+      !Number.isFinite(minU) ||
+      !Number.isFinite(minV) ||
+      !Number.isFinite(maxU) ||
+      !Number.isFinite(maxV)
+    )
+      return null;
 
     // Clamp to [0,1] just in case the model has slightly out-of-range UVs
-    minU = Math.max(0, Math.min(1, minU))
-    minV = Math.max(0, Math.min(1, minV))
-    maxU = Math.max(0, Math.min(1, maxU))
-    maxV = Math.max(0, Math.min(1, maxV))
+    minU = Math.max(0, Math.min(1, minU));
+    minV = Math.max(0, Math.min(1, minV));
+    maxU = Math.max(0, Math.min(1, maxU));
+    maxV = Math.max(0, Math.min(1, maxV));
 
     return {
       min: [minU, minV],
       max: [maxU, maxV],
-      center: [(minU + maxU) / 2, (minV + maxV) / 2]
-    }
-  }
-
+      center: [(minU + maxU) / 2, (minV + maxV) / 2],
+    };
+  };
 
   const handleMeshClick = (e: any) => {
-    e.stopPropagation()
-    onMeshSelect(e.object.uuid)
-  }
+    e.stopPropagation();
+    onMeshSelect(e.object.uuid);
+  };
 
   // Helper to check if click is on a layer and get layer info
   const getLayerAtPoint = (uv: THREE.Vector2): string | null => {
-    if (!layers || layers.length === 0) return null
+    if (!layers || layers.length === 0) return null;
 
     // Convert UV to canvas coordinates (invert Y: UV v=0 is bottom, canvas y=0 is top)
-    const canvasX = uv.x * TEXTURE_SIZE
-    const canvasY = uv.y * TEXTURE_SIZE
+    const canvasX = uv.x * TEXTURE_SIZE;
+    const canvasY = uv.y * TEXTURE_SIZE;
 
     // Check each layer (in reverse order - topmost first)
     for (let i = layers.length - 1; i >= 0; i--) {
-      const layer = layers[i]
-      const baseSize = layer.type === 'image' ? IMAGE_BASE_SIZE : (layer.fontSize || 48)
-      const layerWidth = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
-      const layerHeight = baseSize * layer.scale
+      const layer = layers[i];
+      const baseSize =
+        layer.type === "image" ? IMAGE_BASE_SIZE : layer.fontSize || 48;
+      const layerWidth =
+        layer.type === "image"
+          ? baseSize * layer.scale
+          : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale;
+      const layerHeight = baseSize * layer.scale;
 
       // Add padding to make clicking easier
-      const padding = 40
-      const left = layer.x - layerWidth / 2 - padding
-      const right = layer.x + layerWidth / 2 + padding
-      const top = layer.y - layerHeight / 2 - padding
-      const bottom = layer.y + layerHeight / 2 + padding
+      const padding = 40;
+      const left = layer.x - layerWidth / 2 - padding;
+      const right = layer.x + layerWidth / 2 + padding;
+      const top = layer.y - layerHeight / 2 - padding;
+      const bottom = layer.y + layerHeight / 2 + padding;
 
-      if (canvasX >= left && canvasX <= right && canvasY >= top && canvasY <= bottom) {
-        return layer.id
+      if (
+        canvasX >= left &&
+        canvasX <= right &&
+        canvasY >= top &&
+        canvasY <= bottom
+      ) {
+        return layer.id;
       }
     }
-    return null
-  }
+    return null;
+  };
 
   // Handle pointer down on the shell mesh (start drag)
   const handleShellPointerDown = (e: any) => {
-    e.stopPropagation()
-    const isDecalHit = e.object?.name === 'DecalShell' || e.object === targetMesh
-    if (!isDecalHit) return
-    if (!layers || layers.length === 0 || !e.uv) return
+    e.stopPropagation();
+    const isDecalHit =
+      e.object?.name === "DecalShell" || e.object === targetMesh;
+    if (!isDecalHit) return;
+    if (!layers || layers.length === 0 || !e.uv) return;
 
-    const layerId = getLayerAtPoint(e.uv)
+    const layerId = getLayerAtPoint(e.uv);
     if (!layerId) {
-      onLayerSelect(null)
-      return
+      onLayerSelect(null);
+      return;
     }
 
-    const layer = layers.find(l => l.id === layerId)
-    if (!layer) return
+    const layer = layers.find((l) => l.id === layerId);
+    if (!layer) return;
 
     // Convert UV to canvas coordinates (invert Y: UV v=0 is bottom, canvas y=0 is top)
-    const canvasX = e.uv.x * TEXTURE_SIZE
-    const canvasY = e.uv.y * TEXTURE_SIZE
+    const canvasX = e.uv.x * TEXTURE_SIZE;
+    const canvasY = e.uv.y * TEXTURE_SIZE;
 
     // Use consistent sizing matching getLayerAtPoint
-    const baseSize = layer.type === 'image' ? IMAGE_BASE_SIZE : (layer.fontSize || 48)
-    const width = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
-    const height = baseSize * layer.scale
-    const halfW = width / 2
-    const halfH = height / 2
+    const baseSize =
+      layer.type === "image" ? IMAGE_BASE_SIZE : layer.fontSize || 48;
+    const width =
+      layer.type === "image"
+        ? baseSize * layer.scale
+        : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale;
+    const height = baseSize * layer.scale;
+    const halfW = width / 2;
+    const halfH = height / 2;
 
-    const dx = canvasX - layer.x
-    const dy = canvasY - layer.y
-    const angleRad = -layer.rotation * Math.PI / 180
-    const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
-    const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
+    const dx = canvasX - layer.x;
+    const dy = canvasY - layer.y;
+    const angleRad = (-layer.rotation * Math.PI) / 180;
+    const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad);
+    const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad);
 
     // ONLY check corner controls if the layer is ALREADY selected
     // This prevents accidental scale/rotate when trying to move an unselected layer
-    const isLayerSelected = selectedLayerId === layer.id
-    const hitR = 35 // Reduced hit radius for better precision
+    const isLayerSelected = selectedLayerId === layer.id;
+    const hitR = 35; // Reduced hit radius for better precision
 
     if (isLayerSelected) {
       // Controls (corner buttons) - only active when layer is already selected
-      if (Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR) {
-        onLayerDuplicate(layer.id)
-        return
+      if (Math.hypot(rx - -halfW, ry - -halfH) < hitR) {
+        onLayerDuplicate(layer.id);
+        return;
       }
-      if (Math.hypot(rx - (halfW), ry - (-halfH)) < hitR) {
-        onLayerUpdate(layer.id, { rotation: (layer.rotation + 15) % 360 })
-        return
+      if (Math.hypot(rx - halfW, ry - -halfH) < hitR) {
+        onLayerUpdate(layer.id, { rotation: (layer.rotation + 15) % 360 });
+        return;
       }
-      if (Math.hypot(rx - (-halfW), ry - (halfH)) < hitR) {
-        onLayerDelete(layer.id)
-        return
+      if (Math.hypot(rx - -halfW, ry - halfH) < hitR) {
+        onLayerDelete(layer.id);
+        return;
       }
-      if (Math.hypot(rx - (halfW), ry - (halfH)) < hitR) {
-        onLayerUpdate(layer.id, { scale: Math.max(0.2, Math.min(layer.scale * 1.1, 4)) })
-        return
+      if (Math.hypot(rx - halfW, ry - halfH) < hitR) {
+        onLayerUpdate(layer.id, {
+          scale: Math.max(0.2, Math.min(layer.scale * 1.1, 4)),
+        });
+        return;
       }
     }
 
     // Inside bounds -> start drag (for both selected and unselected layers)
-    const dragPadding = 30
-    if (Math.abs(rx) < halfW + dragPadding && Math.abs(ry) < halfH + dragPadding) {
-      dragOffsetRef.current = { dx: canvasX - layer.x, dy: canvasY - layer.y }
-      onLayerSelect(layerId)
-      isDraggingRef.current = true
-      onDragStateChange(true)
-      if (controls) (controls as any).enabled = false
-      document.body.style.cursor = 'grabbing'
-      invalidate()
+    const dragPadding = 30;
+    if (
+      Math.abs(rx) < halfW + dragPadding &&
+      Math.abs(ry) < halfH + dragPadding
+    ) {
+      dragOffsetRef.current = { dx: canvasX - layer.x, dy: canvasY - layer.y };
+      onLayerSelect(layerId);
+      isDraggingRef.current = true;
+      onDragStateChange(true);
+      if (controls) (controls as any).enabled = false;
+      document.body.style.cursor = "grabbing";
+      invalidate();
     } else {
-      onLayerSelect(null)
+      onLayerSelect(null);
     }
-  }
+  };
 
   // Handle pointer move for cursor feedback
   const handleShellPointerMove = (e: any) => {
-    const isDecalHit = e.object?.name === 'DecalShell' || e.object === targetMesh
-    if (!isDecalHit) return
-    if (isDraggingRef.current || !layers || layers.length === 0 || !e.uv) return
-    const layerId = getLayerAtPoint(e.uv)
+    const isDecalHit =
+      e.object?.name === "DecalShell" || e.object === targetMesh;
+    if (!isDecalHit) return;
+    if (isDraggingRef.current || !layers || layers.length === 0 || !e.uv)
+      return;
+    const layerId = getLayerAtPoint(e.uv);
     if (!layerId) {
-      document.body.style.cursor = 'default'
-      return
+      document.body.style.cursor = "default";
+      return;
     }
 
-    const layer = layers.find(l => l.id === layerId)
+    const layer = layers.find((l) => l.id === layerId);
     if (!layer) {
-      document.body.style.cursor = 'default'
-      return
+      document.body.style.cursor = "default";
+      return;
     }
 
     // Convert UV to canvas coordinates (invert Y)
-    const canvasX = e.uv.x * TEXTURE_SIZE
-    const canvasY = e.uv.y * TEXTURE_SIZE
+    const canvasX = e.uv.x * TEXTURE_SIZE;
+    const canvasY = e.uv.y * TEXTURE_SIZE;
     // Use consistent sizing
-    const baseSize = layer.type === 'image' ? IMAGE_BASE_SIZE : (layer.fontSize || 48)
-    const width = layer.type === 'image' ? baseSize * layer.scale : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale
-    const height = baseSize * layer.scale
-    const halfW = width / 2
-    const halfH = height / 2
-    const dx = canvasX - layer.x
-    const dy = canvasY - layer.y
-    const angleRad = -layer.rotation * Math.PI / 180
-    const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad)
-    const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad)
-    const hitR = 50
+    const baseSize =
+      layer.type === "image" ? IMAGE_BASE_SIZE : layer.fontSize || 48;
+    const width =
+      layer.type === "image"
+        ? baseSize * layer.scale
+        : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale;
+    const height = baseSize * layer.scale;
+    const halfW = width / 2;
+    const halfH = height / 2;
+    const dx = canvasX - layer.x;
+    const dy = canvasY - layer.y;
+    const angleRad = (-layer.rotation * Math.PI) / 180;
+    const rx = dx * Math.cos(angleRad) - dy * Math.sin(angleRad);
+    const ry = dx * Math.sin(angleRad) + dy * Math.cos(angleRad);
+    const hitR = 50;
 
     // More forgiving move cursor area
     if (Math.abs(rx) < halfW + 20 && Math.abs(ry) < halfH + 20) {
-      document.body.style.cursor = 'move'
-      return
+      document.body.style.cursor = "move";
+      return;
     }
     if (
-      Math.hypot(rx - (-halfW), ry - (-halfH)) < hitR ||
-      Math.hypot(rx - (halfW), ry - (-halfH)) < hitR ||
-      Math.hypot(rx - (-halfW), ry - (halfH)) < hitR ||
-      Math.hypot(rx - (halfW), ry - (halfH)) < hitR
+      Math.hypot(rx - -halfW, ry - -halfH) < hitR ||
+      Math.hypot(rx - halfW, ry - -halfH) < hitR ||
+      Math.hypot(rx - -halfW, ry - halfH) < hitR ||
+      Math.hypot(rx - halfW, ry - halfH) < hitR
     ) {
-      document.body.style.cursor = 'pointer'
-      return
+      document.body.style.cursor = "pointer";
+      return;
     }
-    document.body.style.cursor = 'default'
-  }
+    document.body.style.cursor = "default";
+  };
 
   // Drag update: update position directly for instant response
   useFrame(() => {
-    const currentSelectedId = selectedLayerIdRef.current
-    if (!isDraggingRef.current || !currentSelectedId || !targetMesh) return
+    const currentSelectedId = selectedLayerIdRef.current;
+    if (!isDraggingRef.current || !currentSelectedId || !targetMesh) return;
 
-    raycaster.setFromCamera(pointer, camera)
-    const hit = raycaster.intersectObject(targetMesh, true)[0]
-    if (!hit?.uv || !dragOffsetRef.current) return
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObject(targetMesh, true)[0];
+    if (!hit?.uv || !dragOffsetRef.current) return;
 
     // Direct position update with inverted Y coordinate for proper alignment
-    const canvasX = hit.uv.x * TEXTURE_SIZE
-    const canvasY = hit.uv.y * TEXTURE_SIZE
-    const newX = canvasX - dragOffsetRef.current.dx
-    const newY = canvasY - dragOffsetRef.current.dy
+    const canvasX = hit.uv.x * TEXTURE_SIZE;
+    const canvasY = hit.uv.y * TEXTURE_SIZE;
+    const newX = canvasX - dragOffsetRef.current.dx;
+    const newY = canvasY - dragOffsetRef.current.dy;
 
     // Use ref to get current callback - batch update for smoother interaction
-    onLayerUpdateRef.current(currentSelectedId, { x: newX, y: newY })
-  })
+    onLayerUpdateRef.current(currentSelectedId, { x: newX, y: newY });
+  });
 
   // Handle pointer up globally
   useEffect(() => {
     const handlePointerUp = () => {
       if (isDraggingRef.current) {
-        isDraggingRef.current = false
-        dragOffsetRef.current = null
-        onDragStateChange(false)
-        if (controls) (controls as any).enabled = true
-        document.body.style.cursor = 'default'
+        isDraggingRef.current = false;
+        dragOffsetRef.current = null;
+        onDragStateChange(false);
+        if (controls) (controls as any).enabled = true;
+        document.body.style.cursor = "default";
       }
-    }
+    };
 
-    window.addEventListener('pointerup', handlePointerUp)
-    return () => window.removeEventListener('pointerup', handlePointerUp)
-  }, [onDragStateChange, controls])
+    window.addEventListener("pointerup", handlePointerUp);
+    return () => window.removeEventListener("pointerup", handlePointerUp);
+  }, [onDragStateChange, controls]);
 
   // Report target dims & extract UVs
   useEffect(() => {
     if (targetMesh && targetMesh.geometry) {
-      targetMesh.geometry.computeBoundingBox()
-      const box = targetMesh.geometry.boundingBox
+      targetMesh.geometry.computeBoundingBox();
+      const box = targetMesh.geometry.boundingBox;
       if (box) {
-        const size = new THREE.Vector3()
-        box.getSize(size)
-        const center = new THREE.Vector3()
-        box.getCenter(center)
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const center = new THREE.Vector3();
+        box.getCenter(center);
 
         // Generate UV Map overlay if not already done
         if (targetMesh.userData.uvMapUrl === undefined) {
           try {
-            console.log('[UV DEBUG] Extracting UVs from targetMesh:', targetMesh.name, targetMesh.geometry?.attributes?.uv ? 'Has UVs' : 'NO UVs')
-            targetMesh.userData.uvMapUrl = extractUVMap(targetMesh)
-            console.log('[UV DEBUG] Extracted URL:', targetMesh.userData.uvMapUrl ? 'SUCCESS' : 'FAILED/NULL')
+            console.log(
+              "[UV DEBUG] Extracting UVs from targetMesh:",
+              targetMesh.name,
+              targetMesh.geometry?.attributes?.uv ? "Has UVs" : "NO UVs",
+            );
+            targetMesh.userData.uvMapUrl = extractUVMap(targetMesh);
+            console.log(
+              "[UV DEBUG] Extracted URL:",
+              targetMesh.userData.uvMapUrl ? "SUCCESS" : "FAILED/NULL",
+            );
           } catch (e) {
-            console.error("Failed to extract UVs", e)
-            targetMesh.userData.uvMapUrl = null
+            console.error("Failed to extract UVs", e);
+            targetMesh.userData.uvMapUrl = null;
           }
         }
 
         // Compute UV bounds for centering new layers
         if (targetMesh.userData.uvBounds === undefined) {
           try {
-            targetMesh.userData.uvBounds = computeUvBounds(targetMesh)
+            targetMesh.userData.uvBounds = computeUvBounds(targetMesh);
           } catch {
-            targetMesh.userData.uvBounds = null
+            targetMesh.userData.uvBounds = null;
           }
         }
 
-        console.log('[UV DEBUG] Calling onTargetFound with uvMapUrl:', targetMesh.userData.uvMapUrl ? 'Present' : 'Missing')
-        onTargetFound?.({ center, size, uvMapUrl: targetMesh.userData.uvMapUrl, uvBounds: targetMesh.userData.uvBounds ?? undefined })
+        console.log(
+          "[UV DEBUG] Calling onTargetFound with uvMapUrl:",
+          targetMesh.userData.uvMapUrl ? "Present" : "Missing",
+        );
+        onTargetFound?.({
+          center,
+          size,
+          uvMapUrl: targetMesh.userData.uvMapUrl,
+          uvBounds: targetMesh.userData.uvBounds ?? undefined,
+        });
       }
     }
-  }, [targetMesh, onTargetFound])
+  }, [targetMesh, onTargetFound]);
 
-
-  const handlePointerMissed = useCallback((e: any) => {
-    onMeshSelect(null)
-    document.body.style.cursor = 'default'
-    if (isDraggingRef.current) {
-      isDraggingRef.current = false
-      onDragStateChange(false)
-      if (controls) (controls as any).enabled = true
-    }
-  }, [onMeshSelect, onDragStateChange, controls])
+  const handlePointerMissed = useCallback(
+    (e: any) => {
+      onMeshSelect(null);
+      document.body.style.cursor = "default";
+      if (isDraggingRef.current) {
+        isDraggingRef.current = false;
+        onDragStateChange(false);
+        if (controls) (controls as any).enabled = true;
+      }
+    },
+    [onMeshSelect, onDragStateChange, controls],
+  );
 
   return (
     <group ref={groupRef} onPointerMissed={handlePointerMissed}>
@@ -701,29 +837,28 @@ function Model({
         onPointerMove={handleShellPointerMove}
       />
     </group>
-  )
+  );
 }
 
-
 function CameraController({ modelUrl }: { modelUrl: string }) {
-  const { camera, controls } = useThree()
-  const controlsRef = useRef<any>(null)
+  const { camera, controls } = useThree();
+  const controlsRef = useRef<any>(null);
 
   useEffect(() => {
     // Model is now normalized to ~2 units, so set fixed camera position
-    const distance = 5
-    camera.position.set(distance * 0.6, distance * 0.4, distance)
-    camera.lookAt(0, 0, 0)
+    const distance = 5;
+    camera.position.set(distance * 0.6, distance * 0.4, distance);
+    camera.lookAt(0, 0, 0);
 
     if (controls && "target" in controls) {
-      ; (controls as any).target.set(0, 0, 0)
-        ; (controls as any).update()
+      (controls as any).target.set(0, 0, 0);
+      (controls as any).update();
     }
 
-    camera.updateProjectionMatrix()
-  }, [camera, controls, modelUrl])
+    camera.updateProjectionMatrix();
+  }, [camera, controls, modelUrl]);
 
-  return null
+  return null;
 }
 
 function Scene({
@@ -745,34 +880,37 @@ function Scene({
   onLayerRotate,
   globalMaterialOverride,
 }: {
-  modelUrl: string
-  customization: CustomizationState
-  textureCanvas: HTMLCanvasElement | null
-  onTargetFound?: (data: { center: THREE.Vector3; size: THREE.Vector3 }) => void
-  meshColorOverrides: Record<string, string>
-  onMeshSelect: (id: string | null) => void
-  onMeshesReady?: (meshes: MeshInfo[]) => void
-  currentCategory: string
-  autoRotate: boolean
-  layers: DesignLayer[]
-  selectedLayerId: string | null
-  onLayerUpdate: (id: string, updates: Partial<DesignLayer>) => void
-  onLayerDelete: (id: string) => void
-  onLayerDuplicate: (id: string) => void
-  onLayerSelect: (id: string | null) => void
-  onLayerRotate: (id: string) => void
-  globalMaterialOverride: boolean
+  modelUrl: string;
+  customization: CustomizationState;
+  textureCanvas: HTMLCanvasElement | null;
+  onTargetFound?: (data: {
+    center: THREE.Vector3;
+    size: THREE.Vector3;
+  }) => void;
+  meshColorOverrides: Record<string, string>;
+  onMeshSelect: (id: string | null) => void;
+  onMeshesReady?: (meshes: MeshInfo[]) => void;
+  currentCategory: string;
+  autoRotate: boolean;
+  layers: DesignLayer[];
+  selectedLayerId: string | null;
+  onLayerUpdate: (id: string, updates: Partial<DesignLayer>) => void;
+  onLayerDelete: (id: string) => void;
+  onLayerDuplicate: (id: string) => void;
+  onLayerSelect: (id: string | null) => void;
+  onLayerRotate: (id: string) => void;
+  globalMaterialOverride: boolean;
 }) {
-  const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default
-  const controlsRef = useRef<any>(null)
-  const [isDragging, setIsDragging] = useState(false)
+  const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default;
+  const controlsRef = useRef<any>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
   // Disable controls when dragging
   useEffect(() => {
     if (controlsRef.current) {
-      controlsRef.current.enabled = !isDragging
+      controlsRef.current.enabled = !isDragging;
     }
-  }, [isDragging])
+  }, [isDragging]);
 
   return (
     <>
@@ -794,11 +932,26 @@ function Scene({
 
       {/* 3D Layer Controls Overlay */}
 
+      <ContactShadows
+        position={[0, -1.4, 0]}
+        opacity={0.7}
+        scale={10}
+        blur={2.5}
+        far={4}
+      />
 
-      <ContactShadows position={[0, -1.4, 0]} opacity={0.7} scale={10} blur={2.5} far={4} />
-
-
-      <Suspense fallback={<Html center><div className="flex flex-col items-center gap-2"><Loader2 className="w-8 h-8 animate-spin text-foreground" /><span className="text-xs font-medium text-muted-foreground">Loading 3D Model...</span></div></Html>}>
+      <Suspense
+        fallback={
+          <Html center>
+            <div className="flex flex-col items-center gap-2">
+              <Loader2 className="w-8 h-8 animate-spin text-foreground" />
+              <span className="text-xs font-medium text-muted-foreground">
+                Loading 3D Model...
+              </span>
+            </div>
+          </Html>
+        }
+      >
         <Bounds fit clip observe margin={1.5}>
           <Center>
             <Model
@@ -823,14 +976,14 @@ function Scene({
         {/* Bounds handles camera framing now, CameraController removed for Enterprise automation */}
       </Suspense>
     </>
-  )
+  );
 }
 
 const MATERIAL_PRESETS = [
   { id: "standard", name: "Standard", roughness: 0.5, metalness: 0.5 },
   { id: "metallic", name: "Metallic", roughness: 0.2, metalness: 0.9 },
   { id: "matte", name: "Matte", roughness: 0.8, metalness: 0 },
-]
+];
 
 const COLOR_OPTIONS = [
   // Neutrals
@@ -865,7 +1018,7 @@ const COLOR_OPTIONS = [
   { name: "Purple", hex: "#9333ea" },
   { name: "Violet", hex: "#7c3aed" },
   { name: "Pink", hex: "#ec4899" },
-]
+];
 
 const MATERIALS = [
   { id: "standard", label: "Standard", roughness: 0.5, metalness: 0.0 },
@@ -878,24 +1031,35 @@ const MATERIALS = [
   { id: "ceramic", label: "Ceramic", roughness: 0.1, metalness: 0.1 },
   { id: "rubber", label: "Rubber", roughness: 0.9, metalness: 0.0 },
   { id: "hard_plastic", label: "Hard Plastic", roughness: 0.4, metalness: 0.1 },
-]
+];
 
-const MODEL_PRESETS: Record<string, { intensity: number, cameraPos: [number, number, number], env: string }> = {
-  "default": { intensity: 0.5, cameraPos: [3, 2, 5], env: "city" },
-  "13 TRIANGLE GLB": { intensity: 0.7, cameraPos: [2, 1.5, 3], env: "apartment" },
-  "19 TRIANGLE GLB": { intensity: 0.6, cameraPos: [2.5, 1.8, 4], env: "studio" },
+const MODEL_PRESETS: Record<
+  string,
+  { intensity: number; cameraPos: [number, number, number]; env: string }
+> = {
+  default: { intensity: 0.5, cameraPos: [3, 2, 5], env: "city" },
+  "13 TRIANGLE GLB": {
+    intensity: 0.7,
+    cameraPos: [2, 1.5, 3],
+    env: "apartment",
+  },
+  "19 TRIANGLE GLB": {
+    intensity: 0.6,
+    cameraPos: [2.5, 1.8, 4],
+    env: "studio",
+  },
   "30 TRIANGLE GLB": { intensity: 0.8, cameraPos: [3, 2, 5], env: "lobby" },
   "60 TRIANGLE GLB": { intensity: 0.9, cameraPos: [4, 3, 7], env: "warehouse" },
   "90 TRIANGLE GLB": { intensity: 1.0, cameraPos: [5, 4, 8], env: "park" },
-}
+};
 
 export default function ProductCustomizer() {
-  const searchParams = useSearchParams()
-  const router = useRouter()
-  const [modelUrl, setModelUrl] = useState("/assets/3d/duck-draco.glb")
-  const [currentCategory, setCurrentCategory] = useState<string>("default")
-  const [isUploading, setIsUploading] = useState(false)
-  const [isAddingToCart, setIsAddingToCart] = useState(false)
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const [modelUrl, setModelUrl] = useState("/assets/3d/duck-draco.glb");
+  const [currentCategory, setCurrentCategory] = useState<string>("default");
+  const [isUploading, setIsUploading] = useState(false);
+  const [isAddingToCart, setIsAddingToCart] = useState(false);
 
   const [customization, setCustomization] = useState<CustomizationState>({
     color: "#d1d5db",
@@ -910,466 +1074,585 @@ export default function ProductCustomizer() {
       ],
       angle: 90,
     },
-  })
+  });
 
-  const [meshList, setMeshList] = useState<MeshInfo[]>([])
-  const [selectedMeshId, setSelectedMeshId] = useState<string | null>(null)
-  const [meshColorOverrides, setMeshColorOverrides] = useState<Record<string, string>>({})
-  const [isGlobalMaterialOverrideActive, setIsGlobalMaterialOverrideActive] = useState(false)
+  const [meshList, setMeshList] = useState<MeshInfo[]>([]);
+  const [selectedMeshId, setSelectedMeshId] = useState<string | null>(null);
+  const [meshColorOverrides, setMeshColorOverrides] = useState<
+    Record<string, string>
+  >({});
+  const [isGlobalMaterialOverrideActive, setIsGlobalMaterialOverrideActive] =
+    useState(false);
 
-  const updateCustomization = (updater: CustomizationUpdater, options: { activateOverride?: boolean } = {}) => {
+  const updateCustomization = (
+    updater: CustomizationUpdater,
+    options: { activateOverride?: boolean } = {},
+  ) => {
     if (options.activateOverride === false) {
-      setIsGlobalMaterialOverrideActive(false)
+      setIsGlobalMaterialOverrideActive(false);
     } else {
-      setIsGlobalMaterialOverrideActive(true)
+      setIsGlobalMaterialOverrideActive(true);
     }
 
     setCustomization((prev) =>
       typeof updater === "function"
-        ? (updater as (prevState: CustomizationState) => CustomizationState)(prev)
-        : updater
-    )
-  }
+        ? (updater as (prevState: CustomizationState) => CustomizationState)(
+            prev,
+          )
+        : updater,
+    );
+  };
 
   // Layers State
-  const [layers, setLayers] = useState<DesignLayer[]>([])
+  const [layers, setLayers] = useState<DesignLayer[]>([]);
 
   // Models State
-  const [modelCategories, setModelCategories] = useState<ModelCategory[]>([])
-  const [searchQuery, setSearchQuery] = useState("")
-  const [locale, setLocale] = useState("en-US")
-  const [autoRotate, setAutoRotate] = useState(false)
-  const [stepIndex, setStepIndex] = useState(0) // Current step index (0 = color, 1 = material, etc.)
-  const [showMenu, setShowMenu] = useState(false)
-  const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const [modelCategories, setModelCategories] = useState<ModelCategory[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [locale, setLocale] = useState("en-US");
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [stepIndex, setStepIndex] = useState(0); // Current step index (0 = color, 1 = material, etc.)
+  const [showMenu, setShowMenu] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  const scrollModels = (direction: 'left' | 'right') => {
+  const scrollModels = (direction: "left" | "right") => {
     if (scrollContainerRef.current) {
-      const scrollAmount = 300
+      const scrollAmount = 300;
       scrollContainerRef.current.scrollBy({
-        left: direction === 'left' ? -scrollAmount : scrollAmount,
-        behavior: 'smooth'
-      })
+        left: direction === "left" ? -scrollAmount : scrollAmount,
+        behavior: "smooth",
+      });
     }
-  }
+  };
 
   const STEPS = [
-    { id: 'color', label: 'Color' },
-    { id: 'material', label: 'Material' },
-    { id: 'models', label: 'Models' },
-    { id: 'decor', label: 'Decor' },
-    { id: 'export', label: 'Export' },
-  ]
+    { id: "color", label: "Color" },
+    { id: "material", label: "Material" },
+    { id: "models", label: "Models" },
+    { id: "decor", label: "Decor" },
+    { id: "export", label: "Export" },
+  ];
 
-  const currentStep = STEPS[stepIndex]
-  const nextStep = () => setStepIndex(i => Math.min(i + 1, STEPS.length - 1))
-  const prevStep = () => setStepIndex(i => Math.max(i - 1, 0))
-  const [customPalette, setCustomPalette] = useState<Array<{ name: string; hex: string; isFavorite?: boolean }>>([])
-  const basePrice = 149.99
-  const [liveRates, setLiveRates] = useState<Record<string, string | undefined>>({})
+  const currentStep = STEPS[stepIndex];
+  const nextStep = () => setStepIndex((i) => Math.min(i + 1, STEPS.length - 1));
+  const prevStep = () => setStepIndex((i) => Math.max(i - 1, 0));
+  const [customPalette, setCustomPalette] = useState<
+    Array<{ name: string; hex: string; isFavorite?: boolean }>
+  >([]);
+  const basePrice = 149.99;
+  const [liveRates, setLiveRates] = useState<
+    Record<string, string | undefined>
+  >({});
 
   useEffect(() => {
     if (showMenu) {
-      const currencies = ["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "SGD", "KRW"]
-      Promise.all(currencies.map(c => getLiveCurrencyRate(1, c)))
-        .then((results) => {
-          const newRates: Record<string, string | undefined> = {}
+      const currencies = [
+        "EUR",
+        "GBP",
+        "JPY",
+        "CAD",
+        "AUD",
+        "CHF",
+        "CNY",
+        "INR",
+        "SGD",
+        "KRW",
+      ];
+      Promise.all(currencies.map((c) => getLiveCurrencyRate(1, c))).then(
+        (results) => {
+          const newRates: Record<string, string | undefined> = {};
           currencies.forEach((c, i) => {
-            newRates[c] = results[i] || undefined
-          })
-          setLiveRates(newRates)
-        })
+            newRates[c] = results[i] || undefined;
+          });
+          setLiveRates(newRates);
+        },
+      );
     }
-  }, [showMenu, basePrice])
+  }, [showMenu, basePrice]);
 
   // Auto-Save Effect
   useEffect(() => {
     if (typeof window !== "undefined") {
       try {
         // Filter out large base64 image data to prevent quota errors
-        const lightLayers = layers.map(layer => ({
+        const lightLayers = layers.map((layer) => ({
           ...layer,
           // Only keep image content if it's a URL (not base64) or small
-          content: layer.type === 'image' && layer.content.startsWith('data:') && layer.content.length > 50000
-            ? '' // Clear large base64 images
-            : layer.content
-        }))
+          content:
+            layer.type === "image" &&
+            layer.content.startsWith("data:") &&
+            layer.content.length > 50000
+              ? "" // Clear large base64 images
+              : layer.content,
+        }));
 
         const sessionData = {
           customization,
           layers: lightLayers,
           modelUrl,
-          timestamp: Date.now()
-        }
-        localStorage.setItem("productCustomizerSession", JSON.stringify(sessionData))
+          timestamp: Date.now(),
+        };
+        localStorage.setItem(
+          "productCustomizerSession",
+          JSON.stringify(sessionData),
+        );
       } catch (e) {
         // Silently fail if quota exceeded - session restore is optional
-        console.warn("Session save failed:", e)
+        console.warn("Session save failed:", e);
       }
     }
-  }, [customization, layers, modelUrl])
+  }, [customization, layers, modelUrl]);
 
   // Restoration & Auto-Detect Currency on Mount
   useEffect(() => {
     // 1. Session Restoration
     if (typeof window !== "undefined") {
-      setLocale(navigator.language)
+      setLocale(navigator.language);
 
       // Load Palette
-      const savedPalette = localStorage.getItem("customColorPalette")
+      const savedPalette = localStorage.getItem("customColorPalette");
       if (savedPalette) {
-        try { setCustomPalette(JSON.parse(savedPalette)) } catch { setCustomPalette([]) }
+        try {
+          setCustomPalette(JSON.parse(savedPalette));
+        } catch {
+          setCustomPalette([]);
+        }
       }
 
       // 0. Check for Shared Link (Priority)
-      const shareData = searchParams?.get('share')
+      const shareData = searchParams?.get("share");
       if (shareData) {
         try {
-          const decoded = JSON.parse(atob(shareData))
-          if (decoded.c) updateCustomization(decoded.c, { activateOverride: true })
-          if (decoded.l) setLayers(decoded.l)
-          if (decoded.m) setModelUrl(decoded.m)
+          const decoded = JSON.parse(atob(shareData));
+          if (decoded.c)
+            updateCustomization(decoded.c, { activateOverride: true });
+          if (decoded.l) setLayers(decoded.l);
+          if (decoded.m) setModelUrl(decoded.m);
 
           // Clear query param to clean URL
-          router.replace('/', { scroll: false })
+          router.replace("/", { scroll: false });
 
           toast.success("Design loaded from shared link! 🚀", {
             duration: 5000,
-            style: { borderRadius: '10px', background: '#333', color: '#fff' }
-          })
+            style: { borderRadius: "10px", background: "#333", color: "#fff" },
+          });
 
           // Trigger currency detection but skip local storage session load
-          detectUserCurrency().then(c => { /* ... */ })
-          getModels().then(setModelCategories)
-          return
+          detectUserCurrency().then((c) => {
+            /* ... */
+          });
+          getModels().then(setModelCategories);
+          return;
         } catch (e) {
-          console.error("Failed to parse share data", e)
-          toast.error("Invalid share link")
+          console.error("Failed to parse share data", e);
+          toast.error("Invalid share link");
         }
       }
 
       // Load Session (only if no share link)
-      const savedSession = localStorage.getItem("productCustomizerSession")
+      const savedSession = localStorage.getItem("productCustomizerSession");
       if (savedSession) {
         try {
-          const session = JSON.parse(savedSession)
+          const session = JSON.parse(savedSession);
           // valid if less than 7 days old
           if (Date.now() - session.timestamp < 7 * 24 * 60 * 60 * 1000) {
-            if (session.customization) updateCustomization(session.customization, { activateOverride: true })
-            if (session.layers) setLayers(session.layers)
-            if (session.modelUrl) setModelUrl(session.modelUrl)
+            if (session.customization)
+              updateCustomization(session.customization, {
+                activateOverride: true,
+              });
+            if (session.layers) setLayers(session.layers);
+            if (session.modelUrl) setModelUrl(session.modelUrl);
 
             toast.success("Resumed your previous session", {
-              icon: '↩️',
-              style: { borderRadius: '10px', background: '#333', color: '#fff' }
-            })
+              icon: "↩️",
+              style: {
+                borderRadius: "10px",
+                background: "#333",
+                color: "#fff",
+              },
+            });
           }
         } catch (e) {
-          console.error("Failed to restore session", e)
+          console.error("Failed to restore session", e);
         }
       }
     }
 
     // 2. IP-based Currency Detection
     detectUserCurrency().then((currency) => {
-      console.log("Detected user currency:", currency)
+      console.log("Detected user currency:", currency);
       // Map currency to a likely locale for formatting
       const currencyLocales: Record<string, string> = {
-        EUR: 'de-DE', GBP: 'en-GB', JPY: 'ja-JP', CN: 'zh-CN',
-        INR: 'en-IN', CAD: 'en-CA', AUD: 'en-AU', CHF: 'de-CH'
-      }
+        EUR: "de-DE",
+        GBP: "en-GB",
+        JPY: "ja-JP",
+        CN: "zh-CN",
+        INR: "en-IN",
+        CAD: "en-CA",
+        AUD: "en-AU",
+        CHF: "de-CH",
+      };
       if (currencyLocales[currency]) {
-        setLocale(currencyLocales[currency])
+        setLocale(currencyLocales[currency]);
         toast.success(`Currency updated to ${currency}`, {
-          icon: '🌍',
-          duration: 3000
-        })
+          icon: "🌍",
+          duration: 3000,
+        });
       }
-    })
+    });
 
     // Fetch models on mount
-    getModels().then(setModelCategories)
-  }, [])
+    getModels().then(setModelCategories);
+  }, [router, searchParams]);
 
   // Network Status Listeners
   useEffect(() => {
-    const handleOnline = () => toast.success("Back online!", {
-      icon: '📶',
-      style: { borderRadius: '10px', background: '#333', color: '#fff' }
-    })
-    const handleOffline = () => toast.error("You are offline. Changes may not save.", {
-      icon: '📡',
-      style: { borderRadius: '10px', background: '#333', color: '#fff' }
-    })
+    const handleOnline = () =>
+      toast.success("Back online!", {
+        icon: "📶",
+        style: { borderRadius: "10px", background: "#333", color: "#fff" },
+      });
+    const handleOffline = () =>
+      toast.error("You are offline. Changes may not save.", {
+        icon: "📡",
+        style: { borderRadius: "10px", background: "#333", color: "#fff" },
+      });
 
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
 
     return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
-    }
-  }, [])
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   const filteredCategories = useMemo(() => {
-    if (!searchQuery.trim()) return modelCategories
+    if (!searchQuery.trim()) return modelCategories;
 
-    return modelCategories.map(category => ({
-      ...category,
-      models: category.models.filter(model =>
-        model.name.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    })).filter(category => category.models.length > 0)
-  }, [modelCategories, searchQuery])
-
+    return modelCategories
+      .map((category) => ({
+        ...category,
+        models: category.models.filter((model) =>
+          model.name.toLowerCase().includes(searchQuery.toLowerCase()),
+        ),
+      }))
+      .filter((category) => category.models.length > 0);
+  }, [modelCategories, searchQuery]);
 
   useEffect(() => {
-    setMeshList([])
-    setSelectedMeshId(null)
-    setMeshColorOverrides({})
-    setIsGlobalMaterialOverrideActive(false)
-
-  }, [modelUrl])
+    setMeshList([]);
+    setSelectedMeshId(null);
+    setMeshColorOverrides({});
+    setIsGlobalMaterialOverrideActive(false);
+  }, [modelUrl]);
 
   const handleMeshesDetected = useCallback((meshes: MeshInfo[]) => {
-    setMeshList(meshes)
-    setSelectedMeshId((prev) => (prev && meshes.some((mesh) => mesh.id === prev) ? prev : null))
-  }, [])
+    setMeshList(meshes);
+    setSelectedMeshId((prev) =>
+      prev && meshes.some((mesh) => mesh.id === prev) ? prev : null,
+    );
+  }, []);
 
   const handleMeshSelection = useCallback((id: string | null) => {
-    setSelectedMeshId(id)
-  }, [])
+    setSelectedMeshId(id);
+  }, []);
 
   const handleMeshColorChange = (color: string) => {
-    if (!selectedMeshId) return
-    setMeshColorOverrides((prev) => ({ ...prev, [selectedMeshId]: color }))
-  }
+    if (!selectedMeshId) return;
+    setMeshColorOverrides((prev) => ({ ...prev, [selectedMeshId]: color }));
+  };
 
   const resetSelectedMeshColor = () => {
-    if (!selectedMeshId) return
+    if (!selectedMeshId) return;
     setMeshColorOverrides((prev) => {
-      const next = { ...prev }
-      delete next[selectedMeshId]
-      return next
-    })
-  }
+      const next = { ...prev };
+      delete next[selectedMeshId];
+      return next;
+    });
+  };
 
-  const selectedMeshColor = selectedMeshId ? (meshColorOverrides[selectedMeshId] ?? customization.color) : customization.color
+  const selectedMeshColor = selectedMeshId
+    ? (meshColorOverrides[selectedMeshId] ?? customization.color)
+    : customization.color;
 
   // Design/Texture Layers State
-  const TEXTURE_SIZE = 1024
-  const IMAGE_BASE_SIZE = TEXTURE_SIZE
+  const TEXTURE_SIZE = 1024;
+  const IMAGE_BASE_SIZE = TEXTURE_SIZE;
   // Layers state moved to top
-  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null)
-  const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(null)
-  const textureEditorRef = useRef<any>(null)
-  const [showWatermarkOverlay, setShowWatermarkOverlay] = useState(false)
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(
+    null,
+  );
+  const textureEditorRef = useRef<any>(null);
+  const [showWatermarkOverlay, setShowWatermarkOverlay] = useState(false);
 
-  const [targetDims, setTargetDims] = useState<{ center: THREE.Vector3; size: THREE.Vector3 } | null>(null)
-  const [uvBounds, setUvBounds] = useState<UvBounds | null>(null)
-  const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null)
+  const [targetDims, setTargetDims] = useState<{
+    center: THREE.Vector3;
+    size: THREE.Vector3;
+  } | null>(null);
+  const [uvBounds, setUvBounds] = useState<UvBounds | null>(null);
+  const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null);
 
-  const getLayerSize = useCallback((layer: DesignLayer) => {
-    const width = layer.type === 'image' ? IMAGE_BASE_SIZE * layer.scale : (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale
-    const height = layer.type === 'image' ? IMAGE_BASE_SIZE * layer.scale : (layer.fontSize || 48) * layer.scale
-    return { width, height }
-  }, [IMAGE_BASE_SIZE])
+  const getLayerSize = useCallback(
+    (layer: DesignLayer) => {
+      const width =
+        layer.type === "image"
+          ? IMAGE_BASE_SIZE * layer.scale
+          : (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale;
+      const height =
+        layer.type === "image"
+          ? IMAGE_BASE_SIZE * layer.scale
+          : (layer.fontSize || 48) * layer.scale;
+      return { width, height };
+    },
+    [IMAGE_BASE_SIZE],
+  );
 
-  const clampLayerPosition = useCallback((layer: DesignLayer) => {
-    const { width, height } = getLayerSize(layer)
-    // Allow generous movement while keeping the layer roughly within the UV island.
-    const halfExtent = Math.max(width, height) / 2
+  const clampLayerPosition = useCallback(
+    (layer: DesignLayer) => {
+      const { width, height } = getLayerSize(layer);
+      // Allow generous movement while keeping the layer roughly within the UV island.
+      const halfExtent = Math.max(width, height) / 2;
 
-    const bounds = uvBounds ? {
-      minX: uvBounds.min[0] * TEXTURE_SIZE + halfExtent,
-      maxX: uvBounds.max[0] * TEXTURE_SIZE - halfExtent,
-      minY: uvBounds.min[1] * TEXTURE_SIZE + halfExtent,
-      maxY: uvBounds.max[1] * TEXTURE_SIZE - halfExtent,
-    } : {
-      minX: halfExtent,
-      maxX: TEXTURE_SIZE - halfExtent,
-      minY: halfExtent,
-      maxY: TEXTURE_SIZE - halfExtent,
-    }
+      const bounds = uvBounds
+        ? {
+            minX: uvBounds.min[0] * TEXTURE_SIZE + halfExtent,
+            maxX: uvBounds.max[0] * TEXTURE_SIZE - halfExtent,
+            minY: uvBounds.min[1] * TEXTURE_SIZE + halfExtent,
+            maxY: uvBounds.max[1] * TEXTURE_SIZE - halfExtent,
+          }
+        : {
+            minX: halfExtent,
+            maxX: TEXTURE_SIZE - halfExtent,
+            minY: halfExtent,
+            maxY: TEXTURE_SIZE - halfExtent,
+          };
 
-    const minX = Math.min(bounds.minX, bounds.maxX)
-    const maxX = Math.max(bounds.minX, bounds.maxX)
-    const minY = Math.min(bounds.minY, bounds.maxY)
-    const maxY = Math.max(bounds.minY, bounds.maxY)
+      const minX = Math.min(bounds.minX, bounds.maxX);
+      const maxX = Math.max(bounds.minX, bounds.maxX);
+      const minY = Math.min(bounds.minY, bounds.maxY);
+      const maxY = Math.max(bounds.minY, bounds.maxY);
 
-    return {
-      ...layer,
-      x: Math.min(Math.max(layer.x, minX), maxX),
-      y: Math.min(Math.max(layer.y, minY), maxY),
-    }
-  }, [getLayerSize, uvBounds, TEXTURE_SIZE])
+      return {
+        ...layer,
+        x: Math.min(Math.max(layer.x, minX), maxX),
+        y: Math.min(Math.max(layer.y, minY), maxY),
+      };
+    },
+    [getLayerSize, uvBounds, TEXTURE_SIZE],
+  );
 
   // Memoized callback to prevent infinite useEffect loop
-  const handleTargetFound = useCallback((data: { center: THREE.Vector3; size: THREE.Vector3; uvMapUrl?: string; uvBounds?: UvBounds }) => {
-    console.log('[UV DEBUG] ProductCustomizer received onTargetFound, uvMapUrl:', data.uvMapUrl ? 'Present' : 'Missing')
-    setTargetDims({ center: data.center, size: data.size })
-    if (data.uvMapUrl) setUvOverlayUrl(data.uvMapUrl)
-    if (data.uvBounds) setUvBounds(data.uvBounds)
-  }, [])
+  const handleTargetFound = useCallback(
+    (data: {
+      center: THREE.Vector3;
+      size: THREE.Vector3;
+      uvMapUrl?: string;
+      uvBounds?: UvBounds;
+    }) => {
+      console.log(
+        "[UV DEBUG] ProductCustomizer received onTargetFound, uvMapUrl:",
+        data.uvMapUrl ? "Present" : "Missing",
+      );
+      setTargetDims({ center: data.center, size: data.size });
+      if (data.uvMapUrl) setUvOverlayUrl(data.uvMapUrl);
+      if (data.uvBounds) setUvBounds(data.uvBounds);
+    },
+    [],
+  );
 
   const defaultLayerCenter = useMemo(() => {
-    if (!uvBounds) return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 }
-    const centerU = (uvBounds.min[0] + uvBounds.max[0]) / 2
-    const centerV = (uvBounds.min[1] + uvBounds.max[1]) / 2
-    return { x: centerU * TEXTURE_SIZE, y: centerV * TEXTURE_SIZE }
-  }, [uvBounds])
+    if (!uvBounds) return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 };
+    const centerU = (uvBounds.min[0] + uvBounds.max[0]) / 2;
+    const centerV = (uvBounds.min[1] + uvBounds.max[1]) / 2;
+    return { x: centerU * TEXTURE_SIZE, y: centerV * TEXTURE_SIZE };
+  }, [uvBounds]);
 
   const defaultImageScale = useMemo(() => {
-    if (!uvBounds) return 1
-    const uvW = Math.max(1, (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE)
-    const uvH = Math.max(1, (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE)
-    const coverScale = Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02
-    return Math.max(0.5, Math.min(4, coverScale))
-  }, [uvBounds, IMAGE_BASE_SIZE, TEXTURE_SIZE])
+    if (!uvBounds) return 1;
+    const uvW = Math.max(1, (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE);
+    const uvH = Math.max(1, (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE);
+    const coverScale =
+      Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02;
+    return Math.max(0.5, Math.min(4, coverScale));
+  }, [uvBounds, IMAGE_BASE_SIZE, TEXTURE_SIZE]);
 
   useEffect(() => {
-    if (!uvBounds) return
-    setLayers((prev) => prev.map((layer) => clampLayerPosition(layer)))
-  }, [uvBounds, clampLayerPosition])
+    if (!uvBounds) return;
+    setLayers((prev) => prev.map((layer) => clampLayerPosition(layer)));
+  }, [uvBounds, clampLayerPosition]);
 
   // Handlers for Layers
   const addTextLayer = () => {
-    console.log('[LAYER DEBUG] addTextLayer called, uvBounds:', uvBounds, 'defaultLayerCenter:', defaultLayerCenter)
-    const id = Math.random().toString(36).substr(2, 9)
+    console.log(
+      "[LAYER DEBUG] addTextLayer called, uvBounds:",
+      uvBounds,
+      "defaultLayerCenter:",
+      defaultLayerCenter,
+    );
+    const id = Math.random().toString(36).substr(2, 9);
     const newLayer: DesignLayer = {
       id,
-      type: 'text',
-      content: 'Your Text',
+      type: "text",
+      content: "Your Text",
       x: defaultLayerCenter.x,
       y: defaultLayerCenter.y,
       scale: 1,
       rotation: 0, // No rotation needed - text will appear horizontally on the jar body
       fontSize: 60,
-      color: '#000000',
-      fontFamily: 'Arial'
-    }
-    setLayers((prev) => [...prev, clampLayerPosition(newLayer)])
-    setSelectedLayerId(id)
-    setShowWatermarkOverlay(false)
-  }
+      color: "#000000",
+      fontFamily: "Arial",
+    };
+    setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
+    setSelectedLayerId(id);
+    setShowWatermarkOverlay(false);
+  };
 
   const addImageLayer = (url: string) => {
-    const id = Math.random().toString(36).substr(2, 9)
-    const uvW = uvBounds ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE : TEXTURE_SIZE
-    const uvH = uvBounds ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE : TEXTURE_SIZE
-    const centerX = uvBounds ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE : defaultLayerCenter.x
-    const centerY = uvBounds ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE : defaultLayerCenter.y
+    const id = Math.random().toString(36).substr(2, 9);
+    const uvW = uvBounds
+      ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
+      : TEXTURE_SIZE;
+    const uvH = uvBounds
+      ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
+      : TEXTURE_SIZE;
+    const centerX = uvBounds
+      ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE
+      : defaultLayerCenter.x;
+    const centerY = uvBounds
+      ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE
+      : defaultLayerCenter.y;
     // Cover the UV island (like CSS background-size: cover) with a small overscale.
-    const coverScale = Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02
-    const scale = Math.max(0.5, Math.min(4, coverScale))
+    const coverScale =
+      Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02;
+    const scale = Math.max(0.5, Math.min(4, coverScale));
     const newLayer: DesignLayer = {
       id,
-      type: 'image',
+      type: "image",
       content: url,
       x: centerX,
       y: centerY,
       scale,
-      rotation: 0 // No rotation needed - images display correctly on cylindrical surface
-    }
-    setLayers((prev) => [...prev, clampLayerPosition(newLayer)])
-    setSelectedLayerId(id)
-    setShowWatermarkOverlay(false)
-  }
-
-
+      rotation: 0, // No rotation needed - images display correctly on cylindrical surface
+    };
+    setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
+    setSelectedLayerId(id);
+    setShowWatermarkOverlay(false);
+  };
 
   const handleRotateLayer = (layerId: string) => {
-    const layer = layers.find(l => l.id === layerId)
-    if (!layer) return
+    const layer = layers.find((l) => l.id === layerId);
+    if (!layer) return;
 
     // Rotate 45 degrees
-    const currentRotation = layer.rotation || 0
-    handleLayerUpdate(layerId, { rotation: (currentRotation + 45) % 360 })
-  }
+    const currentRotation = layer.rotation || 0;
+    handleLayerUpdate(layerId, { rotation: (currentRotation + 45) % 360 });
+  };
 
   const handleLayerUpdate = (id: string, updates: Partial<DesignLayer>) => {
-    setLayers((prev) => prev.map((layer) => {
-      if (layer.id !== id) return layer
-      return clampLayerPosition({ ...layer, ...updates })
-    }))
-  }
+    setLayers((prev) =>
+      prev.map((layer) => {
+        if (layer.id !== id) return layer;
+        return clampLayerPosition({ ...layer, ...updates });
+      }),
+    );
+  };
 
   const removeLayer = (id: string) => {
-    setLayers((prev) => prev.filter(l => l.id !== id))
-    if (selectedLayerId === id) setSelectedLayerId(null)
-  }
+    setLayers((prev) => prev.filter((l) => l.id !== id));
+    if (selectedLayerId === id) setSelectedLayerId(null);
+  };
 
   const duplicateLayer = (id: string) => {
-    const original = layers.find(l => l.id === id)
-    if (!original) return
-    const newId = Math.random().toString(36).substr(2, 9)
+    const original = layers.find((l) => l.id === id);
+    if (!original) return;
+    const newId = Math.random().toString(36).substr(2, 9);
     const cloned: DesignLayer = {
       ...original,
       id: newId,
       x: original.x + 30,
       y: original.y + 30,
-    }
-    setLayers((prev) => [...prev, clampLayerPosition(cloned)])
-    setSelectedLayerId(newId)
-  }
+    };
+    setLayers((prev) => [...prev, clampLayerPosition(cloned)]);
+    setSelectedLayerId(newId);
+  };
 
-  const fitLayerToUv = useCallback((id: string) => {
-    setLayers((prev) => prev.map((layer) => {
-      if (layer.id !== id) return layer
+  const fitLayerToUv = useCallback(
+    (id: string) => {
+      setLayers((prev) =>
+        prev.map((layer) => {
+          if (layer.id !== id) return layer;
 
-      const uvW = uvBounds ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE : TEXTURE_SIZE
-      const uvH = uvBounds ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE : TEXTURE_SIZE
-      const centerX = uvBounds ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE : TEXTURE_SIZE / 2
-      const centerY = uvBounds ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE : TEXTURE_SIZE / 2
+          const uvW = uvBounds
+            ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
+            : TEXTURE_SIZE;
+          const uvH = uvBounds
+            ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
+            : TEXTURE_SIZE;
+          const centerX = uvBounds
+            ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE
+            : TEXTURE_SIZE / 2;
+          const centerY = uvBounds
+            ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE
+            : TEXTURE_SIZE / 2;
 
-      const coverScale = Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02
-      const scale = Math.max(0.5, Math.min(4, coverScale))
+          const coverScale =
+            Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02;
+          const scale = Math.max(0.5, Math.min(4, coverScale));
 
-      return clampLayerPosition({ ...layer, x: centerX, y: centerY, scale })
-    }))
-  }, [uvBounds, TEXTURE_SIZE, IMAGE_BASE_SIZE, clampLayerPosition])
+          return clampLayerPosition({
+            ...layer,
+            x: centerX,
+            y: centerY,
+            scale,
+          });
+        }),
+      );
+    },
+    [uvBounds, TEXTURE_SIZE, IMAGE_BASE_SIZE, clampLayerPosition],
+  );
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+    const file = e.target.files?.[0];
+    if (!file) return;
 
     // Use a data URL so the image reliably renders in Konva and survives session restore.
-    const reader = new FileReader()
+    const reader = new FileReader();
     reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : null
-      if (!result) return
-      addImageLayer(result)
-    }
-    reader.readAsDataURL(file)
-  }
+      const result = typeof reader.result === "string" ? reader.result : null;
+      if (!result) return;
+      addImageLayer(result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
-    setTextureCanvas(canvas)
-  }, [])
-
+    setTextureCanvas(canvas);
+  }, []);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+    const file = e.target.files?.[0];
+    if (!file) return;
 
     if (!file.name.match(/\.(glb|gltf)$/i)) {
-      toast.error("Invalid file type: Please upload a GLB or GLTF file")
-      return
+      toast.error("Invalid file type: Please upload a GLB or GLTF file");
+      return;
     }
 
-    setIsUploading(true)
-    const url = URL.createObjectURL(file)
-    setModelUrl(url)
-    setIsUploading(false)
+    setIsUploading(true);
+    const url = URL.createObjectURL(file);
+    setModelUrl(url);
+    setIsUploading(false);
 
-    toast.success(`${file.name} loaded successfully!`)
-  }
+    toast.success(`${file.name} loaded successfully!`);
+  };
 
   const handleAddToCart = async () => {
-    setIsAddingToCart(true)
+    setIsAddingToCart(true);
 
     // Capture final texture as image for reference
-    const textureDataUrl = textureCanvas?.toDataURL()
+    const textureDataUrl = textureCanvas?.toDataURL();
 
     const result = await addToCart({
       productId: "custom-product-001",
@@ -1388,14 +1671,14 @@ export default function ProductCustomizer() {
         roughness: customization.roughness,
         metalness: customization.metalness,
         // Convert layers to 'decals' format for shopify storage (re-using structure loosely)
-        decals: layers.map(l => ({
+        decals: layers.map((l) => ({
           type: l.type,
           content: l.content,
           position: [l.x, l.y, 0], // Store 2D pos in position
           rotation: [0, 0, l.rotation],
           scale: [l.scale, l.scale, 1],
           color: l.color,
-          font: l.fontFamily
+          font: l.fontFamily,
         })),
         meshColorOverrides,
         // meshColors required by interface, map overrides to it
@@ -1404,26 +1687,24 @@ export default function ProductCustomizer() {
         currency: getCurrencyData(locale).code,
         exports: {
           imageUrl: textureDataUrl, // Save texture map
-          timestamp: Date.now()
-        }
+          timestamp: Date.now(),
+        },
       },
-    })
+    });
 
-    setIsAddingToCart(false)
+    setIsAddingToCart(false);
 
     if (result.success) {
-      toast.success("Added to cart!")
+      toast.success("Added to cart!");
     } else {
-      toast.error(result.error || "Failed to add to cart")
+      toast.error(result.error || "Failed to add to cart");
     }
-  }
+  };
 
-
-  // UI Rendering helpers 
-
+  // UI Rendering helpers
 
   const handleExportImage = async () => {
-    const canvas = document.querySelector('canvas');
+    const canvas = document.querySelector("canvas");
     if (!canvas) return;
 
     // Clear selection for clean export
@@ -1432,29 +1713,29 @@ export default function ProductCustomizer() {
 
     // Wait a frame for React to update and R3F to render
     setTimeout(() => {
-      const link = document.createElement('a');
+      const link = document.createElement("a");
       link.download = `custom-design-${Date.now()}.png`;
-      link.href = canvas.toDataURL('image/png', 1.0);
+      link.href = canvas.toDataURL("image/png", 1.0);
       link.click();
-
-
 
       // Restore selection
       if (prevSelected) setSelectedLayerId(prevSelected);
-      toast.success("4K Image Exported")
+      toast.success("4K Image Exported");
     }, 100);
   };
 
   const handleExportVideo = async () => {
-    const canvas = document.querySelector('canvas');
+    const canvas = document.querySelector("canvas");
     if (!canvas) return;
 
-    const toastId = toast.loading("Recording 360 rotation...")
+    const toastId = toast.loading("Recording 360 rotation...");
 
-    setAutoRotate(true)
+    setAutoRotate(true);
 
     const stream = canvas.captureStream(30);
-    const mimeType = MediaRecorder.isTypeSupported("video/mp4") ? "video/mp4" : "video/webm"
+    const mimeType = MediaRecorder.isTypeSupported("video/mp4")
+      ? "video/mp4"
+      : "video/webm";
     const mediaRecorder = new MediaRecorder(stream, { mimeType });
     const chunks: Blob[] = [];
 
@@ -1465,15 +1746,15 @@ export default function ProductCustomizer() {
     };
 
     mediaRecorder.onstop = () => {
-      setAutoRotate(false)
+      setAutoRotate(false);
       const blob = new Blob(chunks, { type: mimeType });
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
+      const link = document.createElement("a");
       link.href = url;
       link.download = `custom-rotation-${Date.now()}.${mimeType === "video/mp4" ? "mp4" : "webm"}`;
       link.click();
 
-      toast.success("Video Exported", { id: toastId })
+      toast.success("Video Exported", { id: toastId });
     };
 
     mediaRecorder.start();
@@ -1484,30 +1765,40 @@ export default function ProductCustomizer() {
     }, 6000);
   };
 
-
   const handleShare = () => {
     const payload = {
       c: customization,
       l: layers,
-      m: modelUrl
-    }
-    const encoded = btoa(JSON.stringify(payload))
-    const shareUrl = `${window.location.origin}?share=${encoded}`
+      m: modelUrl,
+    };
+    const encoded = btoa(JSON.stringify(payload));
+    const shareUrl = `${window.location.origin}?share=${encoded}`;
 
-    navigator.clipboard.writeText(shareUrl)
+    navigator.clipboard.writeText(shareUrl);
     toast.success("Shareable link copied! 🔗", {
-      style: { borderRadius: '10px', background: '#333', color: '#fff' }
-    })
-  }
+      style: { borderRadius: "10px", background: "#333", color: "#fff" },
+    });
+  };
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
       <div className="absolute top-4 left-4 z-50 flex items-center gap-2">
         <div className="w-10 h-10 rounded-xl bg-card/50 backdrop-blur-md border border-border/50 shadow-sm flex items-center justify-center overflow-hidden transition-transform hover:scale-105 duration-300">
-          <img src="/icon.png" alt="Logo" className="w-full h-full object-cover" />
+          <Image
+            src="/icon.png"
+            alt="Logo"
+            width={40}
+            height={40}
+            className="w-full h-full object-cover"
+          />
         </div>
         <ModeToggle />
-        <Button variant="outline" size="icon" onClick={handleShare} className="rounded-full shadow-md backdrop-blur-sm bg-background/80 hover:bg-background/90 w-10 h-10 border-border/50">
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={handleShare}
+          className="rounded-full shadow-md backdrop-blur-sm bg-background/80 hover:bg-background/90 w-10 h-10 border-border/50"
+        >
           <Share2 className="w-[1.2rem] h-[1.2rem]" />
           <span className="sr-only">Share Design</span>
         </Button>
@@ -1517,19 +1808,24 @@ export default function ProductCustomizer() {
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-background/50 via-background/20 to-transparent pointer-events-none" />
         <Canvas
           shadows
-          gl={{ preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
+          gl={{
+            preserveDrawingBuffer: true,
+            powerPreference: "high-performance",
+          }}
           frameloop="demand"
           onCreated={({ gl }) => {
             // Handle context loss gracefully
-            gl.domElement.addEventListener('webglcontextlost', (e) => {
-              e.preventDefault()
-              console.warn('[WebGL] Context lost, attempting recovery...')
-              toast.error("Graphics reset. Please refresh if issues persist.", { duration: 5000 })
-            })
-            gl.domElement.addEventListener('webglcontextrestored', () => {
-              console.log('[WebGL] Context restored!')
-              toast.success("Graphics restored!")
-            })
+            gl.domElement.addEventListener("webglcontextlost", (e) => {
+              e.preventDefault();
+              console.warn("[WebGL] Context lost, attempting recovery...");
+              toast.error("Graphics reset. Please refresh if issues persist.", {
+                duration: 5000,
+              });
+            });
+            gl.domElement.addEventListener("webglcontextrestored", () => {
+              console.log("[WebGL] Context restored!");
+              toast.success("Graphics restored!");
+            });
           }}
         >
           <Scene
@@ -1565,8 +1861,12 @@ export default function ProductCustomizer() {
         <div className="p-6 space-y-6 pb-24 lg:pb-6">
           {/* Header */}
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Customize Your Product</h1>
-            <p className="text-sm text-muted-foreground mt-1">Configure materials, colors, and textures in real-time</p>
+            <h1 className="text-2xl font-bold text-foreground">
+              Customize Your Product
+            </h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Configure materials, colors, and textures in real-time
+            </p>
           </div>
 
           {/* Upload Model */}
@@ -1577,12 +1877,22 @@ export default function ProductCustomizer() {
                   <Upload className="w-5 h-5 text-primary" />
                 </div>
                 <div className="flex-1">
-                  <p className="text-sm font-medium text-foreground">Upload 3D Model</p>
-                  <p className="text-xs text-muted-foreground">GLB or GLTF format</p>
+                  <p className="text-sm font-medium text-foreground">
+                    Upload 3D Model
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    GLB or GLTF format
+                  </p>
                 </div>
               </div>
             </Label>
-            <input id="model-upload" type="file" accept=".glb,.gltf" className="hidden" onChange={handleFileUpload} />
+            <input
+              id="model-upload"
+              type="file"
+              accept=".glb,.gltf"
+              className="hidden"
+              onChange={handleFileUpload}
+            />
           </Card>
 
           {/* Customization Controls */}
@@ -1620,7 +1930,6 @@ export default function ProductCustomizer() {
               </TabsTrigger>
             </TabsList>
 
-
             <TabsContent value="export" className="mt-4 space-y-6">
               <div className="space-y-4">
                 <div className="p-4 rounded-xl border border-border bg-secondary/20">
@@ -1629,9 +1938,14 @@ export default function ProductCustomizer() {
                     High-Resolution Render
                   </h3>
                   <p className="text-xs text-muted-foreground mb-4">
-                    Generate a studio-quality 4K PNG of your current design with transparency.
+                    Generate a studio-quality 4K PNG of your current design with
+                    transparency.
                   </p>
-                  <Button onClick={handleExportImage} className="w-full" variant="outline">
+                  <Button
+                    onClick={handleExportImage}
+                    className="w-full"
+                    variant="outline"
+                  >
                     Export Studio Image
                   </Button>
                 </div>
@@ -1642,9 +1956,14 @@ export default function ProductCustomizer() {
                     360° Cinematic Video
                   </h3>
                   <p className="text-xs text-muted-foreground mb-4">
-                    Create a smooth 360-degree rotation video of your customized product.
+                    Create a smooth 360-degree rotation video of your customized
+                    product.
                   </p>
-                  <Button onClick={handleExportVideo} className="w-full" variant="outline">
+                  <Button
+                    onClick={handleExportVideo}
+                    className="w-full"
+                    variant="outline"
+                  >
                     Generate Showcase Video
                   </Button>
                 </div>
@@ -1671,7 +1990,10 @@ export default function ProductCustomizer() {
                         <div className="h-6 w-24 bg-muted/50 rounded-md" />
                         <div className="grid grid-cols-2 gap-3">
                           {[1, 2, 3, 4].map((j) => (
-                            <div key={j} className="aspect-square bg-muted/30 rounded-xl" />
+                            <div
+                              key={j}
+                              className="aspect-square bg-muted/30 rounded-xl"
+                            />
                           ))}
                         </div>
                       </div>
@@ -1679,7 +2001,7 @@ export default function ProductCustomizer() {
                   </div>
                 ) : filteredCategories.length === 0 ? (
                   <div className="text-center py-12 text-muted-foreground">
-                    <p>No models found matching "{searchQuery}"</p>
+                    <p>No models found matching &quot;{searchQuery}&quot;</p>
                   </div>
                 ) : (
                   filteredCategories.map((category) => (
@@ -1698,37 +2020,44 @@ export default function ProductCustomizer() {
                           <button
                             key={model.path}
                             onClick={() => {
-                              setModelUrl(model.path)
-                              setCurrentCategory(category.name)
+                              setModelUrl(model.path);
+                              setCurrentCategory(category.name);
                             }}
                             className={`
                               group relative aspect-square rounded-xl overflow-hidden transition-all duration-300 text-left flex flex-col justify-end
                               hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-0.5
-                              ${modelUrl === model.path
-                                ? "ring-2 ring-primary ring-offset-2 ring-offset-card bg-primary/5"
-                                : "border border-border/50 bg-secondary/30 hover:border-primary/30 hover:bg-secondary/50"
+                              ${
+                                modelUrl === model.path
+                                  ? "ring-2 ring-primary ring-offset-2 ring-offset-card bg-primary/5"
+                                  : "border border-border/50 bg-secondary/30 hover:border-primary/30 hover:bg-secondary/50"
                               }
                             `}
                           >
                             {/* Abstract Pattern Background since no thumbnails */}
-                            <div className={`
+                            <div
+                              className={`
                               absolute inset-0 opacity-10 transition-transform duration-500 group-hover:scale-110 
                               bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] 
                               ${modelUrl === model.path ? "from-primary via-primary/50 to-transparent" : "from-foreground via-foreground/50 to-transparent"}
-                            `} />
+                            `}
+                            />
 
                             <div className="absolute inset-0 flex items-center justify-center">
-                              <Box className={`
+                              <Box
+                                className={`
                                 w-8 h-8 transition-all duration-300
                                 ${modelUrl === model.path ? "text-primary scale-110" : "text-muted-foreground/40 group-hover:text-primary/60 group-hover:scale-110"}
-                              `} />
+                              `}
+                              />
                             </div>
 
                             <div className="relative z-10 p-3 w-full bg-gradient-to-t from-background/90 via-background/60 to-transparent pt-6">
-                              <span className={`
+                              <span
+                                className={`
                                 text-xs font-medium truncate block transition-colors
                                 ${modelUrl === model.path ? "text-primary" : "text-card-foreground/80 group-hover:text-card-foreground"}
-                              `}>
+                              `}
+                              >
                                 {model.name}
                               </span>
                             </div>
@@ -1741,19 +2070,25 @@ export default function ProductCustomizer() {
               </div>
             </TabsContent>
 
-
-
-            <TabsContent value="color" className="space-y-4 mt-4 max-h-screen overflow-y-auto">
+            <TabsContent
+              value="color"
+              className="space-y-4 mt-4 max-h-screen overflow-y-auto"
+            >
               {/* Advanced Color Picker */}
               <AdvancedColorPicker
                 value={customization.color}
                 onChange={(color) => {
-                  updateCustomization((prev) => ({
-                    ...prev,
-                    color,
-                    useGradient: false,
-                  }), { activateOverride: true })
-                  window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
+                  updateCustomization(
+                    (prev) => ({
+                      ...prev,
+                      color,
+                      useGradient: false,
+                    }),
+                    { activateOverride: true },
+                  );
+                  window.dispatchEvent(
+                    new CustomEvent("colorSelected", { detail: color }),
+                  );
                 }}
                 label="Advanced Color Picker"
               />
@@ -1761,11 +2096,14 @@ export default function ProductCustomizer() {
               {/* Color History */}
               <ColorHistory
                 onColorSelect={(color) => {
-                  updateCustomization((prev) => ({
-                    ...prev,
-                    color,
-                    useGradient: false,
-                  }), { activateOverride: true })
+                  updateCustomization(
+                    (prev) => ({
+                      ...prev,
+                      color,
+                      useGradient: false,
+                    }),
+                    { activateOverride: true },
+                  );
                 }}
               />
 
@@ -1773,31 +2111,51 @@ export default function ProductCustomizer() {
               <ColorHarmonyAnalyzer
                 baseColor={customization.color}
                 onColorSelect={(color) => {
-                  updateCustomization((prev) => ({
-                    ...prev,
-                    color,
-                    useGradient: false,
-                  }), { activateOverride: true })
-                  window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
+                  updateCustomization(
+                    (prev) => ({
+                      ...prev,
+                      color,
+                      useGradient: false,
+                    }),
+                    { activateOverride: true },
+                  );
+                  window.dispatchEvent(
+                    new CustomEvent("colorSelected", { detail: color }),
+                  );
                 }}
               />
 
               {/* Quick Presets */}
               <div>
-                <Label className="text-sm font-medium mb-3 block">Quick Color Presets</Label>
+                <Label className="text-sm font-medium mb-3 block">
+                  Quick Color Presets
+                </Label>
                 <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
                   {COLOR_OPTIONS.map((color) => (
                     <button
                       key={color.hex}
                       onClick={() => {
-                        updateCustomization((prev) => ({ ...prev, color: color.hex, useGradient: false }), { activateOverride: true })
-                        window.dispatchEvent(new CustomEvent("colorSelected", { detail: color.hex }))
+                        updateCustomization(
+                          (prev) => ({
+                            ...prev,
+                            color: color.hex,
+                            useGradient: false,
+                          }),
+                          { activateOverride: true },
+                        );
+                        window.dispatchEvent(
+                          new CustomEvent("colorSelected", {
+                            detail: color.hex,
+                          }),
+                        );
                       }}
                       className={`
                         h-10 rounded-lg border-2 transition-all text-xs
-                        ${customization.color === color.hex && !customization.useGradient
-                          ? "border-primary scale-105 shadow-lg"
-                          : "border-border hover:border-primary/50"
+                        ${
+                          customization.color === color.hex &&
+                          !customization.useGradient
+                            ? "border-primary scale-105 shadow-lg"
+                            : "border-border hover:border-primary/50"
                         }
                       `}
                       style={{ backgroundColor: color.hex }}
@@ -1806,7 +2164,8 @@ export default function ProductCustomizer() {
                   ))}
                 </div>
                 <p className="text-xs text-muted-foreground mt-2">
-                  {COLOR_OPTIONS.find(c => c.hex === customization.color)?.name || "Custom"}
+                  {COLOR_OPTIONS.find((c) => c.hex === customization.color)
+                    ?.name || "Custom"}
                 </p>
               </div>
 
@@ -1814,29 +2173,46 @@ export default function ProductCustomizer() {
               <ColorPaletteManager
                 colors={customPalette}
                 onAddColor={(color) => {
-                  const updated = [...customPalette, { ...color, isFavorite: false }]
-                  setCustomPalette(updated)
-                  localStorage.setItem("customColorPalette", JSON.stringify(updated))
+                  const updated = [
+                    ...customPalette,
+                    { ...color, isFavorite: false },
+                  ];
+                  setCustomPalette(updated);
+                  localStorage.setItem(
+                    "customColorPalette",
+                    JSON.stringify(updated),
+                  );
                 }}
                 onRemoveColor={(hex) => {
-                  const updated = customPalette.filter(c => c.hex !== hex)
-                  setCustomPalette(updated)
-                  localStorage.setItem("customColorPalette", JSON.stringify(updated))
+                  const updated = customPalette.filter((c) => c.hex !== hex);
+                  setCustomPalette(updated);
+                  localStorage.setItem(
+                    "customColorPalette",
+                    JSON.stringify(updated),
+                  );
                 }}
                 onToggleFavorite={(hex) => {
-                  const updated = customPalette.map(c =>
-                    c.hex === hex ? { ...c, isFavorite: !c.isFavorite } : c
-                  )
-                  setCustomPalette(updated)
-                  localStorage.setItem("customColorPalette", JSON.stringify(updated))
+                  const updated = customPalette.map((c) =>
+                    c.hex === hex ? { ...c, isFavorite: !c.isFavorite } : c,
+                  );
+                  setCustomPalette(updated);
+                  localStorage.setItem(
+                    "customColorPalette",
+                    JSON.stringify(updated),
+                  );
                 }}
                 onSelectColor={(color) => {
-                  updateCustomization((prev) => ({
-                    ...prev,
-                    color,
-                    useGradient: false,
-                  }), { activateOverride: true })
-                  window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
+                  updateCustomization(
+                    (prev) => ({
+                      ...prev,
+                      color,
+                      useGradient: false,
+                    }),
+                    { activateOverride: true },
+                  );
+                  window.dispatchEvent(
+                    new CustomEvent("colorSelected", { detail: color }),
+                  );
                 }}
                 title="My Color Palette"
                 showFavorites={true}
@@ -1850,14 +2226,20 @@ export default function ProductCustomizer() {
                     id="use-gradient"
                     checked={customization.useGradient}
                     onChange={(e) =>
-                      updateCustomization((prev) => ({
-                        ...prev,
-                        useGradient: e.target.checked,
-                      }), { activateOverride: true })
+                      updateCustomization(
+                        (prev) => ({
+                          ...prev,
+                          useGradient: e.target.checked,
+                        }),
+                        { activateOverride: true },
+                      )
                     }
                     className="w-4 h-4 rounded"
                   />
-                  <Label htmlFor="use-gradient" className="text-sm font-medium cursor-pointer">
+                  <Label
+                    htmlFor="use-gradient"
+                    className="text-sm font-medium cursor-pointer"
+                  >
                     Use Gradient Color
                   </Label>
                 </div>
@@ -1866,7 +2248,9 @@ export default function ProductCustomizer() {
                   <GradientPicker
                     value={customization.gradient}
                     onChange={(gradient) =>
-                      updateCustomization((prev) => ({ ...prev, gradient }), { activateOverride: true })
+                      updateCustomization((prev) => ({ ...prev, gradient }), {
+                        activateOverride: true,
+                      })
                     }
                   />
                 )}
@@ -1875,18 +2259,24 @@ export default function ProductCustomizer() {
               {/* Per-Mesh Color Customization */}
               <div className="space-y-3 border-t border-border pt-4">
                 <div className="flex items-center gap-3">
-                  <Label className="text-sm font-medium">Mesh-Specific Colors</Label>
+                  <Label className="text-sm font-medium">
+                    Mesh-Specific Colors
+                  </Label>
                   <p className="text-xs text-muted-foreground flex-1">
-                    Click a mesh in the viewport or pick a name to color it individually.
+                    Click a mesh in the viewport or pick a name to color it
+                    individually.
                   </p>
                 </div>
                 <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
                   {meshList.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">Upload a model to reveal its meshes.</p>
+                    <p className="text-xs text-muted-foreground">
+                      Upload a model to reveal its meshes.
+                    </p>
                   ) : (
                     meshList.map((mesh) => {
-                      const isActive = mesh.id === selectedMeshId
-                      const indicatorColor = meshColorOverrides[mesh.id] ?? customization.color
+                      const isActive = mesh.id === selectedMeshId;
+                      const indicatorColor =
+                        meshColorOverrides[mesh.id] ?? customization.color;
                       return (
                         <button
                           key={mesh.id}
@@ -1900,13 +2290,15 @@ export default function ProductCustomizer() {
                             style={{ backgroundColor: indicatorColor }}
                           />
                         </button>
-                      )
+                      );
                     })
                   )}
                 </div>
                 {selectedMeshId && (
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium">Color for selected mesh</Label>
+                    <Label className="text-sm font-medium">
+                      Color for selected mesh
+                    </Label>
                     <div className="flex items-center gap-2">
                       <input
                         type="color"
@@ -1919,7 +2311,11 @@ export default function ProductCustomizer() {
                         onChange={(e) => handleMeshColorChange(e.target.value)}
                         className="flex-1 h-10 text-sm"
                       />
-                      <Button variant="outline" size="sm" onClick={resetSelectedMeshColor}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={resetSelectedMeshColor}
+                      >
                         Reset
                       </Button>
                     </div>
@@ -1932,12 +2328,17 @@ export default function ProductCustomizer() {
                 <ColorRecommender
                   currentColor={customization.color}
                   onColorSelect={(color) => {
-                    updateCustomization((prev) => ({
-                      ...prev,
-                      color,
-                      useGradient: false,
-                    }), { activateOverride: true })
-                    window.dispatchEvent(new CustomEvent("colorSelected", { detail: color }))
+                    updateCustomization(
+                      (prev) => ({
+                        ...prev,
+                        color,
+                        useGradient: false,
+                      }),
+                      { activateOverride: true },
+                    );
+                    window.dispatchEvent(
+                      new CustomEvent("colorSelected", { detail: color }),
+                    );
                   }}
                   material={customization.material as any}
                 />
@@ -1946,30 +2347,37 @@ export default function ProductCustomizer() {
 
             <TabsContent value="material" className="space-y-4 mt-4">
               <div>
-                <Label className="text-sm font-medium mb-3 block">Material Type</Label>
+                <Label className="text-sm font-medium mb-3 block">
+                  Material Type
+                </Label>
                 <div className="grid gap-2">
                   {MATERIAL_PRESETS.map((preset) => (
                     <button
                       key={preset.id}
                       onClick={() =>
-                        updateCustomization((prev) => ({
-                          ...prev,
-                          material: preset.id as any,
-                          roughness: preset.roughness,
-                          metalness: preset.metalness,
-                        }), { activateOverride: true })
+                        updateCustomization(
+                          (prev) => ({
+                            ...prev,
+                            material: preset.id as any,
+                            roughness: preset.roughness,
+                            metalness: preset.metalness,
+                          }),
+                          { activateOverride: true },
+                        )
                       }
                       className={`
                         p-4 rounded-lg border-2 text-left transition-all
-                        ${customization.material === preset.id
-                          ? "border-primary bg-primary/5"
-                          : "border-border hover:border-primary/50"
+                        ${
+                          customization.material === preset.id
+                            ? "border-primary bg-primary/5"
+                            : "border-border hover:border-primary/50"
                         }
                       `}
                     >
                       <p className="font-medium text-sm">{preset.name}</p>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Roughness: {preset.roughness} • Metalness: {preset.metalness}
+                        Roughness: {preset.roughness} • Metalness:{" "}
+                        {preset.metalness}
                       </p>
                     </button>
                   ))}
@@ -1988,11 +2396,14 @@ export default function ProductCustomizer() {
                     step="0.01"
                     value={customization.roughness}
                     onChange={(e) =>
-                      updateCustomization((prev) => ({
-                        ...prev,
-                        roughness: Number.parseFloat(e.target.value),
-                        material: "standard",
-                      }), { activateOverride: true })
+                      updateCustomization(
+                        (prev) => ({
+                          ...prev,
+                          roughness: Number.parseFloat(e.target.value),
+                          material: "standard",
+                        }),
+                        { activateOverride: true },
+                      )
                     }
                     className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer"
                   />
@@ -2009,11 +2420,14 @@ export default function ProductCustomizer() {
                     step="0.01"
                     value={customization.metalness}
                     onChange={(e) =>
-                      updateCustomization((prev) => ({
-                        ...prev,
-                        metalness: Number.parseFloat(e.target.value),
-                        material: "standard",
-                      }), { activateOverride: true })
+                      updateCustomization(
+                        (prev) => ({
+                          ...prev,
+                          metalness: Number.parseFloat(e.target.value),
+                          material: "standard",
+                        }),
+                        { activateOverride: true },
+                      )
                     }
                     className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer"
                   />
@@ -2025,15 +2439,18 @@ export default function ProductCustomizer() {
                     size="sm"
                     className="flex-1 text-xs"
                     onClick={() => {
-                      updateCustomization({
-                        color: "#d1d5db",
-                        material: "standard",
-                        roughness: 0.5,
-                        metalness: 0.5,
-                        useGradient: false,
-                      }, { activateOverride: false })
-                      setMeshColorOverrides({})
-                      setSelectedMeshId(null)
+                      updateCustomization(
+                        {
+                          color: "#d1d5db",
+                          material: "standard",
+                          roughness: 0.5,
+                          metalness: 0.5,
+                          useGradient: false,
+                        },
+                        { activateOverride: false },
+                      );
+                      setMeshColorOverrides({});
+                      setSelectedMeshId(null);
                     }}
                   >
                     Reset Design
@@ -2043,12 +2460,23 @@ export default function ProductCustomizer() {
             </TabsContent>
 
             <TabsContent value="decorations" className="space-y-6 mt-4">
-
               <div className="space-y-4">
                 <div className="p-4 bg-secondary/30 rounded-xl border border-border/50">
                   <h3 className="text-sm font-medium mb-2">Design Editor</h3>
-                  <div className="border border-border/50 rounded-lg overflow-hidden flex justify-center bg-white relative" style={{ width: 300, height: 300 }}>
-                    <div style={{ transform: `scale(${300 / TEXTURE_SIZE})`, transformOrigin: 'top left', width: TEXTURE_SIZE, height: TEXTURE_SIZE, position: 'relative', zIndex: 5 }}>
+                  <div
+                    className="border border-border/50 rounded-lg overflow-hidden flex justify-center bg-white relative"
+                    style={{ width: 300, height: 300 }}
+                  >
+                    <div
+                      style={{
+                        transform: `scale(${300 / TEXTURE_SIZE})`,
+                        transformOrigin: "top left",
+                        width: TEXTURE_SIZE,
+                        height: TEXTURE_SIZE,
+                        position: "relative",
+                        zIndex: 5,
+                      }}
+                    >
                       <TextureEditor
                         ref={textureEditorRef}
                         width={TEXTURE_SIZE} // Texture generation size
@@ -2061,7 +2489,7 @@ export default function ProductCustomizer() {
                         uvOverlayUrl={uvOverlayUrl || undefined}
                         showWatermarkOverlay={showWatermarkOverlay}
                         watermarkText="Upload your images"
-                        watermarkOpacity={0.10}
+                        watermarkOpacity={0.1}
                       />
                     </div>
                   </div>
@@ -2071,7 +2499,8 @@ export default function ProductCustomizer() {
                   {selectedLayerId && (
                     <div className="mt-3 p-2 bg-primary/10 border border-primary/20 rounded-lg">
                       <p className="text-xs text-primary text-center">
-                        💡 Click and drag on the 3D model to reposition this element
+                        💡 Click and drag on the 3D model to reposition this
+                        element
                       </p>
                     </div>
                   )}
@@ -2079,7 +2508,11 @@ export default function ProductCustomizer() {
 
                 {/* Controls */}
                 <div className="grid grid-cols-2 gap-2">
-                  <Button onClick={addTextLayer} variant="outline" className="flex items-center gap-2">
+                  <Button
+                    onClick={addTextLayer}
+                    variant="outline"
+                    className="flex items-center gap-2"
+                  >
                     <Type className="w-4 h-4" /> Add Text
                   </Button>
                   <Label
@@ -2091,45 +2524,81 @@ export default function ProductCustomizer() {
                       <ImageIcon className="w-4 h-4" /> Add Image
                     </div>
                   </Label>
-                  <Input id="img-upload-layer" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                  <Input
+                    id="img-upload-layer"
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleImageUpload}
+                  />
                 </div>
 
                 {/* Properties Panel for Selected Layer */}
                 {selectedLayerId && (
                   <div className="p-4 bg-secondary/30 rounded-xl border border-border/50 space-y-3">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-semibold">Layer Properties</h4>
-                      <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" onClick={() => removeLayer(selectedLayerId)}>
+                      <h4 className="text-sm font-semibold">
+                        Layer Properties
+                      </h4>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 text-destructive"
+                        onClick={() => removeLayer(selectedLayerId)}
+                      >
                         <Trash2 className="w-4 h-4" />
                       </Button>
                     </div>
 
-                    {layers.find(l => l.id === selectedLayerId)?.type === 'text' && (
+                    {layers.find((l) => l.id === selectedLayerId)?.type ===
+                      "text" && (
                       <div className="space-y-2">
                         <Label className="text-xs">Text Content</Label>
                         <Input
-                          value={layers.find(l => l.id === selectedLayerId)?.content}
-                          onChange={(e) => handleLayerUpdate(selectedLayerId, { content: e.target.value })}
+                          value={
+                            layers.find((l) => l.id === selectedLayerId)
+                              ?.content
+                          }
+                          onChange={(e) =>
+                            handleLayerUpdate(selectedLayerId, {
+                              content: e.target.value,
+                            })
+                          }
                         />
                         <div className="flex gap-2">
                           <input
                             type="color"
-                            value={layers.find(l => l.id === selectedLayerId)?.color}
-                            onChange={(e) => handleLayerUpdate(selectedLayerId, { color: e.target.value })}
+                            value={
+                              layers.find((l) => l.id === selectedLayerId)
+                                ?.color
+                            }
+                            onChange={(e) =>
+                              handleLayerUpdate(selectedLayerId, {
+                                color: e.target.value,
+                              })
+                            }
                             className="h-8 w-8 rounded border cursor-pointer"
                           />
                           <Input
                             type="number"
                             placeholder="Size"
-                            value={layers.find(l => l.id === selectedLayerId)?.fontSize}
-                            onChange={(e) => handleLayerUpdate(selectedLayerId, { fontSize: Number(e.target.value) })}
+                            value={
+                              layers.find((l) => l.id === selectedLayerId)
+                                ?.fontSize
+                            }
+                            onChange={(e) =>
+                              handleLayerUpdate(selectedLayerId, {
+                                fontSize: Number(e.target.value),
+                              })
+                            }
                             className="h-8 flex-1"
                           />
                         </div>
                       </div>
                     )}
 
-                    {layers.find(l => l.id === selectedLayerId)?.type === 'image' && (
+                    {layers.find((l) => l.id === selectedLayerId)?.type ===
+                      "image" && (
                       <div className="space-y-2">
                         <Label className="text-xs">Image Actions</Label>
                         <Button
@@ -2154,20 +2623,24 @@ export default function ProductCustomizer() {
                         key={layer.id}
                         onClick={() => setSelectedLayerId(layer.id)}
                         className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer text-sm
-                                  ${selectedLayerId === layer.id ? 'border-primary bg-primary/10' : 'border-border bg-background'}
+                                  ${selectedLayerId === layer.id ? "border-primary bg-primary/10" : "border-border bg-background"}
                               `}
                       >
-                        {layer.type === 'text' ? <Type className="w-3 h-3" /> : <ImageIcon className="w-3 h-3" />}
+                        {layer.type === "text" ? (
+                          <Type className="w-3 h-3" />
+                        ) : (
+                          <ImageIcon className="w-3 h-3" />
+                        )}
                         <span className="truncate flex-1">
-                          {layer.type === 'text' ? layer.content : `Image ${i + 1}`}
+                          {layer.type === "text"
+                            ? layer.content
+                            : `Image ${i + 1}`}
                         </span>
                       </div>
                     ))}
                   </div>
                 </div>
-
               </div>
-
             </TabsContent>
           </Tabs>
 
@@ -2175,7 +2648,9 @@ export default function ProductCustomizer() {
           <div className="space-y-4 pt-4 border-t border-border">
             <div className="flex items-center justify-between px-1">
               <div className="space-y-0.5">
-                <p className="text-sm font-medium text-muted-foreground">Total Price</p>
+                <p className="text-sm font-medium text-muted-foreground">
+                  Total Price
+                </p>
                 <div className="flex items-center gap-2">
                   <span className="text-2xl font-bold text-foreground">
                     {formatPrice(basePrice, locale)}
@@ -2186,8 +2661,12 @@ export default function ProductCustomizer() {
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold">Local Price Active</p>
-                <p className="text-xs text-primary font-medium">Real-time Conversion</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold">
+                  Local Price Active
+                </p>
+                <p className="text-xs text-primary font-medium">
+                  Real-time Conversion
+                </p>
               </div>
             </div>
 
@@ -2213,7 +2692,9 @@ export default function ProductCustomizer() {
 
           {/* Summary */}
           <Card className="p-4 bg-muted/50 border-none shadow-inner">
-            <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-3">Enterprise Configuration</h3>
+            <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-3">
+              Enterprise Configuration
+            </h3>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between items-center">
                 <span className="text-muted-foreground">Base Model</span>
@@ -2221,15 +2702,23 @@ export default function ProductCustomizer() {
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-muted-foreground">Primary Finish</span>
-                <span className="font-medium capitalize">{customization.material}</span>
+                <span className="font-medium capitalize">
+                  {customization.material}
+                </span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Active Decorations</span>
+                <span className="text-muted-foreground">
+                  Active Decorations
+                </span>
                 <span className="font-medium">{layers.length}</span>
               </div>
               <div className="flex justify-between items-center pt-2 border-t border-border/50">
-                <span className="text-muted-foreground">Precision Controls</span>
-                <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-tighter">Active</span>
+                <span className="text-muted-foreground">
+                  Precision Controls
+                </span>
+                <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-tighter">
+                  Active
+                </span>
               </div>
             </div>
           </Card>
@@ -2240,44 +2729,86 @@ export default function ProductCustomizer() {
       <div className="fixed bottom-4 left-4 right-4 md:left-8 md:right-8 lg:left-16 lg:right-16 bg-card/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-border/50 z-40 overflow-hidden">
         {/* Step Content Row */}
         <div className="px-4 md:px-6 py-4 border-b border-border/20">
-
           {/* COLOR STEP */}
-          {currentStep.id === 'color' && (
+          {currentStep.id === "color" && (
             <div className="space-y-3">
-              <p className="text-xs text-muted-foreground text-center">Select a color for your product</p>
+              <p className="text-xs text-muted-foreground text-center">
+                Select a color for your product
+              </p>
               <div className="flex items-center justify-center gap-2 md:gap-3 flex-wrap">
-                {COLOR_OPTIONS.map(c => (
-                  <button key={c.hex} onClick={() => updateCustomization(p => ({ ...p, color: c.hex, useGradient: false }), { activateOverride: true })}
-                    className={`w-8 h-8 md:w-10 md:h-10 rounded-full border-2 shrink-0 transition-all hover:scale-110 ${customization.color === c.hex ? 'border-foreground ring-2 ring-foreground/20 scale-110' : 'border-border/30'}`}
-                    style={{ backgroundColor: c.hex }} title={c.name} />
+                {COLOR_OPTIONS.map((c) => (
+                  <button
+                    key={c.hex}
+                    onClick={() =>
+                      updateCustomization(
+                        (p) => ({ ...p, color: c.hex, useGradient: false }),
+                        { activateOverride: true },
+                      )
+                    }
+                    className={`w-8 h-8 md:w-10 md:h-10 rounded-full border-2 shrink-0 transition-all hover:scale-110 ${customization.color === c.hex ? "border-foreground ring-2 ring-foreground/20 scale-110" : "border-border/30"}`}
+                    style={{ backgroundColor: c.hex }}
+                    title={c.name}
+                  />
                 ))}
               </div>
-              <p className="text-xs text-center font-medium">{COLOR_OPTIONS.find(c => c.hex === customization.color)?.name || 'Custom'}</p>
+              <p className="text-xs text-center font-medium">
+                {COLOR_OPTIONS.find((c) => c.hex === customization.color)
+                  ?.name || "Custom"}
+              </p>
             </div>
           )}
 
           {/* MATERIAL STEP */}
-          {currentStep.id === 'material' && (
+          {currentStep.id === "material" && (
             <div className="space-y-3">
-              <p className="text-xs text-muted-foreground text-center">Select a finish</p>
+              <p className="text-xs text-muted-foreground text-center">
+                Select a finish
+              </p>
               <div className="flex items-center justify-center gap-2 overflow-x-auto pb-2 px-1 scrollbar-hide snap-x mx-auto max-w-full">
-                {MATERIALS.map(mat => (
-                  <button key={mat.id} onClick={() => updateCustomization(p => ({ ...p, material: mat.id, roughness: mat.roughness, metalness: mat.metalness }), { activateOverride: true })}
-                    className={`snap-start flex flex-col items-center gap-2 px-4 py-3 rounded-2xl shrink-0 border-2 transition-all min-w-[80px] ${customization.material === mat.id
-                      ? 'border-primary bg-primary/5 shadow-sm scale-105'
-                      : 'border-transparent hover:bg-muted/50'
-                      }`}
+                {MATERIALS.map((mat) => (
+                  <button
+                    key={mat.id}
+                    onClick={() =>
+                      updateCustomization(
+                        (p) => ({
+                          ...p,
+                          material: mat.id,
+                          roughness: mat.roughness,
+                          metalness: mat.metalness,
+                        }),
+                        { activateOverride: true },
+                      )
+                    }
+                    className={`snap-start flex flex-col items-center gap-2 px-4 py-3 rounded-2xl shrink-0 border-2 transition-all min-w-[80px] ${
+                      customization.material === mat.id
+                        ? "border-primary bg-primary/5 shadow-sm scale-105"
+                        : "border-transparent hover:bg-muted/50"
+                    }`}
                   >
-                    <div className={`w-8 h-8 rounded-full shadow-sm border ${customization.material === mat.id ? 'ring-2 ring-primary ring-offset-2' : ''
-                      }`} style={{
-                        background: mat.metalness > 0.5
-                          ? `linear-gradient(135deg, #eee 0%, #999 50%, #eee 100%)`
-                          : mat.roughness > 0.5
-                            ? '#e5e5e5'
-                            : `linear-gradient(135deg, #fff 0%, #f0f0f0 100%)`,
-                        filter: mat.roughness > 0.5 ? 'contrast(0.9)' : 'contrast(1.1)'
-                      }} />
-                    <span className={`text-[10px] whitespace-nowrap ${customization.material === mat.id ? 'font-bold' : 'text-muted-foreground'}`}>{mat.label}</span>
+                    <div
+                      className={`w-8 h-8 rounded-full shadow-sm border ${
+                        customization.material === mat.id
+                          ? "ring-2 ring-primary ring-offset-2"
+                          : ""
+                      }`}
+                      style={{
+                        background:
+                          mat.metalness > 0.5
+                            ? `linear-gradient(135deg, #eee 0%, #999 50%, #eee 100%)`
+                            : mat.roughness > 0.5
+                              ? "#e5e5e5"
+                              : `linear-gradient(135deg, #fff 0%, #f0f0f0 100%)`,
+                        filter:
+                          mat.roughness > 0.5
+                            ? "contrast(0.9)"
+                            : "contrast(1.1)",
+                      }}
+                    />
+                    <span
+                      className={`text-[10px] whitespace-nowrap ${customization.material === mat.id ? "font-bold" : "text-muted-foreground"}`}
+                    >
+                      {mat.label}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -2285,46 +2816,67 @@ export default function ProductCustomizer() {
           )}
 
           {/* MODELS STEP */}
-          {currentStep.id === 'models' && (
+          {currentStep.id === "models" && (
             <div className="space-y-4">
               <div className="flex items-center justify-between px-2">
-                <p className="text-xs text-muted-foreground font-medium">Choose a model</p>
+                <p className="text-xs text-muted-foreground font-medium">
+                  Choose a model
+                </p>
                 <span className="text-[10px] font-bold px-2 py-1 bg-secondary text-secondary-foreground rounded-full">
-                  {filteredCategories.flatMap(c => c.models).length} Models
+                  {filteredCategories.flatMap((c) => c.models).length} Models
                 </span>
               </div>
 
               <div className="relative group/scroller">
                 {/* Left Scroll Button */}
-                <button onClick={() => scrollModels('left')}
-                  className="absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-background/80 shadow-lg border border-border flex items-center justify-center opacity-0 group-hover/scroller:opacity-100 transition-opacity disabled:opacity-0 -ml-3 md:-ml-4">
+                <button
+                  onClick={() => scrollModels("left")}
+                  className="absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-background/80 shadow-lg border border-border flex items-center justify-center opacity-0 group-hover/scroller:opacity-100 transition-opacity disabled:opacity-0 -ml-3 md:-ml-4"
+                >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
 
-                <div ref={scrollContainerRef} className="flex items-center justify-center gap-2 md:gap-3 overflow-x-auto py-2 scrollbar-hide snap-x snap-mandatory px-2 -mx-2 scroll-smooth mx-auto max-w-full">
-                  {modelCategories.length === 0 ? (
-                    Array.from({ length: 6 }).map((_, i) => (
-                      <div key={i} className="snap-start flex flex-col items-center gap-2 px-3 py-3 shrink-0 min-w-[80px] md:min-w-[100px]">
-                        <Skeleton className="w-10 h-10 md:w-12 md:h-12 rounded-full" />
-                        <Skeleton className="w-16 h-2 rounded-full" />
-                      </div>
-                    ))
-                  ) : (
-                    filteredCategories.flatMap(c => c.models).map(m => (
-                      <button key={m.path} onClick={() => setModelUrl(m.path)}
-                        className={`snap-start flex flex-col items-center gap-2 px-3 py-3 rounded-2xl shrink-0 transition-all border-2 min-w-[80px] md:min-w-[100px] group ${modelUrl === m.path ? 'border-primary bg-primary/5 shadow-sm scale-105' : 'border-transparent hover:bg-muted/50'}`}>
-                        <div className={`p-2 rounded-full ${modelUrl === m.path ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground group-hover:text-foreground'}`}>
-                          <Box className="w-5 h-5 md:w-6 md:h-6" />
+                <div
+                  ref={scrollContainerRef}
+                  className="flex items-center justify-center gap-2 md:gap-3 overflow-x-auto py-2 scrollbar-hide snap-x snap-mandatory px-2 -mx-2 scroll-smooth mx-auto max-w-full"
+                >
+                  {modelCategories.length === 0
+                    ? Array.from({ length: 6 }).map((_, i) => (
+                        <div
+                          key={i}
+                          className="snap-start flex flex-col items-center gap-2 px-3 py-3 shrink-0 min-w-[80px] md:min-w-[100px]"
+                        >
+                          <Skeleton className="w-10 h-10 md:w-12 md:h-12 rounded-full" />
+                          <Skeleton className="w-16 h-2 rounded-full" />
                         </div>
-                        <span className={`text-[9px] md:text-[10px] whitespace-nowrap ${modelUrl === m.path ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>{m.name}</span>
-                      </button>
-                    ))
-                  )}
+                      ))
+                    : filteredCategories
+                        .flatMap((c) => c.models)
+                        .map((m) => (
+                          <button
+                            key={m.path}
+                            onClick={() => setModelUrl(m.path)}
+                            className={`snap-start flex flex-col items-center gap-2 px-3 py-3 rounded-2xl shrink-0 transition-all border-2 min-w-[80px] md:min-w-[100px] group ${modelUrl === m.path ? "border-primary bg-primary/5 shadow-sm scale-105" : "border-transparent hover:bg-muted/50"}`}
+                          >
+                            <div
+                              className={`p-2 rounded-full ${modelUrl === m.path ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground group-hover:text-foreground"}`}
+                            >
+                              <Box className="w-5 h-5 md:w-6 md:h-6" />
+                            </div>
+                            <span
+                              className={`text-[9px] md:text-[10px] whitespace-nowrap ${modelUrl === m.path ? "font-bold text-foreground" : "text-muted-foreground"}`}
+                            >
+                              {m.name}
+                            </span>
+                          </button>
+                        ))}
                 </div>
 
                 {/* Right Scroll Button */}
-                <button onClick={() => scrollModels('right')}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-background/80 shadow-lg border border-border flex items-center justify-center opacity-0 group-hover/scroller:opacity-100 transition-opacity -mr-3 md:-mr-4">
+                <button
+                  onClick={() => scrollModels("right")}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-background/80 shadow-lg border border-border flex items-center justify-center opacity-0 group-hover/scroller:opacity-100 transition-opacity -mr-3 md:-mr-4"
+                >
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
@@ -2332,29 +2884,58 @@ export default function ProductCustomizer() {
           )}
 
           {/* DECOR STEP */}
-          {currentStep.id === 'decor' && (
+          {currentStep.id === "decor" && (
             <div className="space-y-3">
               {/* Layer Selection / Add New */}
               {!selectedLayerId ? (
                 <div className="space-y-3">
-                  <p className="text-xs text-muted-foreground text-center">Add text or images to your design</p>
+                  <p className="text-xs text-muted-foreground text-center">
+                    Add text or images to your design
+                  </p>
                   <div className="flex items-center justify-center gap-2 md:gap-3">
-                    <Button onClick={addTextLayer} variant="outline" size="sm" className="rounded-full px-4 h-8 text-xs">
-                      <Type className="w-3 h-3 mr-1.5" />Text
+                    <Button
+                      onClick={addTextLayer}
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full px-4 h-8 text-xs"
+                    >
+                      <Type className="w-3 h-3 mr-1.5" />
+                      Text
                     </Button>
                     <Label htmlFor="img-wizard">
-                      <Button variant="outline" size="sm" className="rounded-full px-4 h-8 text-xs" asChild>
-                        <span><ImageIcon className="w-3 h-3 mr-1.5" />Image</span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-full px-4 h-8 text-xs"
+                        asChild
+                      >
+                        <span>
+                          <ImageIcon className="w-3 h-3 mr-1.5" />
+                          Image
+                        </span>
                       </Button>
                     </Label>
-                    <input id="img-wizard" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                    <input
+                      id="img-wizard"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleImageUpload}
+                    />
                   </div>
                   {layers.length > 0 && (
                     <div className="flex justify-center gap-1.5 max-w-full overflow-x-auto pb-1 scrollbar-hide">
                       {layers.map((l, i) => (
-                        <button key={l.id} onClick={() => setSelectedLayerId(l.id)}
-                          className="w-9 h-9 rounded-lg border border-border/50 bg-muted/20 flex items-center justify-center shrink-0 hover:bg-muted hover:border-primary/50 transition-all text-muted-foreground hover:text-foreground">
-                          {l.type === 'image' ? <ImageIcon className="w-4 h-4" /> : <Type className="w-4 h-4" />}
+                        <button
+                          key={l.id}
+                          onClick={() => setSelectedLayerId(l.id)}
+                          className="w-9 h-9 rounded-lg border border-border/50 bg-muted/20 flex items-center justify-center shrink-0 hover:bg-muted hover:border-primary/50 transition-all text-muted-foreground hover:text-foreground"
+                        >
+                          {l.type === "image" ? (
+                            <ImageIcon className="w-4 h-4" />
+                          ) : (
+                            <Type className="w-4 h-4" />
+                          )}
                         </button>
                       ))}
                     </div>
@@ -2363,29 +2944,42 @@ export default function ProductCustomizer() {
               ) : (
                 /* Compact Layer Editor - Popover Style */
                 (() => {
-                  const layer = layers.find(l => l.id === selectedLayerId)
-                  if (!layer) return null
+                  const layer = layers.find((l) => l.id === selectedLayerId);
+                  if (!layer) return null;
                   return (
                     <div className="bg-card/95 backdrop-blur-xl rounded-xl border border-border/50 shadow-lg p-3 space-y-2.5 animate-in fade-in slide-in-from-bottom-2">
                       {/* Header */}
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center">
-                            {layer.type === 'image' ? <ImageIcon className="w-3 h-3 text-primary" /> : <Type className="w-3 h-3 text-primary" />}
+                            {layer.type === "image" ? (
+                              <ImageIcon className="w-3 h-3 text-primary" />
+                            ) : (
+                              <Type className="w-3 h-3 text-primary" />
+                            )}
                           </div>
-                          <span className="text-[11px] font-semibold uppercase tracking-wide">{layer.type}</span>
+                          <span className="text-[11px] font-semibold uppercase tracking-wide">
+                            {layer.type}
+                          </span>
                         </div>
-                        <button onClick={() => setSelectedLayerId(null)} className="w-6 h-6 rounded-md hover:bg-muted flex items-center justify-center transition-colors">
+                        <button
+                          onClick={() => setSelectedLayerId(null)}
+                          className="w-6 h-6 rounded-md hover:bg-muted flex items-center justify-center transition-colors"
+                        >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
                       {/* Text Controls - Compact */}
-                      {layer.type === 'text' && (
+                      {layer.type === "text" && (
                         <div className="space-y-2">
                           <input
                             value={layer.content}
-                            onChange={(e) => handleLayerUpdate(layer.id, { content: e.target.value })}
+                            onChange={(e) =>
+                              handleLayerUpdate(layer.id, {
+                                content: e.target.value,
+                              })
+                            }
                             className="w-full h-8 text-xs px-2.5 rounded-lg border border-border/50 bg-background/50 focus:outline-none focus:ring-1 focus:ring-primary/50"
                             placeholder="Enter text..."
                           />
@@ -2393,24 +2987,46 @@ export default function ProductCustomizer() {
                             <input
                               type="color"
                               value={layer.color || "#000000"}
-                              onChange={(e) => handleLayerUpdate(layer.id, { color: e.target.value })}
+                              onChange={(e) =>
+                                handleLayerUpdate(layer.id, {
+                                  color: e.target.value,
+                                })
+                              }
                               className="w-7 h-7 rounded-md cursor-pointer border-0 p-0"
                             />
                             <select
                               className="flex-1 text-[11px] h-7 border border-border/50 rounded-md px-2 bg-background/50"
-                              value={layer.fontFamily || 'Arial'}
-                              onChange={(e) => handleLayerUpdate(layer.id, { fontFamily: e.target.value })}
+                              value={layer.fontFamily || "Arial"}
+                              onChange={(e) =>
+                                handleLayerUpdate(layer.id, {
+                                  fontFamily: e.target.value,
+                                })
+                              }
                             >
-                              {['Arial', 'Impact', 'Georgia', 'Courier New', 'Verdana'].map(f => (
-                                <option key={f} value={f}>{f}</option>
+                              {[
+                                "Arial",
+                                "Impact",
+                                "Georgia",
+                                "Courier New",
+                                "Verdana",
+                              ].map((f) => (
+                                <option key={f} value={f}>
+                                  {f}
+                                </option>
                               ))}
                             </select>
                             <div className="flex items-center gap-1 bg-muted/30 rounded-md px-2 h-7 min-w-[80px]">
-                              <span className="text-[10px] text-muted-foreground w-5">{layer.fontSize || 40}</span>
+                              <span className="text-[10px] text-muted-foreground w-5">
+                                {layer.fontSize || 40}
+                              </span>
                               <Slider
-                                min={16} max={100} step={4}
+                                min={16}
+                                max={100}
+                                step={4}
                                 value={[layer.fontSize || 40]}
-                                onValueChange={([v]) => handleLayerUpdate(layer.id, { fontSize: v })}
+                                onValueChange={([v]) =>
+                                  handleLayerUpdate(layer.id, { fontSize: v })
+                                }
                                 className="w-12"
                               />
                             </div>
@@ -2421,54 +3037,93 @@ export default function ProductCustomizer() {
                       {/* Transform Row - Inline */}
                       <div className="flex items-center gap-3 pt-1 border-t border-border/30">
                         <div className="flex-1 flex items-center gap-1.5">
-                          <span className="text-[9px] text-muted-foreground uppercase w-8">Scale</span>
+                          <span className="text-[9px] text-muted-foreground uppercase w-8">
+                            Scale
+                          </span>
                           <Slider
-                            min={0.2} max={2.5} step={0.1}
+                            min={0.2}
+                            max={2.5}
+                            step={0.1}
                             value={[layer.scale]}
-                            onValueChange={([v]) => handleLayerUpdate(layer.id, { scale: v })}
+                            onValueChange={([v]) =>
+                              handleLayerUpdate(layer.id, { scale: v })
+                            }
                             className="flex-1"
                           />
-                          <span className="text-[10px] font-mono w-6 text-right">{layer.scale.toFixed(1)}</span>
+                          <span className="text-[10px] font-mono w-6 text-right">
+                            {layer.scale.toFixed(1)}
+                          </span>
                         </div>
                         <div className="flex-1 flex items-center gap-1.5">
-                          <span className="text-[9px] text-muted-foreground uppercase w-6">Rot</span>
+                          <span className="text-[9px] text-muted-foreground uppercase w-6">
+                            Rot
+                          </span>
                           <Slider
-                            min={0} max={360} step={5}
+                            min={0}
+                            max={360}
+                            step={5}
                             value={[layer.rotation]}
-                            onValueChange={([v]) => handleLayerUpdate(layer.id, { rotation: v })}
+                            onValueChange={([v]) =>
+                              handleLayerUpdate(layer.id, { rotation: v })
+                            }
                             className="flex-1"
                           />
-                          <span className="text-[10px] font-mono w-7 text-right">{Math.round(layer.rotation)}°</span>
+                          <span className="text-[10px] font-mono w-7 text-right">
+                            {Math.round(layer.rotation)}°
+                          </span>
                         </div>
                       </div>
 
                       {/* Delete Button - Compact */}
                       <button
-                        onClick={() => { removeLayer(layer.id); setSelectedLayerId(null) }}
+                        onClick={() => {
+                          removeLayer(layer.id);
+                          setSelectedLayerId(null);
+                        }}
                         className="w-full h-7 rounded-md bg-destructive/10 hover:bg-destructive/20 text-destructive text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Trash2 className="w-3 h-3" /> Remove
                       </button>
                     </div>
-                  )
+                  );
                 })()
               )}
             </div>
           )}
 
           {/* EXPORT STEP */}
-          {currentStep.id === 'export' && (
+          {currentStep.id === "export" && (
             <div className="space-y-3">
-              <p className="text-xs text-muted-foreground text-center">Export your finished design</p>
+              <p className="text-xs text-muted-foreground text-center">
+                Export your finished design
+              </p>
               <div className="flex items-center justify-center gap-3 md:gap-4 flex-wrap">
-                <Button onClick={handleExportImage} variant="outline" className="rounded-full px-4 md:px-6 h-10">
-                  <Download className="w-4 h-4 mr-2" />4K Image
+                <Button
+                  onClick={handleExportImage}
+                  variant="outline"
+                  className="rounded-full px-4 md:px-6 h-10"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  4K Image
                 </Button>
-                <Button onClick={handleExportVideo} variant="outline" className="rounded-full px-4 md:px-6 h-10">
-                  <Video className="w-4 h-4 mr-2" />360° Video
+                <Button
+                  onClick={handleExportVideo}
+                  variant="outline"
+                  className="rounded-full px-4 md:px-6 h-10"
+                >
+                  <Video className="w-4 h-4 mr-2" />
+                  360° Video
                 </Button>
-                <Button onClick={handleAddToCart} disabled={isAddingToCart} className="rounded-full px-4 md:px-6 h-10">
-                  {isAddingToCart ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <ShoppingCart className="w-4 h-4 mr-2" />}
+                <Button
+                  onClick={handleAddToCart}
+                  disabled={isAddingToCart}
+                  className="rounded-full px-4 md:px-6 h-10"
+                >
+                  {isAddingToCart ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <ShoppingCart className="w-4 h-4 mr-2" />
+                  )}
                   Add to Cart
                 </Button>
               </div>
@@ -2482,8 +3137,11 @@ export default function ProductCustomizer() {
           <div className="flex-1 flex items-center justify-start z-10">
             <div className="hidden sm:flex items-center gap-1">
               {STEPS.map((step, i) => (
-                <button key={step.id} onClick={() => setStepIndex(i)}
-                  className={`px-2 py-1 rounded-full text-[10px] transition-all ${stepIndex === i ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'}`}>
+                <button
+                  key={step.id}
+                  onClick={() => setStepIndex(i)}
+                  className={`px-2 py-1 rounded-full text-[10px] transition-all ${stepIndex === i ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground"}`}
+                >
                   {step.label}
                 </button>
               ))}
@@ -2495,71 +3153,117 @@ export default function ProductCustomizer() {
 
           {/* Center: Step Navigation (Absolute Centered) */}
           <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-3 md:gap-6 z-20">
-            <button onClick={prevStep} disabled={stepIndex === 0}
-              className={`w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full border border-border/50 hover:bg-muted transition-all ${stepIndex === 0 ? 'opacity-30 cursor-not-allowed' : ''}`}>
+            <button
+              onClick={prevStep}
+              disabled={stepIndex === 0}
+              className={`w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full border border-border/50 hover:bg-muted transition-all ${stepIndex === 0 ? "opacity-30 cursor-not-allowed" : ""}`}
+            >
               <ChevronLeft className="w-4 h-4 md:w-5 md:h-5" />
             </button>
             <div className="text-center min-w-[80px] md:min-w-[100px]">
-              <p className="text-xs md:text-sm font-medium">{currentStep.label}</p>
-              <p className="text-[9px] md:text-[10px] text-muted-foreground">{stepIndex + 1} of {STEPS.length}</p>
+              <p className="text-xs md:text-sm font-medium">
+                {currentStep.label}
+              </p>
+              <p className="text-[9px] md:text-[10px] text-muted-foreground">
+                {stepIndex + 1} of {STEPS.length}
+              </p>
             </div>
-            <button onClick={nextStep} disabled={stepIndex === STEPS.length - 1}
-              className={`w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full border border-border/50 hover:bg-muted transition-all ${stepIndex === STEPS.length - 1 ? 'opacity-30 cursor-not-allowed' : ''}`}>
+            <button
+              onClick={nextStep}
+              disabled={stepIndex === STEPS.length - 1}
+              className={`w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full border border-border/50 hover:bg-muted transition-all ${stepIndex === STEPS.length - 1 ? "opacity-30 cursor-not-allowed" : ""}`}
+            >
               <ChevronRight className="w-4 h-4 md:w-5 md:h-5" />
             </button>
           </div>
 
           {/* Right: Menu Button */}
           <div className="flex-1 flex items-center justify-end z-10">
-            <button onClick={() => setShowMenu(!showMenu)} className="flex items-center gap-1 px-2 md:px-3 py-1.5 md:py-2 rounded-full hover:bg-muted border border-border/50">
+            <button
+              onClick={() => setShowMenu(!showMenu)}
+              className="flex items-center gap-1 px-2 md:px-3 py-1.5 md:py-2 rounded-full hover:bg-muted border border-border/50"
+            >
               <Menu className="w-4 h-4" />
               <span className="text-xs md:text-sm hidden sm:inline">Menu</span>
             </button>
           </div>
         </div>
-
       </div>
 
       {/* Compact Menu Popover (Fixed Position) */}
-      {
-        showMenu && (
-          <div className="fixed bottom-48 right-4 md:right-8 lg:right-16 z-[60] w-72 bg-card/95 backdrop-blur-xl rounded-2xl border border-border/50 shadow-2xl overflow-hidden animate-in slide-in-from-bottom-2 fade-in">
-            <div className="p-2 space-y-1">
-              {STEPS.map((step, i) => (
-                <button key={step.id} onClick={() => { setStepIndex(i); setShowMenu(false); }}
-                  className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between transition-colors ${stepIndex === i ? 'bg-primary/10 text-primary font-medium' : 'hover:bg-muted text-muted-foreground'}`}>
-                  <span className="text-sm">{step.label}</span>
-                  {stepIndex === i && <div className="w-1.5 h-1.5 rounded-full bg-primary" />}
-                </button>
+      {showMenu && (
+        <div className="fixed bottom-48 right-4 md:right-8 lg:right-16 z-[60] w-72 bg-card/95 backdrop-blur-xl rounded-2xl border border-border/50 shadow-2xl overflow-hidden animate-in slide-in-from-bottom-2 fade-in">
+          <div className="p-2 space-y-1">
+            {STEPS.map((step, i) => (
+              <button
+                key={step.id}
+                onClick={() => {
+                  setStepIndex(i);
+                  setShowMenu(false);
+                }}
+                className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between transition-colors ${stepIndex === i ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}
+              >
+                <span className="text-sm">{step.label}</span>
+                {stepIndex === i && (
+                  <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div className="px-3 py-2 border-t border-border/10">
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-2">
+              Live Rates (1 USD)
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                "EUR",
+                "GBP",
+                "JPY",
+                "CAD",
+                "AUD",
+                "CHF",
+                "CNY",
+                "INR",
+                "SGD",
+                "KRW",
+              ].map((c) => (
+                <div
+                  key={c}
+                  className="bg-muted/30 rounded px-2 py-1.5 flex items-center justify-between"
+                >
+                  <span className="text-[10px] font-bold text-muted-foreground">
+                    {c}
+                  </span>
+                  {liveRates[c] ? (
+                    <span className="text-xs font-medium tabular-nums">
+                      {liveRates[c]}
+                    </span>
+                  ) : (
+                    <Skeleton className="h-3 w-12 bg-muted-foreground/20 rounded-sm" />
+                  )}
+                </div>
               ))}
             </div>
-
-            <div className="px-3 py-2 border-t border-border/10">
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-2">Live Rates (1 USD)</p>
-              <div className="grid grid-cols-2 gap-2">
-                {["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "SGD", "KRW"].map(c => (
-                  <div key={c} className="bg-muted/30 rounded px-2 py-1.5 flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-muted-foreground">{c}</span>
-                    {liveRates[c] ? (
-                      <span className="text-xs font-medium tabular-nums">{liveRates[c]}</span>
-                    ) : (
-                      <Skeleton className="h-3 w-12 bg-muted-foreground/20 rounded-sm" />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="p-2 border-t border-border/10 bg-muted/20">
-              <Button onClick={handleAddToCart} disabled={isAddingToCart} size="sm" className="w-full rounded-xl h-10 font-medium">
-                {isAddingToCart ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <ShoppingCart className="w-4 h-4 mr-2" />}
-                Checkout • {formatPrice(basePrice, locale)}
-              </Button>
-            </div>
           </div>
-        )
-      }
 
+          <div className="p-2 border-t border-border/10 bg-muted/20">
+            <Button
+              onClick={handleAddToCart}
+              disabled={isAddingToCart}
+              size="sm"
+              className="w-full rounded-xl h-10 font-medium"
+            >
+              {isAddingToCart ? (
+                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+              ) : (
+                <ShoppingCart className="w-4 h-4 mr-2" />
+              )}
+              Checkout • {formatPrice(basePrice, locale)}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Hidden Texture Editor for generating canvas */}
       <div className="absolute top-0 left-0 opacity-0 pointer-events-none w-0 h-0 overflow-hidden">
@@ -2574,12 +3278,14 @@ export default function ProductCustomizer() {
           uvOverlayUrl={uvOverlayUrl || undefined}
         />
       </div>
-    </div >
-  )
+    </div>
+  );
 }
 
 useGLTF.preload("/assets/3d/duck-draco.glb", true, true, (loader) => {
-  const dracoLoader = new DRACOLoader()
-  dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.7/")
-    ; (loader as any).setDRACOLoader(dracoLoader)
-})
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath(
+    "https://www.gstatic.com/draco/versioned/decoders/1.5.7/",
+  );
+  (loader as any).setDRACOLoader(dracoLoader);
+});

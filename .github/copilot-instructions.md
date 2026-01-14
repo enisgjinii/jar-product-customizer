@@ -1,6 +1,7 @@
 # Copilot instructions (jar-product-customizer)
 
 ## Big picture
+
 - Next.js App Router app. Entry is `app/page.tsx` which renders the client component `components/product-customizer.tsx` inside a `<Suspense>`.
 - Most UI + state lives in `components/product-customizer.tsx` (large, client-only). It drives:
   - 3D rendering via `@react-three/fiber` + `@react-three/drei` and `three`.
@@ -8,12 +9,14 @@
   - Server Actions in `app/actions/*` for models, currency, location, cart.
 
 ## Commands / workflows
+
 - Install: `pnpm install`
 - Dev: `pnpm dev`
 - Build: `pnpm build`
 - Lint: `pnpm lint`
 
 ## Key conventions & patterns
+
 - Path alias: use `@/…` (see `tsconfig.json` paths).
 - Client vs server:
   - UI components use `"use client"` (e.g. `components/product-customizer.tsx`, `components/texture-editor.tsx`).
@@ -29,6 +32,7 @@
   - `components/layer-3d-controls.tsx` renders in-scene controls via `<Html>` overlay (move/rotate/duplicate/delete callbacks).
 
 ## Integrations / config
+
 - Shopify cart integration:
   - Server action `app/actions/cart.ts` formats customization payloads using `lib/shopify-integration.ts`.
   - Live Shopify calls are conditional on `SHOPIFY_STORE_DOMAIN` + `SHOPIFY_STOREFRONT_TOKEN` being set; otherwise it logs and returns a “demo” success response.
@@ -38,6 +42,7 @@
   - Prefer wiring keys through environment variables when touching this area; don’t introduce new committed secrets.
 
 ## Repo-specific gotchas
+
 - `next.config.mjs` sets `reactStrictMode: false` (to avoid double-mount behavior in 3D) and `typescript.ignoreBuildErrors: true`.
   - Don’t rely on `next build` to catch type errors; keep TypeScript changes conservative and check editor diagnostics.
 - Asset caching headers are configured for `/assets/3d/*.(glb|gltf)`; most current models are served from `/DRAM Download Dec 27 2025/...`.

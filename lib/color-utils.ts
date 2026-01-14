@@ -1,15 +1,15 @@
 // Color utility functions for recommendations and analysis
 
 interface ColorMatch {
-  color: string
-  name: string
-  harmony: "primary" | "complementary" | "analogous" | "triadic"
+  color: string;
+  name: string;
+  harmony: "primary" | "complementary" | "analogous" | "triadic";
 }
 
 interface ColorRecommendation {
-  season: string
-  colors: string[]
-  description: string
+  season: string;
+  colors: string[];
+  description: string;
 }
 
 // Color name database
@@ -56,7 +56,7 @@ export const COLOR_NAMES: Record<string, string> = {
   "#4B5563": "Dark Gray",
   "#2D3748": "Charcoal",
   "#000000": "Black",
-}
+};
 
 // Season-based color recommendations
 export const SEASONAL_PALETTES: ColorRecommendation[] = [
@@ -104,7 +104,7 @@ export const SEASONAL_PALETTES: ColorRecommendation[] = [
     ],
     description: "Cool sophisticated tones for winter elegance",
   },
-]
+];
 
 // Material-specific color recommendations
 export const MATERIAL_COLOR_RECOMMENDATIONS: Record<string, string[]> = {
@@ -129,7 +129,7 @@ export const MATERIAL_COLOR_RECOMMENDATIONS: Record<string, string[]> = {
     "#FF4500", // Orange Red
     "#32CD32", // Lime Green
   ],
-}
+};
 
 // Brand color palettes
 export const BRAND_PALETTES: Record<string, string[]> = {
@@ -140,130 +140,132 @@ export const BRAND_PALETTES: Record<string, string[]> = {
   tesla: ["#E82127", "#000000", "#FFFFFF"],
   premium: ["#FFD700", "#C0C0C0", "#000000", "#FFFFFF"],
   luxury: ["#2D1810", "#8B7355", "#D4AF37", "#FFFFFF"],
-}
+};
 
 // Accessibility contrast checker
 export function getContrastRatio(hex1: string, hex2: string): number {
   const getLuminance = (hex: string) => {
-    const rgb = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
-    if (!rgb) return 0
+    const rgb = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    if (!rgb) return 0;
 
-    const [, r, g, b] = rgb
+    const [, r, g, b] = rgb;
     const [rs, gs, bs] = [r, g, b].map((x) => {
-      const n = parseInt(x, 16) / 255
-      return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4)
-    })
+      const n = parseInt(x, 16) / 255;
+      return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
+    });
 
-    return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs
-  }
+    return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
+  };
 
-  const l1 = getLuminance(hex1)
-  const l2 = getLuminance(hex2)
-  const lighter = Math.max(l1, l2)
-  const darker = Math.min(l1, l2)
+  const l1 = getLuminance(hex1);
+  const l2 = getLuminance(hex2);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
 
-  return (lighter + 0.05) / (darker + 0.05)
+  return (lighter + 0.05) / (darker + 0.05);
 }
 
 // Check WCAG compliance
 export function checkWCAGCompliance(
   foreground: string,
-  background: string
+  background: string,
 ): { level: "AAA" | "AA" | "FAIL"; ratio: number } {
-  const ratio = getContrastRatio(foreground, background)
+  const ratio = getContrastRatio(foreground, background);
 
-  if (ratio >= 7) return { level: "AAA", ratio }
-  if (ratio >= 4.5) return { level: "AA", ratio }
-  return { level: "FAIL", ratio }
+  if (ratio >= 7) return { level: "AAA", ratio };
+  if (ratio >= 4.5) return { level: "AA", ratio };
+  return { level: "FAIL", ratio };
 }
 
 // Get recommended text color for background
 export function getTextColorForBackground(backgroundColor: string): string {
-  const aRatio = getContrastRatio(backgroundColor, "#FFFFFF")
-  const bRatio = getContrastRatio(backgroundColor, "#000000")
+  const aRatio = getContrastRatio(backgroundColor, "#FFFFFF");
+  const bRatio = getContrastRatio(backgroundColor, "#000000");
 
-  return bRatio > aRatio ? "#000000" : "#FFFFFF"
+  return bRatio > aRatio ? "#000000" : "#FFFFFF";
 }
 
 // Generate color shades
 export function generateShades(hex: string, steps: number = 5): string[] {
-  const shades: string[] = []
-  const rgb = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
-  if (!rgb) return shades
+  const shades: string[] = [];
+  const rgb = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  if (!rgb) return shades;
 
-  const [, r, g, b] = rgb.map((x) => parseInt(x, 16))
+  const [, r, g, b] = rgb.map((x) => parseInt(x, 16));
 
   for (let i = 1; i <= steps; i++) {
-    const factor = i / steps
+    const factor = i / steps;
     const shade = {
       r: Math.round(r + (0 - r) * factor),
       g: Math.round(g + (0 - g) * factor),
       b: Math.round(b + (0 - b) * factor),
-    }
-    const hex = "#" +
+    };
+    const hex =
+      "#" +
       [shade.r, shade.g, shade.b]
         .map((x) => x.toString(16).padStart(2, "0"))
         .join("")
-        .toUpperCase()
-    shades.push(hex)
+        .toUpperCase();
+    shades.push(hex);
   }
 
-  return shades
+  return shades;
 }
 
 // Generate tints
 export function generateTints(hex: string, steps: number = 5): string[] {
-  const tints: string[] = []
-  const rgb = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
-  if (!rgb) return tints
+  const tints: string[] = [];
+  const rgb = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  if (!rgb) return tints;
 
-  const [, r, g, b] = rgb.map((x) => parseInt(x, 16))
+  const [, r, g, b] = rgb.map((x) => parseInt(x, 16));
 
   for (let i = 1; i <= steps; i++) {
-    const factor = i / steps
+    const factor = i / steps;
     const tint = {
       r: Math.round(r + (255 - r) * factor),
       g: Math.round(g + (255 - g) * factor),
       b: Math.round(b + (255 - b) * factor),
-    }
-    const hex = "#" +
+    };
+    const hex =
+      "#" +
       [tint.r, tint.g, tint.b]
         .map((x) => x.toString(16).padStart(2, "0"))
         .join("")
-        .toUpperCase()
-    tints.push(hex)
+        .toUpperCase();
+    tints.push(hex);
   }
 
-  return tints
+  return tints;
 }
 
 // Determine if color is light or dark
 export function isLightColor(hex: string): boolean {
-  const rgb = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
-  if (!rgb) return false
+  const rgb = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  if (!rgb) return false;
 
-  const [, r, g, b] = rgb.map((x) => parseInt(x, 16))
-  const brightness = (r * 299 + g * 587 + b * 114) / 1000
+  const [, r, g, b] = rgb.map((x) => parseInt(x, 16));
+  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
 
-  return brightness > 128
+  return brightness > 128;
 }
 
 // Get color recommendations based on base color
 export function getColorRecommendations(baseColor: string): {
-  palette: string[]
-  description: string
+  palette: string[];
+  description: string;
 } {
-  const isLight = isLightColor(baseColor)
-  const shades = generateShades(baseColor, 3)
-  const tints = generateTints(baseColor, 3)
+  const isLight = isLightColor(baseColor);
+  const shades = generateShades(baseColor, 3);
+  const tints = generateTints(baseColor, 3);
 
   // Deduplicate colors while preserving order
-  const uniqueColors = Array.from(new Set([baseColor, ...shades, ...tints]))
+  const uniqueColors = Array.from(new Set([baseColor, ...shades, ...tints]));
 
   return {
     palette: uniqueColors.slice(0, 8),
     description: isLight
       ? "Light base - pairs well with darker accents"
       : "Dark base - pairs well with lighter accents",
-  }
+  };
 }

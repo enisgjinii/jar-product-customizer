@@ -1,26 +1,26 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Label } from "@/components/ui/label"
-import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Plus, Trash2, Copy, Check, Star } from "lucide-react"
+import { useState } from "react";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Plus, Trash2, Copy, Check, Star } from "lucide-react";
 
 interface PaletteColor {
-  name: string
-  hex: string
-  isFavorite?: boolean
+  name: string;
+  hex: string;
+  isFavorite?: boolean;
 }
 
 interface ColorPaletteManagerProps {
-  colors: PaletteColor[]
-  onAddColor?: (color: PaletteColor) => void
-  onRemoveColor?: (hex: string) => void
-  onToggleFavorite?: (hex: string) => void
-  onSelectColor: (color: string) => void
-  title?: string
-  showFavorites?: boolean
+  colors: PaletteColor[];
+  onAddColor?: (color: PaletteColor) => void;
+  onRemoveColor?: (hex: string) => void;
+  onToggleFavorite?: (hex: string) => void;
+  onSelectColor: (color: string) => void;
+  title?: string;
+  showFavorites?: boolean;
 }
 
 export function ColorPaletteManager({
@@ -32,10 +32,10 @@ export function ColorPaletteManager({
   title = "Custom Palette",
   showFavorites = true,
 }: ColorPaletteManagerProps) {
-  const [newColorName, setNewColorName] = useState("")
-  const [newColorHex, setNewColorHex] = useState("#ffffff")
-  const [copied, setCopied] = useState<string | null>(null)
-  const [showAddForm, setShowAddForm] = useState(false)
+  const [newColorName, setNewColorName] = useState("");
+  const [newColorHex, setNewColorHex] = useState("#ffffff");
+  const [copied, setCopied] = useState<string | null>(null);
+  const [showAddForm, setShowAddForm] = useState(false);
 
   const handleAddColor = () => {
     if (newColorName.trim() && newColorHex) {
@@ -43,21 +43,21 @@ export function ColorPaletteManager({
         name: newColorName.trim(),
         hex: newColorHex,
         isFavorite: false,
-      })
-      setNewColorName("")
-      setNewColorHex("#ffffff")
-      setShowAddForm(false)
+      });
+      setNewColorName("");
+      setNewColorHex("#ffffff");
+      setShowAddForm(false);
     }
-  }
+  };
 
   const handleCopy = (hex: string) => {
-    navigator.clipboard.writeText(hex)
-    setCopied(hex)
-    setTimeout(() => setCopied(null), 2000)
-  }
+    navigator.clipboard.writeText(hex);
+    setCopied(hex);
+    setTimeout(() => setCopied(null), 2000);
+  };
 
-  const favoriteColors = colors.filter((c) => c.isFavorite)
-  const regularColors = colors.filter((c) => !c.isFavorite)
+  const favoriteColors = colors.filter((c) => c.isFavorite);
+  const regularColors = colors.filter((c) => !c.isFavorite);
 
   return (
     <div className="space-y-4">
@@ -123,7 +123,9 @@ export function ColorPaletteManager({
       {/* Favorite Colors Section */}
       {showFavorites && favoriteColors.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-muted-foreground">Favorites</p>
+          <p className="text-xs font-semibold text-muted-foreground">
+            Favorites
+          </p>
           <div className="grid grid-cols-4 gap-2">
             {favoriteColors.map((color) => (
               <div key={color.hex} className="group">
@@ -148,7 +150,9 @@ export function ColorPaletteManager({
       {regularColors.length > 0 && (
         <div className="space-y-2">
           {showFavorites && favoriteColors.length > 0 && (
-            <p className="text-xs font-semibold text-muted-foreground">Palette</p>
+            <p className="text-xs font-semibold text-muted-foreground">
+              Palette
+            </p>
           )}
           <div className="space-y-2">
             {regularColors.map((color) => (
@@ -175,7 +179,9 @@ export function ColorPaletteManager({
                       size="sm"
                       onClick={() => onToggleFavorite(color.hex)}
                       className="h-7 w-7 p-0"
-                      title={color.isFavorite ? "Remove favorite" : "Add favorite"}
+                      title={
+                        color.isFavorite ? "Remove favorite" : "Add favorite"
+                      }
                     >
                       <Star
                         className={`w-3.5 h-3.5 ${
@@ -218,10 +224,12 @@ export function ColorPaletteManager({
       {colors.length === 0 && (
         <div className="text-center py-6 text-muted-foreground">
           <p className="text-sm">
-            {onAddColor ? "No colors yet. Add one to get started!" : "No colors available"}
+            {onAddColor
+              ? "No colors yet. Add one to get started!"
+              : "No colors available"}
           </p>
         </div>
       )}
     </div>
-  )
+  );
 }

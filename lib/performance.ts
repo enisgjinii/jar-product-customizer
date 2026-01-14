@@ -5,68 +5,71 @@
 
 // Performance Monitoring
 export class PerformanceMonitor {
-  private metrics: Map<string, number[]> = new Map()
+  private metrics: Map<string, number[]> = new Map();
 
   /**
    * Start measuring performance for a specific operation
    */
   start(label: string): () => void {
-    const startTime = performance.now()
+    const startTime = performance.now();
     return () => {
-      const endTime = performance.now()
-      const duration = endTime - startTime
+      const endTime = performance.now();
+      const duration = endTime - startTime;
 
       if (!this.metrics.has(label)) {
-        this.metrics.set(label, [])
+        this.metrics.set(label, []);
       }
 
-      this.metrics.get(label)!.push(duration)
+      this.metrics.get(label)!.push(duration);
 
-      console.debug(`[Performance] ${label}: ${duration.toFixed(2)}ms`)
-    }
+      console.debug(`[Performance] ${label}: ${duration.toFixed(2)}ms`);
+    };
   }
 
   /**
    * Get average time for an operation
    */
   getAverage(label: string): number {
-    const times = this.metrics.get(label) || []
-    if (times.length === 0) return 0
-    return times.reduce((a, b) => a + b, 0) / times.length
+    const times = this.metrics.get(label) || [];
+    if (times.length === 0) return 0;
+    return times.reduce((a, b) => a + b, 0) / times.length;
   }
 
   /**
    * Generate performance report
    */
-  report(): Record<string, { average: number; min: number; max: number; count: number }> {
-    const report: Record<string, any> = {}
+  report(): Record<
+    string,
+    { average: number; min: number; max: number; count: number }
+  > {
+    const report: Record<string, any> = {};
 
     this.metrics.forEach((times, label) => {
       report[label] = {
         average: this.getAverage(label),
         min: Math.min(...times),
         max: Math.max(...times),
-        count: times.length
-      }
-    })
+        count: times.length,
+      };
+    });
 
-    return report
+    return report;
   }
 }
 
 // Web Vitals Monitoring
 export function setupWebVitals(): void {
-  if (typeof window === "undefined") return
+  if (typeof window === "undefined") return;
 
   // Largest Contentful Paint
   if ("PerformanceObserver" in window) {
     try {
       const observer = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          console.debug("[Web Vitals] LCP:", entry.startTime)
+          console.debug("[Web Vitals] LCP:", entry.startTime);
         }
-      })
-      observer.observe({ type: "largest-contentful-paint", buffered: true })
+      });
+      observer.observe({ type: "largest-contentful-paint", buffered: true });
     } catch (e) {
       // Observer not supported
     }
@@ -77,10 +80,10 @@ export function setupWebVitals(): void {
     try {
       const observer = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          console.debug("[Web Vitals] FID:", (entry as any).processingDuration)
+          console.debug("[Web Vitals] FID:", (entry as any).processingDuration);
         }
-      })
-      observer.observe({ type: "first-input", buffered: true })
+      });
+      observer.observe({ type: "first-input", buffered: true });
     } catch (e) {
       // Observer not supported
     }
@@ -90,30 +93,31 @@ export function setupWebVitals(): void {
 // Memory Usage Monitoring
 export function monitorMemoryUsage(): void {
   if (!("memory" in performance)) {
-    console.warn("Memory monitoring not supported in this browser")
-    return
+    console.warn("Memory monitoring not supported in this browser");
+    return;
   }
 
-  const memory = (performance as any).memory
+  const memory = (performance as any).memory;
   console.debug("[Memory]", {
     usedJSHeapSize: `${(memory.usedJSHeapSize / 1048576).toFixed(2)} MB`,
     totalJSHeapSize: `${(memory.totalJSHeapSize / 1048576).toFixed(2)} MB`,
     jsHeapSizeLimit: `${(memory.jsHeapSizeLimit / 1048576).toFixed(2)} MB`,
-    percentageUsed: ((memory.usedJSHeapSize / memory.jsHeapSizeLimit) * 100).toFixed(2) + "%"
-  })
+    percentageUsed:
+      ((memory.usedJSHeapSize / memory.jsHeapSizeLimit) * 100).toFixed(2) + "%",
+  });
 }
 
 // Canvas Performance Test
 export class CanvasPerformanceTest {
-  private canvas: HTMLCanvasElement
-  private ctx: CanvasRenderingContext2D
-  private frameCount = 0
-  private fps = 0
-  private lastTime = 0
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private frameCount = 0;
+  private fps = 0;
+  private lastTime = 0;
 
   constructor(canvasSelector: string) {
-    this.canvas = document.querySelector(canvasSelector) as HTMLCanvasElement
-    this.ctx = this.canvas.getContext("2d")!
+    this.canvas = document.querySelector(canvasSelector) as HTMLCanvasElement;
+    this.ctx = this.canvas.getContext("2d")!;
   }
 
   /**
@@ -122,39 +126,39 @@ export class CanvasPerformanceTest {
   startFPSCounter(): void {
     const update = (currentTime: number) => {
       if (this.lastTime === 0) {
-        this.lastTime = currentTime
+        this.lastTime = currentTime;
       }
 
-      const deltaTime = currentTime - this.lastTime
-      this.lastTime = currentTime
-      this.frameCount++
+      const deltaTime = currentTime - this.lastTime;
+      this.lastTime = currentTime;
+      this.frameCount++;
 
       if (deltaTime >= 1000) {
-        this.fps = this.frameCount
-        this.frameCount = 0
-        this.lastTime = currentTime
+        this.fps = this.frameCount;
+        this.frameCount = 0;
+        this.lastTime = currentTime;
       }
 
-      requestAnimationFrame(update)
-    }
+      requestAnimationFrame(update);
+    };
 
-    requestAnimationFrame(update)
+    requestAnimationFrame(update);
   }
 
   /**
    * Get current FPS
    */
   getFPS(): number {
-    return this.fps
+    return this.fps;
   }
 
   /**
    * Draw FPS counter on canvas
    */
   drawFPSCounter(): void {
-    this.ctx.fillStyle = "#000000"
-    this.ctx.font = "16px Arial"
-    this.ctx.fillText(`FPS: ${this.fps}`, 10, 30)
+    this.ctx.fillStyle = "#000000";
+    this.ctx.font = "16px Arial";
+    this.ctx.fillText(`FPS: ${this.fps}`, 10, 30);
   }
 }
 
@@ -201,24 +205,24 @@ export const THREE_OPTIMIZATION_TIPS = `
    - Use appropriate FOV
    - Implement camera culling
    - Cache projection matrix
-`
+`;
 
 // Bundle Size Analysis
 export const BUNDLE_SIZE_TARGETS = {
   "3d-libraries": {
     "three.js": "500KB",
     "@react-three/fiber": "50KB",
-    "@react-three/drei": "100KB"
+    "@react-three/drei": "100KB",
   },
   "ui-components": {
     "radix-ui": "150KB",
-    "tailwindcss": "50KB"
+    tailwindcss: "50KB",
   },
-  "utilities": {
-    "all-other": "200KB"
+  utilities: {
+    "all-other": "200KB",
   },
-  "total": "1.1MB (gzipped: ~300KB)"
-}
+  total: "1.1MB (gzipped: ~300KB)",
+};
 
 // Performance Checklist
 export const PERFORMANCE_CHECKLIST = `
@@ -238,78 +242,80 @@ PRE-PRODUCTION CHECKLIST:
 - [ ] Cache headers configured
 - [ ] CDN enabled for assets
 - [ ] Service worker configured
-`
+`;
 
 // Load Testing Scenarios
 export const LOAD_TEST_SCENARIOS = [
   {
     name: "Light Load",
     description: "1-10 concurrent users",
-    expectedResponse: "< 200ms"
+    expectedResponse: "< 200ms",
   },
   {
     name: "Medium Load",
     description: "10-100 concurrent users",
-    expectedResponse: "< 500ms"
+    expectedResponse: "< 500ms",
   },
   {
     name: "High Load",
     description: "100-1000 concurrent users",
-    expectedResponse: "< 1000ms"
+    expectedResponse: "< 1000ms",
   },
   {
     name: "Peak Load",
     description: "1000+ concurrent users",
-    expectedResponse: "< 2000ms"
-  }
-]
+    expectedResponse: "< 2000ms",
+  },
+];
 
 // Performance Budget
 export const PERFORMANCE_BUDGET = {
-  "JavaScript": {
+  JavaScript: {
     target: "150KB",
-    critical: true
+    critical: true,
   },
-  "CSS": {
+  CSS: {
     target: "50KB",
-    critical: true
+    critical: true,
   },
-  "Images": {
+  Images: {
     target: "500KB",
-    critical: false
+    critical: false,
   },
-  "Fonts": {
+  Fonts: {
     target: "100KB",
-    critical: false
+    critical: false,
   },
-  "Total": {
+  Total: {
     target: "800KB",
-    critical: true
-  }
-}
+    critical: true,
+  },
+};
 
 // Network Performance Simulation
-export async function simulateSlowNetwork(fn: () => Promise<any>): Promise<any> {
-  const start = performance.now()
+export async function simulateSlowNetwork(
+  fn: () => Promise<any>,
+): Promise<any> {
+  const start = performance.now();
 
   // Simulate 3G speed (1.6 Mbps)
-  const delay = Math.random() * 500 + 200
+  const delay = Math.random() * 500 + 200;
 
-  await new Promise(resolve => setTimeout(resolve, delay))
+  await new Promise((resolve) => setTimeout(resolve, delay));
 
-  const result = await fn()
+  const result = await fn();
 
-  const elapsed = performance.now() - start
-  console.debug(`[Network Simulation] Elapsed: ${elapsed.toFixed(2)}ms`)
+  const elapsed = performance.now() - start;
+  console.debug(`[Network Simulation] Elapsed: ${elapsed.toFixed(2)}ms`);
 
-  return result
+  return result;
 }
 
 // CPU Profiling Helper
 export function profileCPU(fn: () => void, label: string): void {
-  console.profile(label)
-  fn()
-  console.profileEnd(label)
+  console.profile(label);
+  fn();
+  console.profileEnd(label);
 }
 
 // Export all monitoring utilities
@@ -319,5 +325,5 @@ export const PerformanceTools = {
   monitorMemoryUsage,
   CanvasPerformanceTest,
   simulateSlowNetwork,
-  profileCPU
-}
+  profileCPU,
+};

@@ -5,9 +5,11 @@
 This comprehensive color enhancement brings enterprise-grade color selection and management to your 3D product customizer.
 
 ### 1. **Advanced Color Picker** 🎨
+
 Located in the Color tab, the Advanced Color Picker provides multiple ways to select colors:
 
 #### Features:
+
 - **Native Color Input**: Standard browser color picker
 - **Hex Input**: Direct hex code entry with validation
 - **RGB Sliders**: Fine-tune Red, Green, Blue values (0-255)
@@ -16,6 +18,7 @@ Located in the Color tab, the Advanced Color Picker provides multiple ways to se
 - **Color Name Detection**: Automatic naming of recognized colors
 
 #### Usage:
+
 ```tsx
 <AdvancedColorPicker
   value={currentColor}
@@ -25,6 +28,7 @@ Located in the Color tab, the Advanced Color Picker provides multiple ways to se
 ```
 
 ### 2. **Color Harmony System** 🌈
+
 Automatically generate harmonious color combinations:
 
 - **Primary Color**: Your selected base color
@@ -33,24 +37,28 @@ Automatically generate harmonious color combinations:
 - **Quick Access**: One-click apply harmony colors
 
 #### How It Works:
+
 ```tsx
 // Complementary color is automatically calculated
-const complementary = generateComplementary("#FF6B6B") // Returns opposite color
+const complementary = generateComplementary("#FF6B6B"); // Returns opposite color
 
 // Analogous colors for palette suggestions
-const analogous = generateAnalogous("#FF6B6B") // Returns 2 colors ±30°
+const analogous = generateAnalogous("#FF6B6B"); // Returns 2 colors ±30°
 ```
 
 ### 3. **Color History & Saved Colors** 📋
+
 Persistent color management across sessions:
 
 #### Color History:
+
 - Last 12 colors automatically saved to localStorage
 - Quick access to recently used colors
 - Displays as small swatches at the bottom of picker
 - No manual management needed
 
 #### Saved Colors:
+
 - Manually save favorite colors with heart icon
 - Up to 12 saved colors
 - Remove individual colors with trash icon
@@ -58,15 +66,18 @@ Persistent color management across sessions:
 - Quick access in "Saved" tab
 
 #### Storage Location:
+
 ```javascript
-localStorage.getItem("colorHistory")  // JSON array of hex colors
-localStorage.getItem("savedColors")   // JSON array of saved hex colors
+localStorage.getItem("colorHistory"); // JSON array of hex colors
+localStorage.getItem("savedColors"); // JSON array of saved hex colors
 ```
 
 ### 4. **Gradient Color Support** 🌅
+
 Apply multi-color gradients to your product models:
 
 #### Features:
+
 - **Multiple Color Stops**: Add unlimited color stops
 - **Position Control**: Adjust position of each stop (0-100%)
 - **Angle Control**: Set gradient direction (0-360°)
@@ -74,6 +85,7 @@ Apply multi-color gradients to your product models:
 - **Real-time Preview**: See gradient updates instantly
 
 #### Usage:
+
 ```tsx
 const gradient = {
   stops: [
@@ -87,28 +99,33 @@ const gradient = {
 ```
 
 #### Preset Gradients:
+
 - **Sunset**: Warm orange to yellow
 - **Ocean**: Deep blue to bright blue
 - **Forest**: Dark green to light green
 - **Purple**: Purple to violet
 
 ### 5. **Color Recommendations Engine** 💡
+
 Intelligent color suggestions based on your selection and material type:
 
 #### Recommendation Modes:
 
 **Recommendations Tab:**
+
 - Auto-generated palette based on selected color
 - Material-specific suggestions (Metallic, Matte, Glossy)
 - Shades and tints automatically generated
 
 **Seasonal Palettes:**
+
 - Spring: Fresh pastel colors
 - Summer: Bold vibrant colors
 - Autumn: Warm earth tones
 - Winter: Cool sophisticated tones
 
 **Brand Palettes:**
+
 - Apple: Minimalist blacks and grays
 - Google: Iconic primary colors
 - Adobe: Bold reds
@@ -118,48 +135,53 @@ Intelligent color suggestions based on your selection and material type:
 - Luxury: Deep browns and golds
 
 **Shades & Tints:**
+
 - **Shades**: Darker versions (mixing with black)
 - **Tints**: Lighter versions (mixing with white)
 - 5 variations each for context
 
 **Accessibility Tab:**
+
 - **Contrast Ratios**: WCAG compliance checking
 - **Text Contrast**: Preview text readability
 - **WCAG Levels**: AAA (7:1+), AA (4.5:1+), FAIL
 - **Safe Alternatives**: High contrast color suggestions
 
 ### 6. **Color Analysis Functions** 📊
+
 Utility functions in `lib/color-utils.ts`:
 
 #### Key Functions:
 
 ```typescript
 // Get color name
-getColorName("#FF0000") // Returns "Red"
+getColorName("#FF0000"); // Returns "Red"
 
 // Generate shades (darker versions)
-generateShades("#FF6B6B", 5) // Returns array of 5 darker shades
+generateShades("#FF6B6B", 5); // Returns array of 5 darker shades
 
 // Generate tints (lighter versions)
-generateTints("#FF6B6B", 5) // Returns array of 5 lighter tints
+generateTints("#FF6B6B", 5); // Returns array of 5 lighter tints
 
 // Check color brightness
-isLightColor("#FFFFFF") // Returns true
+isLightColor("#FFFFFF"); // Returns true
 
 // WCAG contrast compliance
-checkWCAGCompliance("#000000", "#FFFFFF") // Returns { level: "AAA", ratio: 21 }
+checkWCAGCompliance("#000000", "#FFFFFF"); // Returns { level: "AAA", ratio: 21 }
 
 // Get accessible text color for background
-getTextColorForBackground("#FF6B6B") // Returns "#FFFFFF" for black text
+getTextColorForBackground("#FF6B6B"); // Returns "#FFFFFF" for black text
 
 // Get color recommendations
-getColorRecommendations("#FF6B6B") // Returns palette + description
+getColorRecommendations("#FF6B6B"); // Returns palette + description
 ```
 
 ### 7. **Per-Mesh Color Customization** 🎯
+
 Apply different colors to individual mesh parts:
 
 #### Features:
+
 - View all meshes in the model
 - Select individual mesh to customize
 - Color picker specifically for selected mesh
@@ -167,18 +189,20 @@ Apply different colors to individual mesh parts:
 - Reset to default with one click
 
 #### Usage:
+
 ```tsx
 // Select mesh
-handleMeshSelection(meshId)
+handleMeshSelection(meshId);
 
 // Change color for selected mesh
-handleMeshColorChange("#FF6B6B")
+handleMeshColorChange("#FF6B6B");
 
 // Reset mesh color to default
-resetSelectedMeshColor()
+resetSelectedMeshColor();
 ```
 
 ### 8. **Quick Preset Colors** 🎨
+
 Seven professionally chosen color presets:
 
 1. **Stone** (#D1D5DB) - Neutral gray
@@ -190,19 +214,22 @@ Seven professionally chosen color presets:
 7. **Black** (#0F172A) - Dark ink
 
 #### Adding More Presets:
+
 ```tsx
 const COLOR_OPTIONS = [
   { name: "YourColor", hex: "#HEXCODE" },
   // Add more...
-]
+];
 ```
 
 ### 9. **Material-Aware Colors** 💎
+
 Color recommendations change based on selected material:
 
 #### Material-Specific Recommendations:
 
 **Metallic Materials:**
+
 - Silver (#C0C0C0)
 - Gold (#FFD700)
 - Bronze (#CD7F32)
@@ -210,6 +237,7 @@ Color recommendations change based on selected material:
 - Gunmetal (#808080)
 
 **Matte Materials:**
+
 - Charcoal (#2D3748)
 - Slate (#4A5568)
 - Almost Black (#1A202C)
@@ -217,6 +245,7 @@ Color recommendations change based on selected material:
 - Dark Gray-Blue (#34495E)
 
 **Glossy Materials:**
+
 - Deep Pink (#FF1493)
 - Dark Turquoise (#00CED1)
 - Dodger Blue (#1E90FF)
@@ -226,43 +255,49 @@ Color recommendations change based on selected material:
 ### 10. **Enhanced UI Components** 🎛️
 
 #### New Components:
+
 1. **`AdvancedColorPicker`** - Full-featured color selection
 2. **`GradientPicker`** - Multi-stop gradient creation
 3. **`ColorRecommender`** - Intelligent suggestions
 
 #### Import Usage:
+
 ```tsx
-import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker"
-import { GradientPicker } from "@/components/ui/gradient-picker"
-import { ColorRecommender } from "@/components/ui/color-recommender"
+import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
+import { GradientPicker } from "@/components/ui/gradient-picker";
+import { ColorRecommender } from "@/components/ui/color-recommender";
 ```
 
 ## Installation & Setup
 
 ### 1. No Installation Required
+
 All features are already integrated into the product-customizer component.
 
 ### 2. Enable Features
+
 Color picker features are automatically active in the Color tab.
 
 ### 3. Configure Defaults
+
 Edit `COLOR_OPTIONS` in `product-customizer.tsx` to customize presets:
 
 ```tsx
 const COLOR_OPTIONS = [
   { name: "YourColor", hex: "#YOURCOLOR" },
   // ...
-]
+];
 ```
 
 ## Usage Examples
 
 ### Basic Color Selection
+
 ```tsx
-import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker"
+import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
 
 export function MyColorPickerApp() {
-  const [color, setColor] = useState("#FF6B6B")
+  const [color, setColor] = useState("#FF6B6B");
 
   return (
     <AdvancedColorPicker
@@ -270,16 +305,17 @@ export function MyColorPickerApp() {
       onChange={setColor}
       label="Select Your Color"
     />
-  )
+  );
 }
 ```
 
 ### With Recommendations
+
 ```tsx
-import { ColorRecommender } from "@/components/ui/color-recommender"
+import { ColorRecommender } from "@/components/ui/color-recommender";
 
 export function MyColorRecommenderApp() {
-  const [color, setColor] = useState("#FF6B6B")
+  const [color, setColor] = useState("#FF6B6B");
 
   return (
     <ColorRecommender
@@ -287,32 +323,32 @@ export function MyColorRecommenderApp() {
       onColorSelect={setColor}
       material="metallic"
     />
-  )
+  );
 }
 ```
 
 ### With Gradients
+
 ```tsx
-import { GradientPicker } from "@/components/ui/gradient-picker"
+import { GradientPicker } from "@/components/ui/gradient-picker";
 
 export function MyGradientApp() {
   const [gradient, setGradient] = useState({
     stops: [
       { color: "#FF6B6B", position: 0 },
-      { color: "#FFE66D", position: 100 }
+      { color: "#FFE66D", position: 100 },
     ],
-    angle: 90
-  })
+    angle: 90,
+  });
 
-  return (
-    <GradientPicker value={gradient} onChange={setGradient} />
-  )
+  return <GradientPicker value={gradient} onChange={setGradient} />;
 }
 ```
 
 ## Data Storage
 
 ### Color History (localStorage)
+
 ```javascript
 // Stored as JSON array
 ["#FF6B6B", "#1E3A8A", "#059669", ...]
@@ -322,6 +358,7 @@ const history = JSON.parse(localStorage.getItem("colorHistory") || "[]")
 ```
 
 ### Saved Colors (localStorage)
+
 ```javascript
 // Stored as JSON array
 ["#FF6B6B", "#1E3A8A", "#059669", ...]
@@ -333,6 +370,7 @@ const saved = JSON.parse(localStorage.getItem("savedColors") || "[]")
 ## Shopify Integration Updates
 
 ### Improved Cart Integration
+
 The cart action now includes:
 
 - **Complete Error Handling**: Detailed validation and error messages
@@ -343,12 +381,14 @@ The cart action now includes:
 - **Timestamp Tracking**: When customization was created
 
 ### Environment Variables Required
+
 ```env
 SHOPIFY_STORE_DOMAIN=your-store.myshopify.com
 SHOPIFY_STOREFRONT_TOKEN=your_storefront_token
 ```
 
 ### Cart Addition Response
+
 ```json
 {
   "success": true,
@@ -356,7 +396,7 @@ SHOPIFY_STOREFRONT_TOKEN=your_storefront_token
   "cartItemId": "gid://shopify/CartLine/...",
   "pricing": {
     "basePrice": 149.99,
-    "customizationAdjustment": 15.00,
+    "customizationAdjustment": 15.0,
     "finalPrice": 164.99,
     "currency": "USD"
   }
@@ -389,16 +429,19 @@ SHOPIFY_STOREFRONT_TOKEN=your_storefront_token
 ## Troubleshooting
 
 ### Colors not saving?
+
 - Check browser's localStorage is enabled
 - Verify no quota limits are exceeded
 - Clear browser cache and try again
 
 ### Recommendations not showing?
+
 - Ensure material type is selected
 - Try refreshing the page
 - Check browser console for errors
 
 ### Gradient not applying?
+
 - Enable "Use Gradient Color" checkbox
 - Add at least 2 color stops
 - Verify angle is between 0-360°
@@ -406,6 +449,7 @@ SHOPIFY_STOREFRONT_TOKEN=your_storefront_token
 ## Advanced Customization
 
 ### Add Custom Color Harmony
+
 ```typescript
 // In lib/color-utils.ts
 export function generateTriadic(hex: string): string[] {
@@ -414,13 +458,15 @@ export function generateTriadic(hex: string): string[] {
 ```
 
 ### Extend Brand Palettes
+
 ```typescript
 export const BRAND_PALETTES = {
   yourBrand: ["#COLOR1", "#COLOR2", "#COLOR3"],
-}
+};
 ```
 
 ### Custom Presets
+
 ```tsx
 const CUSTOM_GRADIENTS = [
   {
@@ -434,6 +480,7 @@ const CUSTOM_GRADIENTS = [
 ## Performance Optimization
 
 The color picker is optimized for performance:
+
 - **Memoized color conversions** prevent unnecessary recalculations
 - **localStorage caching** reduces computation
 - **Debounced slider updates** prevent rapid re-renders
@@ -442,6 +489,7 @@ The color picker is optimized for performance:
 ## Future Enhancements
 
 Planned features for future releases:
+
 - [ ] 3D Material preview with lighting
 - [ ] AI-powered color matching
 - [ ] Brand color palette detection

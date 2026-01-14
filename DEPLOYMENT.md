@@ -58,6 +58,7 @@ vercel --prod
 ```
 
 **Benefits:**
+
 - Zero-configuration deployment
 - Automatic HTTPS
 - Edge functions support
@@ -167,6 +168,7 @@ SHOPIFY_STOREFRONT_TOKEN=your_token
 ### 2. CDN Configuration
 
 Configure CloudFlare, Cloudinary, or AWS CloudFront for:
+
 - GLB model caching
 - Image export storage
 - Video hosting
@@ -327,11 +329,11 @@ const nextConfig = {
           },
         ],
       },
-    ]
+    ];
   },
-}
+};
 
-export default nextConfig
+export default nextConfig;
 ```
 
 ## Security Checklist
@@ -412,6 +414,7 @@ pnpm deploy
 ### Issue: Models not loading in production
 
 **Solution:**
+
 - Check CORS headers
 - Verify file paths
 - Check CDN configuration
@@ -420,6 +423,7 @@ pnpm deploy
 ### Issue: High memory usage
 
 **Solution:**
+
 - Enable garbage collection
 - Reduce cache size
 - Optimize model geometry
@@ -428,6 +432,7 @@ pnpm deploy
 ### Issue: Slow video export
 
 **Solution:**
+
 - Reduce resolution
 - Lower FPS
 - Compress video afterwards
@@ -436,6 +441,7 @@ pnpm deploy
 ## Support & Contact
 
 For deployment issues, contact:
+
 - Dev Team: dev@example.com
 - Ops Team: ops@example.com
 - Emergency: +1-XXX-XXX-XXXX

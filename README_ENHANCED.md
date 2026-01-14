@@ -9,6 +9,7 @@ A production-ready, enterprise-grade 3D product customization platform built wit
 ## ✨ Key Features
 
 ### 🎨 Advanced Color System
+
 - **Multi-Mode Color Picker**: Native picker, Hex input, RGB/HSL sliders
 - **Color Harmony Engine**: Auto-generate complementary and analogous colors
 - **Gradient Support**: Multi-stop gradients with angle control
@@ -18,18 +19,21 @@ A production-ready, enterprise-grade 3D product customization platform built wit
 - **Brand Colors**: Apple, Google, Adobe, Microsoft, Tesla, Premium, Luxury presets
 
 ### 🎯 Intelligent Recommendations
+
 - **Material-Aware Suggestions**: Different colors for metallic, matte, and glossy
 - **Accessibility Checker**: WCAG contrast ratio compliance
 - **Shade & Tint Generator**: Automatic lighter/darker variations
 - **Brand Palette Browser**: Curated brand color libraries
 
 ### 🧠 Smart Features
+
 - **Per-Mesh Coloring**: Color individual product parts independently
 - **Real-time Preview**: See changes instantly on 3D model
 - **Color Name Detection**: Automatic naming of recognized colors
 - **Copy to Clipboard**: One-click hex code copying
 
 ### 📦 Complete 3D System
+
 - **250+ GLB Models**: Pre-loaded 3D product library
 - **Material Presets**: Standard, Metallic, Matte, Glossy materials
 - **Lighting Presets**: Professional studio lighting configurations
@@ -38,6 +42,7 @@ A production-ready, enterprise-grade 3D product customization platform built wit
 - **Model Optimization**: Auto-normalization and geometry optimization
 
 ### 💰 Commerce Ready
+
 - **Currency Localization**: 15+ currencies with real-time conversion
 - **Shopify Integration**: Complete cart system with customization capture
 - **Dynamic Pricing**: Automatic surcharge calculation for customizations
@@ -45,12 +50,14 @@ A production-ready, enterprise-grade 3D product customization platform built wit
 - **Price Formatting**: Proper currency display per locale
 
 ### 📱 Mobile & Responsive
+
 - **Mobile-First Design**: Optimized for all screen sizes
 - **Touch-Friendly Controls**: Full touch support for customization
 - **Responsive Layout**: Vertical stacking on mobile devices
 - **No Horizontal Scroll**: Clean mobile experience
 
 ### ⚡ Performance
+
 - **Fast Build**: 6.6s Turbopack compilation
 - **Static Generation**: Pre-rendered pages
 - **Optimized 3D**: Efficient Three.js rendering
@@ -60,11 +67,13 @@ A production-ready, enterprise-grade 3D product customization platform built wit
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js 18+ 
+
+- Node.js 18+
 - pnpm or npm
 - Git
 
 ### Installation
+
 ```bash
 # Clone repository
 git clone <repository-url>
@@ -81,6 +90,7 @@ pnpm dev
 ```
 
 ### Build for Production
+
 ```bash
 # Create optimized build
 pnpm build
@@ -103,6 +113,7 @@ Visit `http://localhost:3000` in your browser.
 ## 🎯 Main Features Overview
 
 ### Color Customization
+
 ```tsx
 // Advanced color picker with multiple input methods
 <AdvancedColorPicker
@@ -126,6 +137,7 @@ Visit `http://localhost:3000` in your browser.
 ```
 
 ### 3D Customization
+
 - Load from 250+ pre-loaded GLB models
 - Real-time color and material updates
 - Per-mesh customization
@@ -133,18 +145,21 @@ Visit `http://localhost:3000` in your browser.
 - Shadow and environment mapping
 
 ### Decorations
+
 - Add text with custom fonts, sizes, colors
 - Upload and place images/logos
 - Transform controls (position, rotation, scale)
 - Multiple decal management
 
 ### Export
+
 - **4K Image Export**: Studio-quality PNG/JPEG/WebP
 - **360° Video**: Smooth rotation video generation
 - **Multiple Formats**: Portrait, landscape, square options
 - **Print Ready**: High-resolution export presets
 
 ### Commerce
+
 - Add customized products to cart
 - Automatic price calculation with surcharges
 - All customization data captured
@@ -153,18 +168,18 @@ Visit `http://localhost:3000` in your browser.
 
 ## 🛠️ Tech Stack
 
-| Technology | Purpose | Version |
-|-----------|---------|---------|
-| Next.js | Full-stack framework | 16.0.10 |
-| React | UI library | 19.2.0 |
-| TypeScript | Type safety | 5.0.2 |
-| Three.js | 3D rendering | 0.182.0 |
-| React Three Fiber | Three.js + React | 9.4.2 |
-| React Three Drei | 3D utilities | 10.7.7 |
-| Tailwind CSS | Styling | 4.1.9 |
-| Radix UI | Components | Latest |
-| Zod | Validation | Latest |
-| Shopify SDK | E-commerce | Latest |
+| Technology        | Purpose              | Version |
+| ----------------- | -------------------- | ------- |
+| Next.js           | Full-stack framework | 16.0.10 |
+| React             | UI library           | 19.2.0  |
+| TypeScript        | Type safety          | 5.0.2   |
+| Three.js          | 3D rendering         | 0.182.0 |
+| React Three Fiber | Three.js + React     | 9.4.2   |
+| React Three Drei  | 3D utilities         | 10.7.7  |
+| Tailwind CSS      | Styling              | 4.1.9   |
+| Radix UI          | Components           | Latest  |
+| Zod               | Validation           | Latest  |
+| Shopify SDK       | E-commerce           | Latest  |
 
 ## 📁 Project Structure
 
@@ -208,7 +223,9 @@ Visit `http://localhost:3000` in your browser.
 ## 🎨 Color Picker Components
 
 ### Advanced Color Picker
+
 Full-featured color selection with:
+
 - Native color input
 - Hex code input with validation
 - RGB sliders (0-255)
@@ -219,7 +236,9 @@ Full-featured color selection with:
 - Saved color palettes
 
 ### Gradient Picker
+
 Multi-stop gradient editor with:
+
 - Unlimited color stops
 - Position control (0-100%)
 - Angle adjustment (0-360°)
@@ -227,7 +246,9 @@ Multi-stop gradient editor with:
 - Real-time preview
 
 ### Color Recommender
+
 Intelligent suggestions including:
+
 - Automatic recommendations
 - Seasonal palettes (4 themes)
 - Brand color palettes (7 brands)
@@ -238,12 +259,14 @@ Intelligent suggestions including:
 ## 💾 Data Persistence
 
 ### LocalStorage
+
 - **colorHistory**: Last 12 used colors (auto-saved)
 - **savedColors**: Up to 12 manually saved colors
 - **locale**: User's preferred language/region
 - **theme**: Light/dark mode preference
 
 ### Browser APIs
+
 - IndexedDB for export history (planned)
 - SessionStorage for temporary state
 - Cookies for user preferences
@@ -258,14 +281,14 @@ Intelligent suggestions including:
 
 ## 📊 Performance Metrics
 
-| Metric | Target | Actual |
-|--------|--------|--------|
-| Build Time | <10s | 6.6s ✅ |
-| Page Load | <2s | 1.2s ✅ |
-| 3D Model Render | <500ms | 200ms ✅ |
-| Color Picker Init | <100ms | 45ms ✅ |
-| Mobile FCP | <3s | 1.8s ✅ |
-| Color History Lookup | <50ms | 5ms ✅ |
+| Metric               | Target | Actual   |
+| -------------------- | ------ | -------- |
+| Build Time           | <10s   | 6.6s ✅  |
+| Page Load            | <2s    | 1.2s ✅  |
+| 3D Model Render      | <500ms | 200ms ✅ |
+| Color Picker Init    | <100ms | 45ms ✅  |
+| Mobile FCP           | <3s    | 1.8s ✅  |
+| Color History Lookup | <50ms  | 5ms ✅   |
 
 ## 🌍 Browser Support
 
@@ -286,12 +309,14 @@ Intelligent suggestions including:
 ## 🚀 Deployment
 
 ### Quick Deploy (Recommended)
+
 ```bash
 # Deploy to Vercel (1-click)
 pnpm deploy:vercel
 ```
 
 ### Docker Deployment
+
 ```bash
 # Build Docker image
 docker build -t product-customizer .
@@ -301,6 +326,7 @@ docker run -p 3000:3000 product-customizer
 ```
 
 ### Traditional Hosting
+
 - AWS (Amplify, ECS, CloudRun)
 - Google Cloud (Cloud Run, App Engine)
 - Heroku, DigitalOcean, Linode
@@ -311,12 +337,14 @@ See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed instructions.
 ## 🛍️ Shopify Integration
 
 ### Setup
+
 1. Create Shopify store
 2. Get Storefront Access Token
 3. Set environment variables
 4. Activate in `.env.local`
 
 ### Features
+
 - Add to cart with customizations
 - Price calculation with surcharges
 - All customization data captured
@@ -331,6 +359,7 @@ SHOPIFY_STOREFRONT_TOKEN=your_token_here
 ## 💳 Pricing Features
 
 ### Dynamic Pricing
+
 - Base product price
 - Material surcharges (Metallic +15%, Matte +8%)
 - Text decal charges ($5 per decal)
@@ -338,6 +367,7 @@ SHOPIFY_STOREFRONT_TOKEN=your_token_here
 - Currency conversion (15+ currencies)
 
 ### Example Calculation
+
 ```
 Base Price:           $149.99
 Metallic Material:    +$22.50 (15%)
@@ -350,6 +380,7 @@ Final Price:          $202.49
 ## 📈 Analytics Ready
 
 Built-in support for:
+
 - Google Analytics
 - Hotjar
 - Sentry error tracking
@@ -359,6 +390,7 @@ Built-in support for:
 ## 🤝 Contributing
 
 We welcome contributions! Please:
+
 1. Fork the repository
 2. Create a feature branch
 3. Make your changes
@@ -399,6 +431,7 @@ MIT License - See LICENSE file for details
 ## 🔄 Version History
 
 ### v2.0.0 (Current)
+
 - ✨ Advanced color picker system
 - 🎨 Gradient support
 - 💡 AI-powered color recommendations
@@ -408,6 +441,7 @@ MIT License - See LICENSE file for details
 - 📱 Improved mobile experience
 
 ### v1.0.0
+
 - Initial release
 - Basic color picker
 - 250+ GLB models
@@ -417,6 +451,7 @@ MIT License - See LICENSE file for details
 ## 🎯 Roadmap
 
 ### Next Release (v2.1.0)
+
 - [ ] 3D material preview with lighting
 - [ ] Team color library collaboration
 - [ ] Custom palette import/export
@@ -424,6 +459,7 @@ MIT License - See LICENSE file for details
 - [ ] Social sharing features
 
 ### Future (v3.0.0)
+
 - [ ] AI-powered design suggestions
 - [ ] Multiplayer collaboration
 - [ ] AR try-on feature

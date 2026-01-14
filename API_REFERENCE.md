@@ -20,45 +20,48 @@
 Adds a customized product to the Shopify cart with all customization data.
 
 **Parameters:**
+
 ```typescript
 interface CartItem {
-  productId: string          // Product ID
-  variantId: string          // Product variant ID
-  quantity: number           // Quantity to add
-  title: string              // Product title
-  customization: CustomizationData
-  modelCategory: string      // Model category name
-  modelName: string          // Model file name
-  basePrice: number          // Base price before customization
-  currency: string           // Currency code (USD, EUR, etc)
+  productId: string; // Product ID
+  variantId: string; // Product variant ID
+  quantity: number; // Quantity to add
+  title: string; // Product title
+  customization: CustomizationData;
+  modelCategory: string; // Model category name
+  modelName: string; // Model file name
+  basePrice: number; // Base price before customization
+  currency: string; // Currency code (USD, EUR, etc)
 }
 ```
 
 **Returns:**
+
 ```typescript
 interface CartResponse {
-  success: boolean
-  message?: string
+  success: boolean;
+  message?: string;
   cartData?: {
-    itemId: string
-    variantId: string
-    quantity: number
-    originalPrice: number
-    finalPrice: number
-    customizationSurcharge: number
+    itemId: string;
+    variantId: string;
+    quantity: number;
+    originalPrice: number;
+    finalPrice: number;
+    customizationSurcharge: number;
     attributes: Array<{
-      key: string
-      value: string
-    }>
-  }
-  error?: string
-  details?: string
+      key: string;
+      value: string;
+    }>;
+  };
+  error?: string;
+  details?: string;
 }
 ```
 
 **Example:**
+
 ```typescript
-import { addToCart } from "@/app/actions/cart"
+import { addToCart } from "@/app/actions/cart";
 
 const response = await addToCart({
   productId: "gid://shopify/Product/123",
@@ -78,18 +81,18 @@ const response = await addToCart({
         rotation: [0, 0, 0],
         scale: [1, 1, 1],
         color: "#FFFFFF",
-        font: "Arial"
-      }
-    ]
+        font: "Arial",
+      },
+    ],
   },
   modelCategory: "6 DRAM GLB",
   modelName: "model1.glb",
   basePrice: 299.99,
-  currency: "USD"
-})
+  currency: "USD",
+});
 
 if (response.success) {
-  console.log("Product added!", response.cartData)
+  console.log("Product added!", response.cartData);
 }
 ```
 
@@ -104,6 +107,7 @@ if (response.success) {
 Normalizes a 3D model to standard size and centers it at the origin.
 
 **Example:**
+
 ```typescript
 import { normalizeModel } from "@/lib/3d-utils"
 import { useGLTF } from "@react-three/drei"
@@ -111,7 +115,7 @@ import { useGLTF } from "@react-three/drei"
 function MyModel({ url }: { url: string }) {
   const { scene } = useGLTF(url)
   const { scale, center } = normalizeModel(scene)
-  
+
   return <primitive object={scene} scale={scale} />
 }
 ```
@@ -121,10 +125,11 @@ function MyModel({ url }: { url: string }) {
 Applies a color to a mesh with proper material handling.
 
 **Example:**
-```typescript
-import { applyColorToMesh } from "@/lib/3d-utils"
 
-applyColorToMesh(myMesh, "#FF0000")
+```typescript
+import { applyColorToMesh } from "@/lib/3d-utils";
+
+applyColorToMesh(myMesh, "#FF0000");
 ```
 
 #### `applyMaterialProperties(mesh: THREE.Mesh, properties: MaterialProperties): void`
@@ -132,23 +137,25 @@ applyColorToMesh(myMesh, "#FF0000")
 Applies material properties to a mesh.
 
 **Parameters:**
+
 ```typescript
 interface MaterialProperties {
-  roughness?: number        // 0-1
-  metalness?: number        // 0-1
-  envMapIntensity?: number  // 0-1
+  roughness?: number; // 0-1
+  metalness?: number; // 0-1
+  envMapIntensity?: number; // 0-1
 }
 ```
 
 **Example:**
+
 ```typescript
-import { applyMaterialProperties } from "@/lib/3d-utils"
+import { applyMaterialProperties } from "@/lib/3d-utils";
 
 applyMaterialProperties(myMesh, {
   roughness: 0.5,
   metalness: 0.8,
-  envMapIntensity: 0.9
-})
+  envMapIntensity: 0.9,
+});
 ```
 
 #### `extractMeshes(object: THREE.Object3D): MeshInfo[]`
@@ -156,12 +163,13 @@ applyMaterialProperties(myMesh, {
 Extracts all meshes from a 3D scene.
 
 **Returns:**
+
 ```typescript
 interface MeshInfo {
-  mesh: THREE.Mesh
-  id: string
-  name: string
-  geometry: THREE.BufferGeometry
+  mesh: THREE.Mesh;
+  id: string;
+  name: string;
+  geometry: THREE.BufferGeometry;
 }
 ```
 
@@ -180,28 +188,30 @@ Calculates the bounding sphere of a mesh for camera framing.
 Exports a high-resolution image from the canvas.
 
 **Parameters:**
+
 ```typescript
 interface ExportOptions {
-  width?: number              // Default: 4096
-  height?: number             // Default: 4096
-  pixelRatio?: number         // Default: 1
-  transparent?: boolean       // Default: true
-  quality?: number            // Default: 0.95 (0-1)
-  format?: "png" | "jpeg" | "webp"  // Default: "png"
+  width?: number; // Default: 4096
+  height?: number; // Default: 4096
+  pixelRatio?: number; // Default: 1
+  transparent?: boolean; // Default: true
+  quality?: number; // Default: 0.95 (0-1)
+  format?: "png" | "jpeg" | "webp"; // Default: "png"
 }
 ```
 
 **Example:**
+
 ```typescript
-import { exportHighResolutionImage, downloadBlob } from "@/lib/export-system"
+import { exportHighResolutionImage, downloadBlob } from "@/lib/export-system";
 
 const blob = await exportHighResolutionImage(canvasRef.current, {
   width: 4096,
   height: 4096,
-  format: "png"
-})
+  format: "png",
+});
 
-downloadBlob(blob, "my-custom-product.png")
+downloadBlob(blob, "my-custom-product.png");
 ```
 
 ### Video Export
@@ -211,16 +221,18 @@ downloadBlob(blob, "my-custom-product.png")
 Captures a 360-degree rotation video from the canvas.
 
 **Parameters:**
+
 - `canvas`: HTMLCanvasElement - The canvas to capture
 - `duration`: number - Duration in milliseconds (default: 6000)
 - `fps`: number - Frames per second (default: 30)
 
 **Example:**
-```typescript
-import { capture360Video, downloadBlob } from "@/lib/export-system"
 
-const blob = await capture360Video(canvasRef.current, 6000, 30)
-downloadBlob(blob, "product-rotation.webm")
+```typescript
+import { capture360Video, downloadBlob } from "@/lib/export-system";
+
+const blob = await capture360Video(canvasRef.current, 6000, 30);
+downloadBlob(blob, "product-rotation.webm");
 ```
 
 ### Multi-Angle Rendering
@@ -230,10 +242,11 @@ downloadBlob(blob, "product-rotation.webm")
 Renders multiple angles of the product.
 
 **Example:**
-```typescript
-import { renderMultiAnglePreview } from "@/lib/export-system"
 
-const angleImages = await renderMultiAnglePreview(scene, camera, renderer, 8)
+```typescript
+import { renderMultiAnglePreview } from "@/lib/export-system";
+
+const angleImages = await renderMultiAnglePreview(scene, camera, renderer, 8);
 // angleImages is an array of 8 Blob objects
 ```
 
@@ -244,10 +257,11 @@ const angleImages = await renderMultiAnglePreview(scene, camera, renderer, 8)
 Downloads a blob as a file.
 
 **Example:**
-```typescript
-import { downloadBlob } from "@/lib/export-system"
 
-downloadBlob(blob, "export.png")
+```typescript
+import { downloadBlob } from "@/lib/export-system";
+
+downloadBlob(blob, "export.png");
 ```
 
 #### `uploadExportToCloud(blob: Blob, filename: string, uploadEndpoint: string): Promise<string>`
@@ -255,14 +269,11 @@ downloadBlob(blob, "export.png")
 Uploads an export to cloud storage.
 
 **Example:**
-```typescript
-import { uploadExportToCloud } from "@/lib/export-system"
 
-const url = await uploadExportToCloud(
-  blob,
-  "export.png",
-  "/api/upload"
-)
+```typescript
+import { uploadExportToCloud } from "@/lib/export-system";
+
+const url = await uploadExportToCloud(blob, "export.png", "/api/upload");
 ```
 
 ---
@@ -278,11 +289,12 @@ Detects the user's locale from the browser.
 **Returns:** Locale string (e.g., "en-US", "de-DE")
 
 **Example:**
-```typescript
-import { detectUserLocale } from "@/lib/currency"
 
-const locale = detectUserLocale()
-console.log(locale) // "en-US"
+```typescript
+import { detectUserLocale } from "@/lib/currency";
+
+const locale = detectUserLocale();
+console.log(locale); // "en-US"
 ```
 
 ### Currency Formatting
@@ -292,15 +304,17 @@ console.log(locale) // "en-US"
 Formats a price in the user's local currency.
 
 **Parameters:**
+
 - `price`: number - Price in USD
 - `locale`: string - Optional locale (auto-detected if not provided)
 
 **Example:**
-```typescript
-import { formatPrice } from "@/lib/currency"
 
-console.log(formatPrice(299.99))        // "$299.99" or "€275.00" etc
-console.log(formatPrice(299.99, "ja-JP")) // "¥46,249"
+```typescript
+import { formatPrice } from "@/lib/currency";
+
+console.log(formatPrice(299.99)); // "$299.99" or "€275.00" etc
+console.log(formatPrice(299.99, "ja-JP")); // "¥46,249"
 ```
 
 ### Currency Data
@@ -310,21 +324,23 @@ console.log(formatPrice(299.99, "ja-JP")) // "¥46,249"
 Gets currency information for a locale.
 
 **Returns:**
+
 ```typescript
 interface CurrencyInfo {
-  code: string        // e.g., "USD"
-  symbol: string      // e.g., "$"
-  name: string        // e.g., "US Dollar"
-  exchangeRate: number // Exchange rate from USD
+  code: string; // e.g., "USD"
+  symbol: string; // e.g., "$"
+  name: string; // e.g., "US Dollar"
+  exchangeRate: number; // Exchange rate from USD
 }
 ```
 
 **Example:**
-```typescript
-import { getCurrencyData } from "@/lib/currency"
 
-const currency = getCurrencyData("de-DE")
-console.log(currency)
+```typescript
+import { getCurrencyData } from "@/lib/currency";
+
+const currency = getCurrencyData("de-DE");
+console.log(currency);
 // { code: "EUR", symbol: "€", name: "Euro", exchangeRate: 0.92 }
 ```
 
@@ -333,12 +349,13 @@ console.log(currency)
 Gets complete locale information.
 
 **Returns:**
+
 ```typescript
 interface LocaleInfo {
-  locale: string
-  currency: CurrencyInfo
-  region: string
-  flag: string
+  locale: string;
+  currency: CurrencyInfo;
+  region: string;
+  flag: string;
 }
 ```
 
@@ -351,11 +368,12 @@ Gets all supported locales.
 Converts between currencies.
 
 **Example:**
-```typescript
-import { convertCurrency } from "@/lib/currency"
 
-const euroAmount = convertCurrency(100, "USD", "EUR")
-console.log(euroAmount) // ~92
+```typescript
+import { convertCurrency } from "@/lib/currency";
+
+const euroAmount = convertCurrency(100, "USD", "EUR");
+console.log(euroAmount); // ~92
 ```
 
 ---
@@ -369,12 +387,13 @@ console.log(euroAmount) // ~92
 Validates customization data before sending to Shopify.
 
 **Example:**
-```typescript
-import { validateCustomizationData } from "@/lib/shopify-integration"
 
-const validation = validateCustomizationData(customization)
+```typescript
+import { validateCustomizationData } from "@/lib/shopify-integration";
+
+const validation = validateCustomizationData(customization);
 if (!validation.valid) {
-  console.error(validation.errors)
+  console.error(validation.errors);
 }
 ```
 
@@ -385,16 +404,18 @@ if (!validation.valid) {
 Calculates the final price including customization surcharges.
 
 **Surcharges:**
+
 - Metallic material: +15%
 - Matte material: +8%
 - Each text decal: +$5
 - Each image decal: +$10
 
 **Example:**
-```typescript
-import { calculateCustomizationPrice } from "@/lib/shopify-integration"
 
-const finalPrice = calculateCustomizationPrice(299.99, customization)
+```typescript
+import { calculateCustomizationPrice } from "@/lib/shopify-integration";
+
+const finalPrice = calculateCustomizationPrice(299.99, customization);
 ```
 
 ### Format for Shopify
@@ -404,10 +425,11 @@ const finalPrice = calculateCustomizationPrice(299.99, customization)
 Formats customization data as Shopify cart attributes.
 
 **Example:**
-```typescript
-import { formatCustomizationForShopify } from "@/lib/shopify-integration"
 
-const attributes = formatCustomizationForShopify(customization)
+```typescript
+import { formatCustomizationForShopify } from "@/lib/shopify-integration";
+
+const attributes = formatCustomizationForShopify(customization);
 // [
 //   { key: "primary_color", value: "#FF0000" },
 //   { key: "material_type", value: "metallic" },
@@ -424,31 +446,31 @@ const attributes = formatCustomizationForShopify(customization)
 ```typescript
 interface CustomizationData {
   // Material customization
-  color: string
-  material: "standard" | "metallic" | "matte"
-  roughness: number        // 0-1
-  metalness: number        // 0-1
-  
+  color: string;
+  material: "standard" | "metallic" | "matte";
+  roughness: number; // 0-1
+  metalness: number; // 0-1
+
   // Mesh-specific colors
-  meshColors: Record<string, string>
-  
+  meshColors: Record<string, string>;
+
   // Decals (text and images)
   decals: Array<{
-    type: "text" | "image"
-    content: string
-    position: [number, number, number]
-    rotation: [number, number, number]
-    scale: [number, number, number]
-    color?: string
-    font?: string
-  }>
-  
+    type: "text" | "image";
+    content: string;
+    position: [number, number, number];
+    rotation: [number, number, number];
+    scale: [number, number, number];
+    color?: string;
+    font?: string;
+  }>;
+
   // Export data
   exports?: {
-    imageUrl?: string
-    videoUrl?: string
-    timestamp: number
-  }
+    imageUrl?: string;
+    videoUrl?: string;
+    timestamp: number;
+  };
 }
 ```
 
@@ -456,46 +478,46 @@ interface CustomizationData {
 
 ```typescript
 interface ModelConfig {
-  id: string
-  name: string
-  path: string
-  category: string
-  lighting: LightingPreset
-  camera: CameraPreset
-  materials: MaterialPreset[]
-  tags: string[]
+  id: string;
+  name: string;
+  path: string;
+  category: string;
+  lighting: LightingPreset;
+  camera: CameraPreset;
+  materials: MaterialPreset[];
+  tags: string[];
 }
 
 interface LightingPreset {
   ambient: {
-    intensity: number
-    color: string
-  }
+    intensity: number;
+    color: string;
+  };
   directional: {
-    intensity: number
-    color: string
-    position: [number, number, number]
-    castShadow: boolean
-  }
+    intensity: number;
+    color: string;
+    position: [number, number, number];
+    castShadow: boolean;
+  };
   spotlights?: Array<{
-    intensity: number
-    color: string
-    position: [number, number, number]
-    target: [number, number, number]
-  }>
+    intensity: number;
+    color: string;
+    position: [number, number, number];
+    target: [number, number, number];
+  }>;
   environment?: {
-    intensity: number
-    blur: number
-  }
+    intensity: number;
+    blur: number;
+  };
 }
 
 interface CameraPreset {
-  fov: number
-  position: [number, number, number]
-  target: [number, number, number]
-  distance: number
-  autoRotate: boolean
-  autoRotateSpeed: number
+  fov: number;
+  position: [number, number, number];
+  target: [number, number, number];
+  distance: number;
+  autoRotate: boolean;
+  autoRotateSpeed: number;
 }
 ```
 
@@ -507,14 +529,14 @@ All async functions may throw errors. Always use try-catch:
 
 ```typescript
 try {
-  const response = await addToCart(item)
+  const response = await addToCart(item);
   if (response.success) {
     // Handle success
   } else {
-    console.error(response.error)
+    console.error(response.error);
   }
 } catch (error) {
-  console.error("Fatal error:", error)
+  console.error("Fatal error:", error);
 }
 ```
 
@@ -527,19 +549,19 @@ For Shopify API calls, consider rate limiting:
 ```typescript
 const RateLimiter = {
   cart: new Map<string, number[]>(),
-  
+
   check(key: string): boolean {
-    const now = Date.now()
-    const times = this.cart.get(key) || []
-    const recentTimes = times.filter(t => now - t < 60000)
-    
-    if (recentTimes.length >= 10) return false // Max 10 requests/minute
-    
-    recentTimes.push(now)
-    this.cart.set(key, recentTimes)
-    return true
-  }
-}
+    const now = Date.now();
+    const times = this.cart.get(key) || [];
+    const recentTimes = times.filter((t) => now - t < 60000);
+
+    if (recentTimes.length >= 10) return false; // Max 10 requests/minute
+
+    recentTimes.push(now);
+    this.cart.set(key, recentTimes);
+    return true;
+  },
+};
 ```
 
 ---

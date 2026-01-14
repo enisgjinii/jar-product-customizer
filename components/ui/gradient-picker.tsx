@@ -1,20 +1,20 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Button } from "@/components/ui/button"
-import { Trash2, Plus } from "lucide-react"
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Trash2, Plus } from "lucide-react";
 
 interface GradientStop {
-  color: string
-  position: number
+  color: string;
+  position: number;
 }
 
 interface GradientPickerProps {
-  value: { stops: GradientStop[]; angle: number }
-  onChange: (gradient: { stops: GradientStop[]; angle: number }) => void
-  label?: string
+  value: { stops: GradientStop[]; angle: number };
+  onChange: (gradient: { stops: GradientStop[]; angle: number }) => void;
+  label?: string;
 }
 
 export function GradientPicker({
@@ -22,35 +22,35 @@ export function GradientPicker({
   onChange,
   label = "Gradient Picker",
 }: GradientPickerProps) {
-  const [selectedStopIndex, setSelectedStopIndex] = useState(0)
+  const [selectedStopIndex, setSelectedStopIndex] = useState(0);
 
   const gradientString = `linear-gradient(${value.angle}deg, ${value.stops
     .sort((a, b) => a.position - b.position)
     .map((stop) => `${stop.color} ${stop.position}%`)
-    .join(", ")})`
+    .join(", ")})`;
 
   const addStop = () => {
-    const newStops = [...value.stops]
-    newStops.push({ color: "#ffffff", position: 50 })
-    newStops.sort((a, b) => a.position - b.position)
-    onChange({ ...value, stops: newStops })
-  }
+    const newStops = [...value.stops];
+    newStops.push({ color: "#ffffff", position: 50 });
+    newStops.sort((a, b) => a.position - b.position);
+    onChange({ ...value, stops: newStops });
+  };
 
   const removeStop = (index: number) => {
-    if (value.stops.length <= 2) return
-    const newStops = value.stops.filter((_, i) => i !== index)
-    onChange({ ...value, stops: newStops })
-    setSelectedStopIndex(Math.max(0, selectedStopIndex - 1))
-  }
+    if (value.stops.length <= 2) return;
+    const newStops = value.stops.filter((_, i) => i !== index);
+    onChange({ ...value, stops: newStops });
+    setSelectedStopIndex(Math.max(0, selectedStopIndex - 1));
+  };
 
   const updateStop = (index: number, updates: Partial<GradientStop>) => {
-    const newStops = [...value.stops]
-    newStops[index] = { ...newStops[index], ...updates }
-    newStops.sort((a, b) => a.position - b.position)
-    onChange({ ...value, stops: newStops })
-  }
+    const newStops = [...value.stops];
+    newStops[index] = { ...newStops[index], ...updates };
+    newStops.sort((a, b) => a.position - b.position);
+    onChange({ ...value, stops: newStops });
+  };
 
-  const currentStop = value.stops[selectedStopIndex]
+  const currentStop = value.stops[selectedStopIndex];
 
   return (
     <div className="space-y-4 p-4 bg-gradient-to-br from-background to-secondary/30 rounded-xl border border-border/50">
@@ -201,5 +201,5 @@ export function GradientPicker({
         </div>
       </div>
     </div>
-  )
+  );
 }

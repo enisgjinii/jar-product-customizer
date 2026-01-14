@@ -25,11 +25,12 @@ A **production-ready, enterprise-grade 3D product customization platform** featu
 🎥 **360° Video Generation** for product showcase  
 💱 **Real-time Currency Localization** across 15+ currencies  
 🛒 **Seamless Shopify Integration** with full customization data capture  
-📱 **Fully Mobile-Responsive** design  
+📱 **Fully Mobile-Responsive** design
 
 ## Features
 
 ### Core Customization
+
 - **Interactive 3D Viewer** - Orbit controls, auto-rotate, dynamic lighting
 - **Color System** - Preset colors + custom color picker
 - **Material Presets** - Standard, Metallic, Matte, Glossy finishes
@@ -37,18 +38,21 @@ A **production-ready, enterprise-grade 3D product customization platform** featu
 - **Roughness & Metalness** - Advanced material properties
 
 ### Creative Tools
+
 - **Image Decorations** - Drag-and-drop, multi-layer support
 - **Text Overlay** - Custom fonts, colors, positioning
 - **Layer Management** - Add, remove, transform decorations
 - **Real-time Preview** - Instant visual feedback
 
 ### Export & Sharing
+
 - **High-Resolution Export** - 4096x4096 PNG/JPEG/WebP
 - **360° Video** - Rotating product showcase in WebM
 - **Multi-Angle Preview** - 8-angle product photography
 - **Shareable Links** - Send customizations to others
 
 ### Commerce Integration
+
 - **Shopify Cart** - One-click checkout with all customizations
 - **Price Calculation** - Auto-surcharges for custom materials
 - **Order Metadata** - Complete customization data preservation
@@ -92,6 +96,7 @@ A **production-ready, enterprise-grade 3D product customization platform** featu
 ## Technology Stack
 
 **Frontend:**
+
 - React 19
 - Next.js 16
 - Three.js + React Three Fiber
@@ -99,6 +104,7 @@ A **production-ready, enterprise-grade 3D product customization platform** featu
 - TypeScript
 
 **Backend:**
+
 - Next.js Server Actions
 - Node.js File System
 - Shopify Storefront API ready
@@ -164,10 +170,10 @@ export const MATERIAL_LIBRARY: Record<string, MaterialPreset> = {
     properties: {
       roughness: 0.4,
       metalness: 0.9,
-      envMapIntensity: 0.8
-    }
-  }
-}
+      envMapIntensity: 0.8,
+    },
+  },
+};
 ```
 
 ## Performance
@@ -196,7 +202,7 @@ See `lib/performance.ts` for monitoring utilities.
 ## Browser Support
 
 | Browser | Version |
-|---------|---------|
+| ------- | ------- |
 | Chrome  | 90+     |
 | Firefox | 88+     |
 | Safari  | 14+     |
@@ -214,30 +220,32 @@ See `lib/performance.ts` for monitoring utilities.
 
 ```typescript
 // Add to Shopify cart with customizations
-import { addToCart } from "@/app/actions/cart"
+import { addToCart } from "@/app/actions/cart";
 
 const response = await addToCart({
   productId: "gid://shopify/Product/123",
   variantId: "gid://shopify/ProductVariant/456",
   quantity: 1,
   title: "Custom DRAM Bottle",
-  customization: { /* ... */ },
+  customization: {
+    /* ... */
+  },
   modelCategory: "6 DRAM GLB",
   modelName: "model.glb",
   basePrice: 299.99,
-  currency: "USD"
-})
+  currency: "USD",
+});
 
 // Format price for user's locale
-import { formatPrice } from "@/lib/currency"
+import { formatPrice } from "@/lib/currency";
 
-const displayPrice = formatPrice(299.99)  // Auto-converts to user's currency
+const displayPrice = formatPrice(299.99); // Auto-converts to user's currency
 
 // Export high-resolution image
-import { exportHighResolutionImage, downloadBlob } from "@/lib/export-system"
+import { exportHighResolutionImage, downloadBlob } from "@/lib/export-system";
 
-const blob = await exportHighResolutionImage(canvasRef.current)
-downloadBlob(blob, "product.png")
+const blob = await exportHighResolutionImage(canvasRef.current);
+downloadBlob(blob, "product.png");
 ```
 
 See [API_REFERENCE.md](API_REFERENCE.md) for complete API docs.
@@ -263,18 +271,21 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for AWS, Google Cloud, and other options.
 ## Troubleshooting
 
 ### Models not loading?
+
 - Check console for CORS errors
 - Verify files are in correct folder
 - Clear browser cache
 - Try different browser
 
 ### Performance issues?
+
 - Reduce shadow map resolution
 - Disable auto-rotate
 - Check GPU memory usage
 - Monitor with DevTools
 
 ### Export not working?
+
 - Verify browser allows canvas capture
 - Check disk space
 - Try different browser
@@ -288,15 +299,15 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for AWS, Google Cloud, and other options.
 
 ## Key Metrics
 
-| Metric | Value |
-|--------|-------|
-| Total Models | 52 |
-| Categories | 6 |
-| Supported Currencies | 15+ |
-| UI Components | 20+ |
-| Export Formats | 5+ |
-| Max File Size | 50MB |
-| Supported Browsers | 5+ |
+| Metric               | Value |
+| -------------------- | ----- |
+| Total Models         | 52    |
+| Categories           | 6     |
+| Supported Currencies | 15+   |
+| UI Components        | 20+   |
+| Export Formats       | 5+    |
+| Max File Size        | 50MB  |
+| Supported Browsers   | 5+    |
 
 ## Next Steps
 

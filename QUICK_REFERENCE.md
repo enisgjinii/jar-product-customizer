@@ -6,30 +6,23 @@
 
 ```tsx
 // Advanced Color Picker
-import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker"
+import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
 
-<AdvancedColorPicker
-  value={color}
-  onChange={setColor}
-  label="Choose Color"
-/>
+<AdvancedColorPicker value={color} onChange={setColor} label="Choose Color" />;
 
 // Gradient Picker
-import { GradientPicker } from "@/components/ui/gradient-picker"
+import { GradientPicker } from "@/components/ui/gradient-picker";
 
-<GradientPicker
-  value={gradient}
-  onChange={setGradient}
-/>
+<GradientPicker value={gradient} onChange={setGradient} />;
 
 // Color Recommender
-import { ColorRecommender } from "@/components/ui/color-recommender"
+import { ColorRecommender } from "@/components/ui/color-recommender";
 
 <ColorRecommender
   currentColor={color}
   onColorSelect={setColor}
   material="metallic"
-/>
+/>;
 ```
 
 ---
@@ -39,32 +32,32 @@ import { ColorRecommender } from "@/components/ui/color-recommender"
 ```tsx
 import {
   // Conversions
-  hexToRgb,           // "#FF0000" → { r: 255, g: 0, b: 0 }
-  rgbToHex,           // { r: 255, g: 0, b: 0 } → "#FF0000"
-  rgbToHsl,           // { r: 255, g: 0, b: 0 } → { h: 0, s: 100, l: 50 }
-  hslToRgb,           // { h: 0, s: 100, l: 50 } → { r: 255, g: 0, b: 0 }
+  hexToRgb, // "#FF0000" → { r: 255, g: 0, b: 0 }
+  rgbToHex, // { r: 255, g: 0, b: 0 } → "#FF0000"
+  rgbToHsl, // { r: 255, g: 0, b: 0 } → { h: 0, s: 100, l: 50 }
+  hslToRgb, // { h: 0, s: 100, l: 50 } → { r: 255, g: 0, b: 0 }
 
   // Analysis
-  getColorName,       // "#FF0000" → "Pure Red"
-  isLightColor,       // "#FFFFFF" → true
-  getContrastRatio,   // ("#000", "#FFF") → 21
-  checkWCAGCompliance,// ("#000", "#FFF") → { level: "AAA", ratio: 21 }
+  getColorName, // "#FF0000" → "Pure Red"
+  isLightColor, // "#FFFFFF" → true
+  getContrastRatio, // ("#000", "#FFF") → 21
+  checkWCAGCompliance, // ("#000", "#FFF") → { level: "AAA", ratio: 21 }
 
   // Generation
-  generateShades,     // "#FF0000", 5 → [darker variants...]
-  generateTints,      // "#FF0000", 5 → [lighter variants...]
+  generateShades, // "#FF0000", 5 → [darker variants...]
+  generateTints, // "#FF0000", 5 → [lighter variants...]
   generateComplementary, // "#FF0000" → "#00FFFF"
-  generateAnalogous,   // "#FF0000" → ["#FF7F00", "#7F00FF"]
+  generateAnalogous, // "#FF0000" → ["#FF7F00", "#7F00FF"]
 
   // Recommendations
   getColorRecommendations, // "#FF0000" → { palette: [...], description: "..." }
-  
+
   // Constants
-  COLOR_NAMES,            // { "#FF0000": "Pure Red", ... }
-  SEASONAL_PALETTES,      // [{ season: "Spring", colors: [...] }, ...]
-  BRAND_PALETTES,         // { apple: [...], google: [...], ... }
+  COLOR_NAMES, // { "#FF0000": "Pure Red", ... }
+  SEASONAL_PALETTES, // [{ season: "Spring", colors: [...] }, ...]
+  BRAND_PALETTES, // { apple: [...], google: [...], ... }
   MATERIAL_COLOR_RECOMMENDATIONS, // { metallic: [...], matte: [...], glossy: [...] }
-} from "@/lib/color-utils"
+} from "@/lib/color-utils";
 ```
 
 ---
@@ -72,9 +65,10 @@ import {
 ## 💾 LocalStorage Data
 
 ### Color History
+
 ```typescript
 // Auto-saved, max 12 items
-localStorage.getItem("colorHistory")
+localStorage.getItem("colorHistory");
 // Returns: ["#FF0000", "#00FF00", "#0000FF", ...]
 
 // Cleared when model changes
@@ -82,9 +76,10 @@ localStorage.getItem("colorHistory")
 ```
 
 ### Saved Colors
+
 ```typescript
 // Manually saved, max 12 items
-localStorage.getItem("savedColors")
+localStorage.getItem("savedColors");
 // Returns: ["#FF0000", "#00FF00", "#0000FF", ...]
 
 // Persist across sessions
@@ -96,19 +91,21 @@ localStorage.getItem("savedColors")
 ## 🎨 Color Presets
 
 ### Quick Presets (7 colors)
+
 ```tsx
 const COLOR_OPTIONS = [
-  { name: "Stone",   hex: "#d1d5db" },
-  { name: "Navy",    hex: "#1e3a8a" },
-  { name: "Red",     hex: "#dc2626" },
+  { name: "Stone", hex: "#d1d5db" },
+  { name: "Navy", hex: "#1e3a8a" },
+  { name: "Red", hex: "#dc2626" },
   { name: "Emerald", hex: "#059669" },
-  { name: "Amber",   hex: "#f59e0b" },
-  { name: "White",   hex: "#f8fafc" },
-  { name: "Black",   hex: "#0f172a" },
-]
+  { name: "Amber", hex: "#f59e0b" },
+  { name: "White", hex: "#f8fafc" },
+  { name: "Black", hex: "#0f172a" },
+];
 ```
 
 ### Seasonal Palettes (4 seasons × 5 colors)
+
 ```tsx
 // Spring   → Pastels
 // Summer   → Vibrants
@@ -117,6 +114,7 @@ const COLOR_OPTIONS = [
 ```
 
 ### Brand Palettes (7 brands)
+
 ```tsx
 // Apple    → Minimalist (blacks & grays)
 // Google   → Primary colors
@@ -132,6 +130,7 @@ const COLOR_OPTIONS = [
 ## 🌈 Gradient Presets
 
 ### Built-in Gradients
+
 ```tsx
 // Sunset   → #FF6B6B → #FFE66D
 // Ocean    → #006BA6 → #0496FF
@@ -140,6 +139,7 @@ const COLOR_OPTIONS = [
 ```
 
 ### Custom Gradient Object
+
 ```tsx
 {
   stops: [
@@ -156,6 +156,7 @@ const COLOR_OPTIONS = [
 ## ♿ Accessibility Features
 
 ### WCAG Levels
+
 ```
 AAA  ≥ 7:1 contrast ratio    (Best)
 AA   ≥ 4.5:1 contrast ratio  (Good)
@@ -163,12 +164,13 @@ FAIL < 4.5:1 contrast ratio  (Poor)
 ```
 
 ### Check Compliance
+
 ```tsx
-const wcag = checkWCAGCompliance("#000000", "#FFFFFF")
+const wcag = checkWCAGCompliance("#000000", "#FFFFFF");
 // Returns: { level: "AAA", ratio: 21 }
 
 // Get safe text color
-const textColor = getTextColorForBackground("#FF6B6B")
+const textColor = getTextColorForBackground("#FF6B6B");
 // Returns: "#FFFFFF" or "#000000"
 ```
 
@@ -177,6 +179,7 @@ const textColor = getTextColorForBackground("#FF6B6B")
 ## 🛍️ Shopify Integration
 
 ### Add to Cart
+
 ```tsx
 const result = await addToCart({
   productId: "gid://...",
@@ -193,8 +196,8 @@ const result = await addToCart({
   modelCategory: "13 DRAM GLB",
   modelName: "Model-1",
   basePrice: 149.99,
-  currency: "USD"
-})
+  currency: "USD",
+});
 
 // Response:
 // {
@@ -207,6 +210,7 @@ const result = await addToCart({
 ```
 
 ### Setup
+
 ```env
 SHOPIFY_STORE_DOMAIN=your-store.myshopify.com
 SHOPIFY_STOREFRONT_TOKEN=your_token_here
@@ -216,38 +220,41 @@ SHOPIFY_STOREFRONT_TOKEN=your_token_here
 
 ## 📁 File Locations
 
-| Component | Path |
-|-----------|------|
+| Component           | Path                                       |
+| ------------------- | ------------------------------------------ |
 | AdvancedColorPicker | `/components/ui/advanced-color-picker.tsx` |
-| GradientPicker | `/components/ui/gradient-picker.tsx` |
-| ColorRecommender | `/components/ui/color-recommender.tsx` |
-| Color Utilities | `/lib/color-utils.ts` |
-| Main Component | `/components/product-customizer.tsx` |
-| Cart Action | `/app/actions/cart.ts` |
+| GradientPicker      | `/components/ui/gradient-picker.tsx`       |
+| ColorRecommender    | `/components/ui/color-recommender.tsx`     |
+| Color Utilities     | `/lib/color-utils.ts`                      |
+| Main Component      | `/components/product-customizer.tsx`       |
+| Cart Action         | `/app/actions/cart.ts`                     |
 
 ---
 
 ## 🚀 Common Tasks
 
 ### Add Custom Color Preset
+
 ```tsx
 // In product-customizer.tsx
 const COLOR_OPTIONS = [
   // ... existing colors
   { name: "MyColor", hex: "#ABCDEF" },
-]
+];
 ```
 
 ### Add Brand Palette
+
 ```tsx
 // In lib/color-utils.ts
 export const BRAND_PALETTES: Record<string, string[]> = {
   // ... existing brands
   myBrand: ["#COLOR1", "#COLOR2", "#COLOR3"],
-}
+};
 ```
 
 ### Add Seasonal Palette
+
 ```tsx
 // In lib/color-utils.ts
 export const SEASONAL_PALETTES: ColorRecommendation[] = [
@@ -261,18 +268,20 @@ export const SEASONAL_PALETTES: ColorRecommendation[] = [
 ```
 
 ### Get Recommendations for a Color
-```tsx
-import { getColorRecommendations } from "@/lib/color-utils"
 
-const recommendations = getColorRecommendations("#FF0000")
+```tsx
+import { getColorRecommendations } from "@/lib/color-utils";
+
+const recommendations = getColorRecommendations("#FF0000");
 // Returns: { palette: [...], description: "..." }
 ```
 
 ### Check Color Accessibility
-```tsx
-import { checkWCAGCompliance } from "@/lib/color-utils"
 
-const result = checkWCAGCompliance("#FF6B6B", "#FFFFFF")
+```tsx
+import { checkWCAGCompliance } from "@/lib/color-utils";
+
+const result = checkWCAGCompliance("#FF6B6B", "#FFFFFF");
 // { level: "AA", ratio: 5.2 }
 ```
 
@@ -280,18 +289,18 @@ const result = checkWCAGCompliance("#FF6B6B", "#FFFFFF")
 
 ## 📈 Stats
 
-| Metric | Value |
-|--------|-------|
-| Build Time | 6.6-7.1 seconds |
-| Color Components | 3 |
-| Color Utilities | 50+ functions |
-| Color Presets | 7 quick + 4 seasonal + 7 brand |
-| Gradient Presets | 4 |
-| LocalStorage Keys | 2 |
-| Max Saved Colors | 12 |
-| Max History Items | 12 |
-| WCAG Levels | 3 (AAA, AA, FAIL) |
-| Material Types | 3 (Metallic, Matte, Glossy) |
+| Metric            | Value                          |
+| ----------------- | ------------------------------ |
+| Build Time        | 6.6-7.1 seconds                |
+| Color Components  | 3                              |
+| Color Utilities   | 50+ functions                  |
+| Color Presets     | 7 quick + 4 seasonal + 7 brand |
+| Gradient Presets  | 4                              |
+| LocalStorage Keys | 2                              |
+| Max Saved Colors  | 12                             |
+| Max History Items | 12                             |
+| WCAG Levels       | 3 (AAA, AA, FAIL)              |
+| Material Types    | 3 (Metallic, Matte, Glossy)    |
 
 ---
 
@@ -319,7 +328,7 @@ const result = checkWCAGCompliance("#FF6B6B", "#FFFFFF")
 ✅ Per-mesh coloring (individual parts)  
 ✅ Complete Shopify integration  
 ✅ Mobile responsive design  
-✅ localStorage persistence  
+✅ localStorage persistence
 
 ---
 

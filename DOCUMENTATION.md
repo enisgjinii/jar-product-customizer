@@ -9,6 +9,7 @@ This is a complete, production-ready 3D product customization platform built wit
 ### Core Features
 
 #### 1. **3D Model Visualization**
+
 - Real-time rendering of 250+ unique GLB product models
 - Automatic model normalization and optimization
 - Interactive orbit controls with smooth animations
@@ -16,6 +17,7 @@ This is a complete, production-ready 3D product customization platform built wit
 - Advanced lighting system with environment maps
 
 #### 2. **Material & Color Customization**
+
 - Dynamic color picker with preset options
 - Advanced material system (Standard, Metallic, Matte, Glossy)
 - Per-mesh color customization
@@ -24,6 +26,7 @@ This is a complete, production-ready 3D product customization platform built wit
 - Material presets for quick styling
 
 #### 3. **Image Upload & Layering**
+
 - Drag-and-drop image upload
 - Multiple image layers support
 - Transform controls (position, rotation, scale)
@@ -32,6 +35,7 @@ This is a complete, production-ready 3D product customization platform built wit
 - PNG/JPG format support
 
 #### 4. **Text Placement & Customization**
+
 - Dynamic text input
 - Custom font selection (Arial, Helvetica, Serif, Monospace)
 - Adjustable text size
@@ -40,6 +44,7 @@ This is a complete, production-ready 3D product customization platform built wit
 - Font family and styling options
 
 #### 5. **High-Resolution Image Export**
+
 - 4K image rendering (4096x4096)
 - Multiple export presets (preview, standard, hi-res, print-ready)
 - PNG, JPEG, WebP format support
@@ -47,6 +52,7 @@ This is a complete, production-ready 3D product customization platform built wit
 - Anti-aliasing and quality optimization
 
 #### 6. **360° Video Generation**
+
 - Real-time video capture of 360-degree rotation
 - Configurable FPS and duration
 - WebM format with VP9 codec
@@ -54,6 +60,7 @@ This is a complete, production-ready 3D product customization platform built wit
 - Automatic video download
 
 #### 7. **Currency Localization**
+
 - Real-time currency detection from user location
 - Support for 15+ major global currencies
 - Automatic price conversion
@@ -61,6 +68,7 @@ This is a complete, production-ready 3D product customization platform built wit
 - Locale-specific formatting
 
 #### 8. **Shopify Integration**
+
 - Seamless cart integration
 - Comprehensive customization data capture
 - Custom attributes for fulfillment
@@ -98,6 +106,7 @@ jar-product-customizer/
 ## Technology Stack
 
 ### Frontend
+
 - **React 19** - UI framework
 - **Next.js 16** - Full-stack framework
 - **Three.js** - 3D rendering
@@ -108,11 +117,13 @@ jar-product-customizer/
 - **TypeScript** - Type safety
 
 ### Backend
+
 - **Next.js Server Actions** - Backend logic
 - **Node.js File System** - File operations
 - **GraphQL Ready** - Shopify integration
 
 ### DevOps & Tools
+
 - **pnpm** - Package manager
 - **TypeScript** - Type checking
 - **ESLint** - Code linting
@@ -121,6 +132,7 @@ jar-product-customizer/
 ## Setup Instructions
 
 ### Prerequisites
+
 - Node.js 18+
 - pnpm or npm
 - Shopify Store (optional, for full integration)
@@ -166,6 +178,7 @@ NEXT_PUBLIC_GA_ID=your_ga_id
 ### Model Configuration
 
 Models are organized in `/public/DRAM Download Dec 27 2025/` by size categories:
+
 - 6 DRAM GLB
 - 13 DRAM GLB
 - 19 DRAM GLB
@@ -206,10 +219,10 @@ export const MATERIAL_LIBRARY: Record<string, MaterialPreset> = {
     properties: {
       roughness: 0.4,
       metalness: 0.85,
-      envMapIntensity: 0.9
-    }
-  }
-}
+      envMapIntensity: 0.9,
+    },
+  },
+};
 ```
 
 #### Shopify Integration
@@ -220,31 +233,35 @@ Update `app/actions/cart.ts` with your Shopify credentials:
 const shopifyResponse = await fetch(
   `https://${process.env.SHOPIFY_STORE_DOMAIN}/api/2024-01/graphql.json`,
   {
-    method: 'POST',
+    method: "POST",
     headers: {
-      'Content-Type': 'application/json',
-      'X-Shopify-Storefront-Access-Token': process.env.SHOPIFY_STOREFRONT_TOKEN!,
+      "Content-Type": "application/json",
+      "X-Shopify-Storefront-Access-Token":
+        process.env.SHOPIFY_STOREFRONT_TOKEN!,
     },
-    body: JSON.stringify({ query, variables })
-  }
-)
+    body: JSON.stringify({ query, variables }),
+  },
+);
 ```
 
 ## Performance Optimization
 
 ### Rendering
+
 - Model normalization for consistent LOD
 - Automatic geometry optimization
 - Shadow map caching
 - Texture atlasing support
 
 ### Network
+
 - GLB model compression
 - Image lazy loading
 - Code splitting by route
 - Asset CDN ready
 
 ### Memory
+
 - Material cloning to prevent memory leaks
 - Automatic garbage collection
 - Texture memory management
@@ -261,6 +278,7 @@ const shopifyResponse = await fetch(
 ## Mobile Responsiveness
 
 The platform is fully mobile-responsive:
+
 - Touch-friendly controls
 - Vertical layout on small screens
 - Optimized viewport
@@ -317,18 +335,21 @@ getCurrencyData(locale): CurrencyInfo
 ## Troubleshooting
 
 ### Models Not Loading
+
 1. Check console for CORS errors
 2. Verify model files are in correct folder
 3. Clear browser cache
 4. Check file permissions
 
 ### Performance Issues
+
 1. Reduce shadow map resolution in Scene
 2. Disable auto-rotate when not needed
 3. Optimize model geometry
 4. Check GPU memory usage
 
 ### Export Not Working
+
 1. Check browser allows canvas capture
 2. Verify sufficient disk space
 3. Check MediaRecorder support
@@ -337,6 +358,7 @@ getCurrencyData(locale): CurrencyInfo
 ## Contributing
 
 For contributions, please:
+
 1. Fork the repository
 2. Create a feature branch
 3. Submit a pull request
@@ -353,6 +375,7 @@ For issues or questions, please contact support@example.com
 ## Changelog
 
 ### v1.0.0 (Current)
+
 - Initial release
 - 250+ model support
 - Full customization suite

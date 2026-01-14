@@ -1,67 +1,78 @@
-"use client"
+"use client";
 
-import { useEffect, useState } from "react"
-import { Card } from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
-import { Button } from "@/components/ui/button"
-import { Copy, Check, Trash2, Clock } from "lucide-react"
+import { useEffect, useState } from "react";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Copy, Check, Trash2, Clock } from "lucide-react";
 
 interface ColorHistoryProps {
-  onColorSelect: (color: string) => void
-  maxItems?: number
+  onColorSelect: (color: string) => void;
+  maxItems?: number;
 }
 
-export function ColorHistory({ onColorSelect, maxItems = 12 }: ColorHistoryProps) {
-  const [history, setHistory] = useState<Array<{ hex: string; timestamp: number }>>([])
-  const [copied, setCopied] = useState<string | null>(null)
+export function ColorHistory({
+  onColorSelect,
+  maxItems = 12,
+}: ColorHistoryProps) {
+  const [history, setHistory] = useState<
+    Array<{ hex: string; timestamp: number }>
+  >([]);
+  const [copied, setCopied] = useState<string | null>(null);
 
   // Load history from localStorage
   useEffect(() => {
-    const stored = localStorage.getItem("colorHistory")
+    const stored = localStorage.getItem("colorHistory");
     if (stored) {
       try {
-        setHistory(JSON.parse(stored))
+        setHistory(JSON.parse(stored));
       } catch {
-        setHistory([])
+        setHistory([]);
       }
     }
-  }, [])
+  }, []);
 
   // Add color to history
   useEffect(() => {
     const handleColorChange = (e: CustomEvent) => {
-      const color = e.detail as string
-      if (!color.match(/^#[0-9A-F]{6}$/i)) return
+      const color = e.detail as string;
+      if (!color.match(/^#[0-9A-F]{6}$/i)) return;
 
       setHistory((prev) => {
-        const filtered = prev.filter((item) => item.hex !== color)
-        const updated = [{ hex: color, timestamp: Date.now() }, ...filtered].slice(
-          0,
-          maxItems
-        )
-        localStorage.setItem("colorHistory", JSON.stringify(updated))
-        return updated
-      })
-    }
+        const filtered = prev.filter((item) => item.hex !== color);
+        const updated = [
+          { hex: color, timestamp: Date.now() },
+          ...filtered,
+        ].slice(0, maxItems);
+        localStorage.setItem("colorHistory", JSON.stringify(updated));
+        return updated;
+      });
+    };
 
-    window.addEventListener("colorSelected", handleColorChange as EventListener)
+    window.addEventListener(
+      "colorSelected",
+      handleColorChange as EventListener,
+    );
     return () =>
-      window.removeEventListener("colorSelected", handleColorChange as EventListener)
-  }, [maxItems])
+      window.removeEventListener(
+        "colorSelected",
+        handleColorChange as EventListener,
+      );
+  }, [maxItems]);
 
   const handleCopy = (hex: string) => {
-    navigator.clipboard.writeText(hex)
-    setCopied(hex)
-    setTimeout(() => setCopied(null), 2000)
-  }
+    navigator.clipboard.writeText(hex);
+    setCopied(hex);
+    setTimeout(() => setCopied(null), 2000);
+  };
 
   const handleClear = () => {
-    setHistory([])
-    localStorage.removeItem("colorHistory")
-  }
+    setHistory([]);
+    localStorage.removeItem("colorHistory");
+  };
 
   if (history.length === 0) {
-    return null
+    return null;
   }
 
   return (
@@ -87,10 +98,10 @@ export function ColorHistory({ onColorSelect, maxItems = 12 }: ColorHistoryProps
           <div key={`${hex}-${idx}`} className="group">
             <button
               onClick={() => {
-                onColorSelect(hex)
+                onColorSelect(hex);
                 window.dispatchEvent(
-                  new CustomEvent("colorSelected", { detail: hex })
-                )
+                  new CustomEvent("colorSelected", { detail: hex }),
+                );
               }}
               className="w-full aspect-square rounded-lg border-2 border-border hover:border-primary transition group-hover:ring-2 ring-primary/30"
               style={{ backgroundColor: hex }}
@@ -132,5 +143,5 @@ export function ColorHistory({ onColorSelect, maxItems = 12 }: ColorHistoryProps
         ))}
       </div>
     </Card>
-  )
+  );
 }

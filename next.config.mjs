@@ -2,7 +2,7 @@
 const nextConfig = {
   reactStrictMode: false, // Disabled to prevent double-mounting 3D components
   typescript: {
-    ignoreBuildErrors: true,
+    // ignoreBuildErrors: true,
   },
   images: {
     unoptimized: true,
@@ -18,9 +18,8 @@ const nextConfig = {
           },
         ],
       },
-    ]
+    ];
   },
+};
 
-}
-
-export default nextConfig
+export default nextConfig;
