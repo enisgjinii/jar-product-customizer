@@ -8,7 +8,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "start": "next start",
-    "prepare": "husky"
+    "prepare": "husky",
+    "security": "snyk test"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -90,6 +91,7 @@
     "postcss": "^8.5",
     "prettier": "^3.7.4",
     "prettier-plugin-tailwindcss": "^0.7.2",
+    "snyk": "^1.1302.0",
     "tailwindcss": "^4.1.9",
     "tw-animate-css": "1.3.3",
     "typescript": "^5"
