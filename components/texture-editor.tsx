@@ -30,6 +30,7 @@ interface DesignLayer {
   y: number;
   rotation: number;
   scale: number;
+  imageAspect?: number;
   color?: string;
   fontSize?: number;
   fontFamily?: string;
@@ -95,6 +96,17 @@ export const TextureEditor = forwardRef<
     const uvLayerRef = useRef<Konva.Layer>(null);
     const watermarkLayerRef = useRef<Konva.Layer>(null);
     const IMAGE_BASE_SIZE = width;
+
+    const getImageBaseSize = useCallback(
+      (layer: DesignLayer) => {
+        const aspect = layer.imageAspect ?? 1;
+        const base = IMAGE_BASE_SIZE;
+        const width = aspect >= 1 ? base / aspect : base;
+        const height = aspect >= 1 ? base : base * aspect;
+        return { width, height };
+      },
+      [IMAGE_BASE_SIZE],
+    );
 
     const watermarkItems = React.useMemo(() => {
       const items: Array<{ x: number; y: number }> = [];
@@ -226,14 +238,15 @@ export const TextureEditor = forwardRef<
               };
 
               if (layer.type === "image") {
+                const { width: baseW, height: baseH } = getImageBaseSize(layer);
                 return (
                   <URLImage
                     key={layer.id}
                     src={layer.content}
-                    width={IMAGE_BASE_SIZE}
-                    height={IMAGE_BASE_SIZE}
-                    offsetX={IMAGE_BASE_SIZE / 2}
-                    offsetY={IMAGE_BASE_SIZE / 2}
+                    width={baseW}
+                    height={baseH}
+                    offsetX={baseW / 2}
+                    offsetY={baseH / 2}
                     shadowColor="rgba(0,0,0,0.5)"
                     shadowBlur={8}
                     shadowOffset={{ x: 2, y: 2 }}
@@ -306,16 +319,18 @@ export const TextureEditor = forwardRef<
               if (layer.id !== selectedLayerId) return null;
 
               // Calculate dimensions
+              const baseImage =
+                layer.type === "image" ? getImageBaseSize(layer) : null;
               const width =
                 layer.type === "image"
-                  ? IMAGE_BASE_SIZE * layer.scale
+                  ? baseImage!.width * layer.scale
                   : (layer.fontSize || 48) *
                     layer.content.length *
                     0.6 *
                     layer.scale;
               const height =
                 layer.type === "image"
-                  ? IMAGE_BASE_SIZE * layer.scale
+                  ? baseImage!.height * layer.scale
                   : (layer.fontSize || 48) * layer.scale;
 
               const halfW = width / 2;

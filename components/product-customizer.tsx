@@ -96,6 +96,7 @@ interface DesignLayer {
   y: number;
   rotation: number;
   scale: number;
+  imageAspect?: number;
   color?: string;
   fontSize?: number;
   fontFamily?: string;
@@ -659,13 +660,7 @@ function Model({
     // Check each layer (in reverse order - topmost first)
     for (let i = layers.length - 1; i >= 0; i--) {
       const layer = layers[i];
-      const baseSize =
-        layer.type === "image" ? IMAGE_BASE_SIZE : layer.fontSize || 48;
-      const layerWidth =
-        layer.type === "image"
-          ? baseSize * layer.scale
-          : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale;
-      const layerHeight = baseSize * layer.scale;
+      const { width: layerWidth, height: layerHeight } = getLayerSize(layer);
 
       // Add padding to make clicking easier
       const padding = 40;
@@ -708,13 +703,7 @@ function Model({
     const canvasY = e.uv.y * TEXTURE_SIZE;
 
     // Use consistent sizing matching getLayerAtPoint
-    const baseSize =
-      layer.type === "image" ? IMAGE_BASE_SIZE : layer.fontSize || 48;
-    const width =
-      layer.type === "image"
-        ? baseSize * layer.scale
-        : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale;
-    const height = baseSize * layer.scale;
+    const { width, height } = getLayerSize(layer);
     const halfW = width / 2;
     const halfH = height / 2;
 
@@ -792,13 +781,7 @@ function Model({
     const canvasX = e.uv.x * TEXTURE_SIZE;
     const canvasY = e.uv.y * TEXTURE_SIZE;
     // Use consistent sizing
-    const baseSize =
-      layer.type === "image" ? IMAGE_BASE_SIZE : layer.fontSize || 48;
-    const width =
-      layer.type === "image"
-        ? baseSize * layer.scale
-        : baseSize * Math.max(layer.content.length * 0.6, 1) * layer.scale;
-    const height = baseSize * layer.scale;
+    const { width, height } = getLayerSize(layer);
     const halfW = width / 2;
     const halfH = height / 2;
     const dx = canvasX - layer.x;
@@ -1555,14 +1538,16 @@ export default function ProductCustomizer() {
 
   const getLayerSize = useCallback(
     (layer: DesignLayer) => {
+      if (layer.type === "image") {
+        const aspect = layer.imageAspect ?? 1;
+        const base = IMAGE_BASE_SIZE * layer.scale;
+        const width = aspect >= 1 ? base / aspect : base;
+        const height = aspect >= 1 ? base : base * aspect;
+        return { width, height };
+      }
       const width =
-        layer.type === "image"
-          ? IMAGE_BASE_SIZE * layer.scale
-          : (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale;
-      const height =
-        layer.type === "image"
-          ? IMAGE_BASE_SIZE * layer.scale
-          : (layer.fontSize || 48) * layer.scale;
+        (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale;
+      const height = (layer.fontSize || 48) * layer.scale;
       return { width, height };
     },
     [IMAGE_BASE_SIZE],
@@ -1676,22 +1661,41 @@ export default function ProductCustomizer() {
     const centerY = uvBounds
       ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE
       : defaultLayerCenter.y;
-    // Cover the UV island (like CSS background-size: cover) with a small overscale.
-    const coverScale =
-      Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02;
-    const scale = Math.max(0.5, Math.min(4, coverScale));
+    const initialScale = Math.max(0.5, Math.min(4, defaultImageScale));
     const newLayer: DesignLayer = {
       id,
       type: "image",
       content: url,
       x: centerX,
       y: centerY,
-      scale,
+      scale: initialScale,
       rotation: 0, // No rotation needed - images display correctly on cylindrical surface
+      imageAspect: 1,
     };
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
     setSelectedLayerId(id);
     setShowWatermarkOverlay(false);
+
+    const img = new Image();
+    img.onload = () => {
+      const aspect = img.height / Math.max(1, img.width);
+      const baseW = aspect >= 1 ? IMAGE_BASE_SIZE / aspect : IMAGE_BASE_SIZE;
+      const baseH = aspect >= 1 ? IMAGE_BASE_SIZE : IMAGE_BASE_SIZE * aspect;
+      const coverScale = Math.max(uvW / baseW, uvH / baseH) * 1.02;
+      const scale = Math.max(0.5, Math.min(4, coverScale));
+      setLayers((prev) =>
+        prev.map((layer) =>
+          layer.id === id
+            ? clampLayerPosition({
+                ...layer,
+                imageAspect: aspect,
+                scale,
+              })
+            : layer,
+        ),
+      );
+    };
+    img.src = url;
   };
 
   const handleRotateLayer = (layerId: string) => {
