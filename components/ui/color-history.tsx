@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+
+import { Check, Clock, Copy, Trash2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Copy, Check, Trash2, Clock } from "lucide-react";
 
 interface ColorHistoryProps {
   onColorSelect: (color: string) => void;
@@ -76,19 +78,19 @@ export function ColorHistory({
   }
 
   return (
-    <Card className="p-3 space-y-2 border-border/50">
+    <Card className="border-border/50 space-y-2 p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4 text-muted-foreground" />
+          <Clock className="text-muted-foreground h-4 w-4" />
           <Label className="text-sm font-medium">Recent Colors</Label>
         </div>
         <Button
           variant="ghost"
           size="sm"
           onClick={handleClear}
-          className="h-7 gap-1 text-xs text-muted-foreground hover:text-destructive"
+          className="text-muted-foreground hover:text-destructive h-7 gap-1 text-xs"
         >
-          <Trash2 className="w-3 h-3" />
+          <Trash2 className="h-3 w-3" />
           Clear
         </Button>
       </div>
@@ -103,29 +105,29 @@ export function ColorHistory({
                   new CustomEvent("colorSelected", { detail: hex }),
                 );
               }}
-              className="w-full aspect-square rounded-lg border-2 border-border hover:border-primary transition group-hover:ring-2 ring-primary/30"
+              className="border-border hover:border-primary ring-primary/30 aspect-square w-full rounded-lg border-2 transition group-hover:ring-2"
               style={{ backgroundColor: hex }}
               title={hex}
             />
-            <div className="absolute hidden group-hover:block mt-1 bg-background border border-border rounded p-1 text-xs font-mono whitespace-nowrap z-10">
+            <div className="bg-background border-border absolute z-10 mt-1 hidden rounded border p-1 font-mono text-xs whitespace-nowrap group-hover:block">
               {hex}
             </div>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-1 max-h-24 overflow-y-auto text-xs">
+      <div className="grid max-h-24 grid-cols-1 gap-1 overflow-y-auto text-xs">
         {history.slice(0, 3).map(({ hex, timestamp }, idx) => (
           <div
             key={`history-list-${idx}`}
-            className="flex items-center justify-between p-1.5 rounded bg-secondary/50 group hover:bg-secondary transition"
+            className="bg-secondary/50 group hover:bg-secondary flex items-center justify-between rounded p-1.5 transition"
           >
             <div className="flex items-center gap-2">
               <div
-                className="w-3 h-3 rounded border border-border"
+                className="border-border h-3 w-3 rounded border"
                 style={{ backgroundColor: hex }}
               />
-              <code className="font-mono text-muted-foreground">{hex}</code>
+              <code className="text-muted-foreground font-mono">{hex}</code>
             </div>
             <Button
               variant="ghost"
@@ -134,9 +136,9 @@ export function ColorHistory({
               className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100"
             >
               {copied === hex ? (
-                <Check className="w-3 h-3 text-green-500" />
+                <Check className="h-3 w-3 text-green-500" />
               ) : (
-                <Copy className="w-3 h-3 text-muted-foreground" />
+                <Copy className="text-muted-foreground h-3 w-3" />
               )}
             </Button>
           </div>

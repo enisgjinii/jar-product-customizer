@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+import { Check, Copy, Heart, Trash2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Trash2, Heart, Copy, Check } from "lucide-react";
 
 interface ColorPickerProps {
   value: string;
@@ -327,24 +329,24 @@ export function AdvancedColorPicker({
   };
 
   return (
-    <div className="space-y-6 p-4 bg-gradient-to-br from-background to-secondary/30 rounded-xl border border-border/50">
+    <div className="from-background to-secondary/30 border-border/50 space-y-6 rounded-xl border bg-gradient-to-br p-4">
       {/* Header */}
       <div className="space-y-2">
-        <Label className="text-base font-bold flex items-center gap-2">
+        <Label className="flex items-center gap-2 text-base font-bold">
           <div
-            className="w-8 h-8 rounded-lg border-2 border-border/50"
+            className="border-border/50 h-8 w-8 rounded-lg border-2"
             style={{ backgroundColor: value }}
           />
           {label}
-          <span className="text-xs font-mono bg-muted px-2 py-0.5 rounded">
+          <span className="bg-muted rounded px-2 py-0.5 font-mono text-xs">
             {value}
           </span>
         </Label>
-        <p className="text-xs text-muted-foreground">{getColorName(value)}</p>
+        <p className="text-muted-foreground text-xs">{getColorName(value)}</p>
       </div>
 
       {/* Mode Selector */}
-      <div className="flex gap-2 flex-wrap">
+      <div className="flex flex-wrap gap-2">
         {["picker", "palettes", "saved"].map((m) => (
           <Button
             key={m}
@@ -363,14 +365,14 @@ export function AdvancedColorPicker({
         <div className="space-y-4">
           {/* Native Color Input */}
           <div>
-            <Label className="text-xs font-medium mb-2 block">
+            <Label className="mb-2 block text-xs font-medium">
               Color Picker
             </Label>
             <input
               type="color"
               value={value}
               onChange={(e) => onChange(e.target.value)}
-              className="w-full h-12 rounded-lg border border-border cursor-pointer"
+              className="border-border h-12 w-full cursor-pointer rounded-lg border"
             />
           </div>
 
@@ -378,7 +380,7 @@ export function AdvancedColorPicker({
           <div>
             <Label
               htmlFor="hex-input"
-              className="text-xs font-medium mb-2 block"
+              className="mb-2 block text-xs font-medium"
             >
               Hex Value
             </Label>
@@ -403,9 +405,9 @@ export function AdvancedColorPicker({
                 className="px-3"
               >
                 {copied ? (
-                  <Check className="w-4 h-4 text-green-500" />
+                  <Check className="h-4 w-4 text-green-500" />
                 ) : (
-                  <Copy className="w-4 h-4" />
+                  <Copy className="h-4 w-4" />
                 )}
               </Button>
             </div>
@@ -415,7 +417,7 @@ export function AdvancedColorPicker({
           <div className="space-y-3 border-t pt-4">
             <button
               onClick={() => setShowAdvanced(!showAdvanced)}
-              className="text-xs font-medium text-primary hover:underline"
+              className="text-primary text-xs font-medium hover:underline"
             >
               {showAdvanced ? "Hide" : "Show"} RGB/HSL
             </button>
@@ -426,11 +428,11 @@ export function AdvancedColorPicker({
                 <div className="grid grid-cols-3 gap-3">
                   {(["r", "g", "b"] as const).map((channel) => (
                     <div key={channel}>
-                      <div className="flex justify-between items-center mb-1">
+                      <div className="mb-1 flex items-center justify-between">
                         <Label className="text-xs font-medium uppercase">
                           {channel}
                         </Label>
-                        <span className="text-xs font-mono bg-muted px-1.5 py-0.5 rounded">
+                        <span className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">
                           {rgb[channel]}
                         </span>
                       </div>
@@ -442,21 +444,21 @@ export function AdvancedColorPicker({
                         onChange={(e) =>
                           handleRgbChange(channel, parseInt(e.target.value))
                         }
-                        className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-gradient-to-r from-black to-white"
+                        className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-gradient-to-r from-black to-white"
                       />
                     </div>
                   ))}
                 </div>
 
                 {/* HSL */}
-                <div className="grid grid-cols-3 gap-3 pt-3 border-t">
+                <div className="grid grid-cols-3 gap-3 border-t pt-3">
                   {(["h", "s", "l"] as const).map((channel) => (
                     <div key={channel}>
-                      <div className="flex justify-between items-center mb-1">
+                      <div className="mb-1 flex items-center justify-between">
                         <Label className="text-xs font-medium uppercase">
                           {channel}
                         </Label>
-                        <span className="text-xs font-mono bg-muted px-1.5 py-0.5 rounded">
+                        <span className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">
                           {hsl[channel]}°
                         </span>
                       </div>
@@ -468,7 +470,7 @@ export function AdvancedColorPicker({
                         onChange={(e) =>
                           handleHslChange(channel, parseInt(e.target.value))
                         }
-                        className="w-full h-2 rounded-lg appearance-none cursor-pointer"
+                        className="h-2 w-full cursor-pointer appearance-none rounded-lg"
                       />
                     </div>
                   ))}
@@ -484,13 +486,13 @@ export function AdvancedColorPicker({
               <button
                 onClick={() => onChange(value)}
                 title="Primary"
-                className="h-10 rounded-lg border border-border hover:border-primary transition"
+                className="border-border hover:border-primary h-10 rounded-lg border transition"
                 style={{ backgroundColor: value }}
               />
               <button
                 onClick={() => onChange(complementary)}
                 title="Complementary"
-                className="h-10 rounded-lg border border-border hover:border-primary transition"
+                className="border-border hover:border-primary h-10 rounded-lg border transition"
                 style={{ backgroundColor: complementary }}
               />
               {analogous.map((color, idx) => (
@@ -498,7 +500,7 @@ export function AdvancedColorPicker({
                   key={idx}
                   onClick={() => onChange(color)}
                   title="Analogous"
-                  className="h-10 rounded-lg border border-border hover:border-primary transition"
+                  className="border-border hover:border-primary h-10 rounded-lg border transition"
                   style={{ backgroundColor: color }}
                 />
               ))}
@@ -511,7 +513,7 @@ export function AdvancedColorPicker({
             variant="outline"
             className="w-full text-xs"
           >
-            <Heart className="w-3 h-3 mr-2" />
+            <Heart className="mr-2 h-3 w-3" />
             Save Color
           </Button>
         </div>
@@ -522,7 +524,7 @@ export function AdvancedColorPicker({
         <div className="space-y-4">
           {Object.entries(colorPresets).map(([paletteName, colors]) => (
             <div key={paletteName}>
-              <p className="text-xs font-medium mb-2 capitalize text-muted-foreground">
+              <p className="text-muted-foreground mb-2 text-xs font-medium capitalize">
                 {paletteName}
               </p>
               <div className="grid grid-cols-4 gap-2">
@@ -532,7 +534,7 @@ export function AdvancedColorPicker({
                     onClick={() => onChange(color)}
                     className={`h-10 rounded-lg border-2 transition-all ${
                       value === color
-                        ? "border-primary ring-2 ring-primary/50"
+                        ? "border-primary ring-primary/50 ring-2"
                         : "border-border hover:border-primary/50"
                     }`}
                     style={{ backgroundColor: color }}
@@ -551,12 +553,12 @@ export function AdvancedColorPicker({
           {savedColors.length > 0 ? (
             <div className="grid grid-cols-4 gap-2">
               {savedColors.map((color) => (
-                <div key={color} className="relative group">
+                <div key={color} className="group relative">
                   <button
                     onClick={() => onChange(color)}
-                    className={`w-full h-10 rounded-lg border-2 transition-all ${
+                    className={`h-10 w-full rounded-lg border-2 transition-all ${
                       value === color
-                        ? "border-primary ring-2 ring-primary/50"
+                        ? "border-primary ring-primary/50 ring-2"
                         : "border-border hover:border-primary/50"
                     }`}
                     style={{ backgroundColor: color }}
@@ -564,15 +566,15 @@ export function AdvancedColorPicker({
                   />
                   <button
                     onClick={() => handleRemoveSavedColor(color)}
-                    className="absolute -top-2 -right-2 bg-destructive text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition"
+                    className="bg-destructive absolute -top-2 -right-2 rounded-full p-1 text-white opacity-0 transition group-hover:opacity-100"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="h-3 w-3" />
                   </button>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground text-center py-8">
+            <p className="text-muted-foreground py-8 text-center text-xs">
               No saved colors yet. Save colors from the picker to see them here.
             </p>
           )}
@@ -581,16 +583,16 @@ export function AdvancedColorPicker({
 
       {/* Color History */}
       {colorHistory.length > 0 && (
-        <div className="border-t pt-4 space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
+        <div className="space-y-2 border-t pt-4">
+          <p className="text-muted-foreground text-xs font-medium">
             Recent Colors
           </p>
-          <div className="flex gap-1 flex-wrap">
+          <div className="flex flex-wrap gap-1">
             {colorHistory.slice(0, 6).map((color) => (
               <button
                 key={color}
                 onClick={() => onChange(color)}
-                className="h-6 w-6 rounded border border-border hover:ring-2 ring-primary transition"
+                className="border-border ring-primary h-6 w-6 rounded border transition hover:ring-2"
                 style={{ backgroundColor: color }}
                 title={color}
               />

@@ -126,8 +126,8 @@ Smart color history tracking:
 ```tsx
 // New imports
 import { ColorHarmonyAnalyzer } from "@/components/ui/color-harmony-analyzer";
-import { ColorPaletteManager } from "@/components/ui/color-palette-manager";
 import { ColorHistory } from "@/components/ui/color-history";
+import { ColorPaletteManager } from "@/components/ui/color-palette-manager";
 
 // New state
 const [customPalette, setCustomPalette] = useState([]);

@@ -222,6 +222,13 @@ See `lib/performance.ts` for monitoring utilities.
 // Add to Shopify cart with customizations
 import { addToCart } from "@/app/actions/cart";
 
+// Format price for user's locale
+import { formatPrice } from "@/lib/currency";
+// Auto-converts to user's currency
+
+// Export high-resolution image
+import { downloadBlob, exportHighResolutionImage } from "@/lib/export-system";
+
 const response = await addToCart({
   productId: "gid://shopify/Product/123",
   variantId: "gid://shopify/ProductVariant/456",
@@ -236,13 +243,7 @@ const response = await addToCart({
   currency: "USD",
 });
 
-// Format price for user's locale
-import { formatPrice } from "@/lib/currency";
-
-const displayPrice = formatPrice(299.99); // Auto-converts to user's currency
-
-// Export high-resolution image
-import { exportHighResolutionImage, downloadBlob } from "@/lib/export-system";
+const displayPrice = formatPrice(299.99);
 
 const blob = await exportHighResolutionImage(canvasRef.current);
 downloadBlob(blob, "product.png");

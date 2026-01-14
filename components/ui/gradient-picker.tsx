@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+
+import { Plus, Trash2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Trash2, Plus } from "lucide-react";
 
 interface GradientStop {
   color: string;
@@ -53,20 +55,20 @@ export function GradientPicker({
   const currentStop = value.stops[selectedStopIndex];
 
   return (
-    <div className="space-y-4 p-4 bg-gradient-to-br from-background to-secondary/30 rounded-xl border border-border/50">
+    <div className="from-background to-secondary/30 border-border/50 space-y-4 rounded-xl border bg-gradient-to-br p-4">
       <Label className="text-base font-bold">{label}</Label>
 
       {/* Gradient Preview */}
       <div
-        className="w-full h-24 rounded-lg border border-border/50 shadow-sm"
+        className="border-border/50 h-24 w-full rounded-lg border shadow-sm"
         style={{ background: gradientString }}
       />
 
       {/* Angle Control */}
       <div>
-        <div className="flex justify-between items-center mb-2">
+        <div className="mb-2 flex items-center justify-between">
           <Label className="text-xs font-medium">Angle</Label>
-          <span className="text-xs font-mono bg-muted px-2 py-0.5 rounded">
+          <span className="bg-muted rounded px-2 py-0.5 font-mono text-xs">
             {value.angle}°
           </span>
         </div>
@@ -83,11 +85,11 @@ export function GradientPicker({
       </div>
 
       {/* Color Stops */}
-      <div className="border-t pt-4 space-y-3">
-        <div className="flex justify-between items-center">
+      <div className="space-y-3 border-t pt-4">
+        <div className="flex items-center justify-between">
           <Label className="text-xs font-medium">Color Stops</Label>
           <Button size="sm" variant="outline" onClick={addStop} className="h-7">
-            <Plus className="w-3 h-3 mr-1" />
+            <Plus className="mr-1 h-3 w-3" />
             Add
           </Button>
         </div>
@@ -97,7 +99,7 @@ export function GradientPicker({
             <div
               key={idx}
               onClick={() => setSelectedStopIndex(idx)}
-              className={`p-3 rounded-lg border-2 cursor-pointer transition ${
+              className={`cursor-pointer rounded-lg border-2 p-3 transition ${
                 selectedStopIndex === idx
                   ? "border-primary bg-primary/5"
                   : "border-border hover:border-primary/50"
@@ -108,12 +110,12 @@ export function GradientPicker({
                   type="color"
                   value={stop.color}
                   onChange={(e) => updateStop(idx, { color: e.target.value })}
-                  className="w-10 h-10 rounded border border-border cursor-pointer"
+                  className="border-border h-10 w-10 cursor-pointer rounded border"
                 />
                 <div className="flex-1">
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="text-xs font-mono">{stop.color}</span>
-                    <span className="text-xs font-mono">{stop.position}%</span>
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="font-mono text-xs">{stop.color}</span>
+                    <span className="font-mono text-xs">{stop.position}%</span>
                   </div>
                   <input
                     type="range"
@@ -133,7 +135,7 @@ export function GradientPicker({
                     onClick={() => removeStop(idx)}
                     className="h-8 px-2"
                   >
-                    <Trash2 className="w-4 h-4 text-destructive" />
+                    <Trash2 className="text-destructive h-4 w-4" />
                   </Button>
                 )}
               </div>
@@ -143,7 +145,7 @@ export function GradientPicker({
       </div>
 
       {/* Preset Gradients */}
-      <div className="border-t pt-4 space-y-2">
+      <div className="space-y-2 border-t pt-4">
         <p className="text-xs font-medium">Preset Gradients</p>
         <div className="grid grid-cols-2 gap-2">
           {[
@@ -185,10 +187,10 @@ export function GradientPicker({
               onClick={() =>
                 onChange({ stops: preset.stops, angle: preset.angle })
               }
-              className="p-3 rounded-lg border border-border hover:border-primary/50 text-left transition"
+              className="border-border hover:border-primary/50 rounded-lg border p-3 text-left transition"
             >
               <div
-                className="w-full h-8 rounded mb-2"
+                className="mb-2 h-8 w-full rounded"
                 style={{
                   background: `linear-gradient(${preset.angle}deg, ${preset.stops
                     .map((s) => `${s.color} ${s.position}%`)

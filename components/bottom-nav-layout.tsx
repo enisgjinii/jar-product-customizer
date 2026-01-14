@@ -1,73 +1,76 @@
 "use client";
 
 import type React from "react";
-
-import {
-  Canvas,
-  useThree,
-  extend,
-  useFrame,
-  createPortal,
-} from "@react-three/fiber";
-import {
-  OrbitControls,
-  PerspectiveCamera,
-  Environment,
-  useGLTF,
-  ContactShadows,
-  Html,
-  Decal,
-  Line,
-  Billboard,
-} from "@react-three/drei";
-// @ts-ignore
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
 import {
   Suspense,
-  useState,
-  useEffect,
-  useRef,
-  useMemo,
   useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from "react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Slider } from "@/components/ui/slider";
-import {
-  Upload,
-  ShoppingCart,
-  Loader2,
-  Plus,
-  Trash2,
-  Move,
-  Type,
-  Image as ImageIcon,
-  Box,
-  Search,
-  Download,
-  Video,
-  Copy,
-  RotateCw,
-  ChevronDown,
-  X,
-  Palette,
-  Layers,
-} from "lucide-react";
 
 import { addToCart } from "@/app/actions/cart";
-import { useToast } from "@/hooks/use-toast";
-import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
-import { GradientPicker } from "@/components/ui/gradient-picker";
-import { ColorRecommender } from "@/components/ui/color-recommender";
-import { ColorHarmonyAnalyzer } from "@/components/ui/color-harmony-analyzer";
-import { ColorPaletteManager } from "@/components/ui/color-palette-manager";
-import { ColorHistory } from "@/components/ui/color-history";
+import { type ModelCategory, getModels } from "@/app/actions/models";
+import {
+  Billboard,
+  ContactShadows,
+  Decal,
+  Environment,
+  Html,
+  Line,
+  OrbitControls,
+  PerspectiveCamera,
+  useGLTF,
+} from "@react-three/drei";
+import {
+  Canvas,
+  createPortal,
+  extend,
+  useFrame,
+  useThree,
+} from "@react-three/fiber";
+import {
+  Box,
+  ChevronDown,
+  Copy,
+  Download,
+  Image as ImageIcon,
+  Layers,
+  Loader2,
+  Move,
+  Palette,
+  Plus,
+  RotateCw,
+  Search,
+  ShoppingCart,
+  Trash2,
+  Type,
+  Upload,
+  Video,
+  X,
+} from "lucide-react";
 import * as THREE from "three";
+// @ts-ignore
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
+
+import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ColorHarmonyAnalyzer } from "@/components/ui/color-harmony-analyzer";
+import { ColorHistory } from "@/components/ui/color-history";
+import { ColorPaletteManager } from "@/components/ui/color-palette-manager";
+import { ColorRecommender } from "@/components/ui/color-recommender";
+import { GradientPicker } from "@/components/ui/gradient-picker";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
+
 import { TextureEditor } from "@/components/texture-editor";
-import { getModels, type ModelCategory } from "@/app/actions/models";
+
 import { formatPrice, getCurrencyData } from "@/lib/currency";
+
+import { useToast } from "@/hooks/use-toast";
 
 interface DesignLayer {
   id: string;
@@ -214,10 +217,10 @@ export function BottomNavLayout({
   const [activeStep, setActiveStep] = useState<string | null>(null);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-background overflow-hidden relative">
+    <div className="bg-background relative flex h-screen w-screen flex-col overflow-hidden">
       {/* 3D Viewer - Full Screen */}
-      <div className="flex-1 relative bg-gradient-to-b from-muted/50 to-muted">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-background/50 via-background/20 to-transparent pointer-events-none" />
+      <div className="from-muted/50 to-muted relative flex-1 bg-gradient-to-b">
+        <div className="from-background/50 via-background/20 pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] to-transparent" />
         <Canvas shadows>
           <SceneComponent
             modelUrl={modelUrl}
@@ -239,17 +242,17 @@ export function BottomNavLayout({
         </Canvas>
 
         {isUploading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-50">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <div className="bg-background/80 absolute inset-0 z-50 flex items-center justify-center">
+            <Loader2 className="text-primary h-8 w-8 animate-spin" />
           </div>
         )}
 
         {/* Floating Upload Button */}
         <div className="absolute top-4 left-4 z-20">
           <Label htmlFor="model-upload-floating" className="cursor-pointer">
-            <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-card/90 backdrop-blur-sm border border-border/50 hover:border-primary transition-colors shadow-lg">
-              <Upload className="w-4 h-4 text-primary" />
-              <span className="text-xs font-medium hidden sm:inline">
+            <div className="bg-card/90 border-border/50 hover:border-primary flex items-center gap-2 rounded-full border px-3 py-2 shadow-lg backdrop-blur-sm transition-colors">
+              <Upload className="text-primary h-4 w-4" />
+              <span className="hidden text-xs font-medium sm:inline">
                 Upload
               </span>
             </div>
@@ -265,12 +268,12 @@ export function BottomNavLayout({
 
         {/* Floating Price Badge */}
         <div className="absolute top-4 right-4 z-20">
-          <div className="px-3 py-2 rounded-full bg-card/90 backdrop-blur-sm border border-border/50 shadow-lg">
+          <div className="bg-card/90 border-border/50 rounded-full border px-3 py-2 shadow-lg backdrop-blur-sm">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-foreground">
+              <span className="text-foreground text-sm font-bold">
                 {formatPrice(basePrice, locale)}
               </span>
-              <span className="px-1.5 py-0.5 rounded bg-primary/10 text-[8px] font-bold text-primary uppercase">
+              <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[8px] font-bold uppercase">
                 {getCurrencyData(locale).code}
               </span>
             </div>
@@ -278,17 +281,17 @@ export function BottomNavLayout({
         </div>
 
         {/* Cart Button */}
-        <div className="absolute bottom-24 right-4 z-20">
+        <div className="absolute right-4 bottom-24 z-20">
           <Button
             onClick={handleAddToCart}
             disabled={isAddingToCart}
             size="lg"
-            className="rounded-full shadow-lg shadow-primary/20 h-14 w-14 p-0"
+            className="shadow-primary/20 h-14 w-14 rounded-full p-0 shadow-lg"
           >
             {isAddingToCart ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
+              <Loader2 className="h-5 w-5 animate-spin" />
             ) : (
-              <ShoppingCart className="w-5 h-5" />
+              <ShoppingCart className="h-5 w-5" />
             )}
           </Button>
         </div>
@@ -296,35 +299,35 @@ export function BottomNavLayout({
 
       {/* Step Content Panel - Slides up from bottom */}
       {activeStep && (
-        <div className="absolute bottom-20 left-0 right-0 z-30 max-h-[55vh] bg-card/95 backdrop-blur-md border-t border-border/50 rounded-t-3xl shadow-2xl overflow-hidden">
+        <div className="bg-card/95 border-border/50 absolute right-0 bottom-20 left-0 z-30 max-h-[55vh] overflow-hidden rounded-t-3xl border-t shadow-2xl backdrop-blur-md">
           {/* Panel Header */}
-          <div className="sticky top-0 flex items-center justify-between px-4 py-3 border-b border-border/30 bg-card/90 backdrop-blur-sm">
+          <div className="border-border/30 bg-card/90 sticky top-0 flex items-center justify-between border-b px-4 py-3 backdrop-blur-sm">
             <h2 className="text-base font-semibold capitalize">{activeStep}</h2>
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setActiveStep(null)}
-              className="rounded-full h-8 w-8"
+              className="h-8 w-8 rounded-full"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" />
             </Button>
           </div>
 
           {/* Panel Content - Scrollable */}
-          <div className="overflow-y-auto max-h-[calc(55vh-52px)] p-4 space-y-4">
+          <div className="max-h-[calc(55vh-52px)] space-y-4 overflow-y-auto p-4">
             {/* MODELS STEP */}
             {activeStep === "models" && (
               <>
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
                   <Input
                     placeholder="Search models..."
-                    className="pl-9 bg-secondary/50 border-0 focus-visible:ring-1"
+                    className="bg-secondary/50 border-0 pl-9 focus-visible:ring-1"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {filteredCategories
                     .flatMap((cat) => cat.models)
                     .slice(0, 12)
@@ -335,12 +338,12 @@ export function BottomNavLayout({
                           setModelUrl(model.path);
                           setActiveStep(null);
                         }}
-                        className={`aspect-square rounded-xl flex flex-col items-center justify-center p-2 transition-all ${modelUrl === model.path ? "ring-2 ring-primary bg-primary/10" : "bg-secondary/30 hover:bg-secondary/50"}`}
+                        className={`flex aspect-square flex-col items-center justify-center rounded-xl p-2 transition-all ${modelUrl === model.path ? "ring-primary bg-primary/10 ring-2" : "bg-secondary/30 hover:bg-secondary/50"}`}
                       >
                         <Box
-                          className={`w-6 h-6 mb-1 ${modelUrl === model.path ? "text-primary" : "text-muted-foreground"}`}
+                          className={`mb-1 h-6 w-6 ${modelUrl === model.path ? "text-primary" : "text-muted-foreground"}`}
                         />
-                        <span className="text-[10px] truncate w-full text-center">
+                        <span className="w-full truncate text-center text-[10px]">
                           {model.name}
                         </span>
                       </button>
@@ -400,10 +403,10 @@ export function BottomNavLayout({
                         metalness: preset.metalness,
                       }))
                     }
-                    className={`p-4 rounded-xl border-2 text-center transition-all ${customization.material === preset.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
+                    className={`rounded-xl border-2 p-4 text-center transition-all ${customization.material === preset.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
                   >
-                    <p className="font-medium text-sm">{preset.name}</p>
-                    <p className="text-[10px] text-muted-foreground mt-1">
+                    <p className="text-sm font-medium">{preset.name}</p>
+                    <p className="text-muted-foreground mt-1 text-[10px]">
                       R:{preset.roughness} M:{preset.metalness}
                     </p>
                   </button>
@@ -421,7 +424,7 @@ export function BottomNavLayout({
                     size="sm"
                     className="flex-1"
                   >
-                    <Type className="w-4 h-4 mr-2" /> Add Text
+                    <Type className="mr-2 h-4 w-4" /> Add Text
                   </Button>
                   <Label htmlFor="image-upload-step" className="flex-1">
                     <Button
@@ -431,7 +434,7 @@ export function BottomNavLayout({
                       asChild
                     >
                       <span>
-                        <ImageIcon className="w-4 h-4 mr-2" /> Add Image
+                        <ImageIcon className="mr-2 h-4 w-4" /> Add Image
                       </span>
                     </Button>
                   </Label>
@@ -450,14 +453,14 @@ export function BottomNavLayout({
                       <div
                         key={layer.id}
                         onClick={() => setSelectedLayerId(layer.id)}
-                        className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer text-xs ${selectedLayerId === layer.id ? "border-primary bg-primary/10" : "border-border"}`}
+                        className={`flex cursor-pointer items-center gap-2 rounded-md border p-2 text-xs ${selectedLayerId === layer.id ? "border-primary bg-primary/10" : "border-border"}`}
                       >
                         {layer.type === "text" ? (
-                          <Type className="w-3 h-3" />
+                          <Type className="h-3 w-3" />
                         ) : (
-                          <ImageIcon className="w-3 h-3" />
+                          <ImageIcon className="h-3 w-3" />
                         )}
-                        <span className="truncate flex-1">
+                        <span className="flex-1 truncate">
                           {layer.type === "text"
                             ? layer.content
                             : `Image ${i + 1}`}
@@ -471,7 +474,7 @@ export function BottomNavLayout({
                             removeLayer(layer.id);
                           }}
                         >
-                          <Trash2 className="w-3 h-3 text-destructive" />
+                          <Trash2 className="text-destructive h-3 w-3" />
                         </Button>
                       </div>
                     ))}
@@ -488,7 +491,7 @@ export function BottomNavLayout({
                   variant="outline"
                   className="h-20 flex-col gap-2"
                 >
-                  <Download className="w-5 h-5 text-primary" />
+                  <Download className="text-primary h-5 w-5" />
                   <span className="text-xs">4K Image</span>
                 </Button>
                 <Button
@@ -496,7 +499,7 @@ export function BottomNavLayout({
                   variant="outline"
                   className="h-20 flex-col gap-2"
                 >
-                  <Video className="w-5 h-5 text-primary" />
+                  <Video className="text-primary h-5 w-5" />
                   <span className="text-xs">360° Video</span>
                 </Button>
               </div>
@@ -506,7 +509,7 @@ export function BottomNavLayout({
       )}
 
       {/* Bottom Navigation Bar */}
-      <div className="h-20 bg-card/95 backdrop-blur-md border-t border-border/50 flex items-center justify-around px-2 z-40">
+      <div className="bg-card/95 border-border/50 z-40 flex h-20 items-center justify-around border-t px-2 backdrop-blur-md">
         {STEPS.map((step, index) => {
           const Icon = step.icon;
           const isActive = activeStep === step.id;
@@ -514,13 +517,13 @@ export function BottomNavLayout({
             <button
               key={step.id}
               onClick={() => setActiveStep(isActive ? null : step.id)}
-              className={`flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl transition-all ${isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"}`}
+              className={`flex flex-col items-center justify-center gap-1 rounded-xl px-3 py-2 transition-all ${isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"}`}
             >
               <div
-                className={`relative flex items-center justify-center w-10 h-10 rounded-full transition-all ${isActive ? "bg-primary text-primary-foreground shadow-lg shadow-primary/30" : "bg-secondary/50"}`}
+                className={`relative flex h-10 w-10 items-center justify-center rounded-full transition-all ${isActive ? "bg-primary text-primary-foreground shadow-primary/30 shadow-lg" : "bg-secondary/50"}`}
               >
-                <Icon className="w-5 h-5" />
-                <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-card border border-border text-[10px] font-bold flex items-center justify-center">
+                <Icon className="h-5 w-5" />
+                <span className="bg-card border-border absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-bold">
                   {index + 1}
                 </span>
               </div>

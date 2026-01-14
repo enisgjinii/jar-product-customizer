@@ -1,90 +1,91 @@
 "use client";
 
 import type React from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
+import Image from "next/image";
+import { useRouter, useSearchParams } from "next/navigation";
+
+import { addToCart } from "@/app/actions/cart";
+import { getLiveCurrencyRate } from "@/app/actions/currency";
+import { detectUserCurrency } from "@/app/actions/location";
+import { type ModelCategory, getModels } from "@/app/actions/models";
 import {
-  Canvas,
-  useThree,
-  extend,
-  useFrame,
-  createPortal,
-} from "@react-three/fiber";
-import {
-  OrbitControls,
-  PerspectiveCamera,
-  Environment,
-  useGLTF,
-  ContactShadows,
-  Html,
-  Decal,
-  Line,
   Billboard,
   Bounds,
   Center,
+  ContactShadows,
+  Decal,
+  Environment,
+  Html,
+  Line,
+  OrbitControls,
+  PerspectiveCamera,
+  useGLTF,
 } from "@react-three/drei";
+import {
+  Canvas,
+  createPortal,
+  extend,
+  useFrame,
+  useThree,
+} from "@react-three/fiber";
+import {
+  Box,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Image as ImageIcon,
+  Layers,
+  Loader2,
+  Menu,
+  Move,
+  Palette,
+  Plus,
+  RotateCw,
+  Search,
+  Share2,
+  ShoppingCart,
+  Trash2,
+  Type,
+  Upload,
+  Video,
+  X,
+} from "lucide-react";
+import { toast } from "react-hot-toast";
+import * as THREE from "three";
 // @ts-ignore
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
 // @ts-ignore
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils";
-import {
-  Suspense,
-  useState,
-  useEffect,
-  useRef,
-  useMemo,
-  useCallback,
-} from "react";
-import Image from "next/image";
+
+import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ColorHarmonyAnalyzer } from "@/components/ui/color-harmony-analyzer";
+import { ColorHistory } from "@/components/ui/color-history";
+import { ColorPaletteManager } from "@/components/ui/color-palette-manager";
+import { ColorRecommender } from "@/components/ui/color-recommender";
+import { GradientPicker } from "@/components/ui/gradient-picker";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ModeToggle } from "@/components/ui/mode-toggle";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-import {
-  Upload,
-  ShoppingCart,
-  Loader2,
-  Plus,
-  Trash2,
-  Move,
-  Type,
-  Image as ImageIcon,
-  Box,
-  Search,
-  Download,
-  Video,
-  Copy,
-  RotateCw,
-  ChevronDown,
-  X,
-  Palette,
-  Layers,
-  ChevronLeft,
-  ChevronRight,
-  Menu,
-  Share2,
-} from "lucide-react";
-import { ModeToggle } from "@/components/ui/mode-toggle";
-
-import { addToCart } from "@/app/actions/cart";
-import { toast } from "react-hot-toast";
-import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
-import { GradientPicker } from "@/components/ui/gradient-picker";
-import { ColorRecommender } from "@/components/ui/color-recommender";
-import { ColorHarmonyAnalyzer } from "@/components/ui/color-harmony-analyzer";
-import { ColorPaletteManager } from "@/components/ui/color-palette-manager";
-import { ColorHistory } from "@/components/ui/color-history";
-import * as THREE from "three";
 import { TextureEditor } from "@/components/texture-editor";
 
-import { getModels, type ModelCategory } from "@/app/actions/models";
 import { formatPrice, getCurrencyData } from "@/lib/currency";
-import { getLiveCurrencyRate } from "@/app/actions/currency";
-import { detectUserCurrency } from "@/app/actions/location";
-import { useSearchParams, useRouter } from "next/navigation";
 
 interface DesignLayer {
   id: string;
@@ -944,8 +945,8 @@ function Scene({
         fallback={
           <Html center>
             <div className="flex flex-col items-center gap-2">
-              <Loader2 className="w-8 h-8 animate-spin text-foreground" />
-              <span className="text-xs font-medium text-muted-foreground">
+              <Loader2 className="text-foreground h-8 w-8 animate-spin" />
+              <span className="text-muted-foreground text-xs font-medium">
                 Loading 3D Model...
               </span>
             </div>
@@ -1781,15 +1782,15 @@ export default function ProductCustomizer() {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
+    <div className="bg-background flex h-screen w-screen flex-col overflow-hidden">
       <div className="absolute top-4 left-4 z-50 flex items-center gap-2">
-        <div className="w-10 h-10 rounded-xl bg-card/50 backdrop-blur-md border border-border/50 shadow-sm flex items-center justify-center overflow-hidden transition-transform hover:scale-105 duration-300">
+        <div className="bg-card/50 border-border/50 flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border shadow-sm backdrop-blur-md transition-transform duration-300 hover:scale-105">
           <Image
             src="/icon.png"
             alt="Logo"
             width={40}
             height={40}
-            className="w-full h-full object-cover"
+            className="h-full w-full object-cover"
           />
         </div>
         <ModeToggle />
@@ -1797,15 +1798,15 @@ export default function ProductCustomizer() {
           variant="outline"
           size="icon"
           onClick={handleShare}
-          className="rounded-full shadow-md backdrop-blur-sm bg-background/80 hover:bg-background/90 w-10 h-10 border-border/50"
+          className="bg-background/80 hover:bg-background/90 border-border/50 h-10 w-10 rounded-full shadow-md backdrop-blur-sm"
         >
-          <Share2 className="w-[1.2rem] h-[1.2rem]" />
+          <Share2 className="h-[1.2rem] w-[1.2rem]" />
           <span className="sr-only">Share Design</span>
         </Button>
       </div>
       {/* 3D Viewer - Full Screen */}
-      <div className="flex-1 relative bg-gradient-to-b from-muted/50 to-muted pb-32">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-background/50 via-background/20 to-transparent pointer-events-none" />
+      <div className="from-muted/50 to-muted relative flex-1 bg-gradient-to-b pb-32">
+        <div className="from-background/50 via-background/20 pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] to-transparent" />
         <Canvas
           shadows
           gl={{
@@ -1850,37 +1851,37 @@ export default function ProductCustomizer() {
         </Canvas>
 
         {isUploading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <div className="bg-background/80 absolute inset-0 flex items-center justify-center">
+            <Loader2 className="text-primary h-8 w-8 animate-spin" />
           </div>
         )}
       </div>
 
       {/* Control Panel - HIDDEN (Wizard-only UI) */}
-      <div className="hidden w-[420px] bg-card/80 backdrop-blur-md border-l border-border/50 overflow-y-auto z-10 shadow-2xl max-h-screen">
-        <div className="p-6 space-y-6 pb-24 lg:pb-6">
+      <div className="bg-card/80 border-border/50 z-10 hidden max-h-screen w-[420px] overflow-y-auto border-l shadow-2xl backdrop-blur-md">
+        <div className="space-y-6 p-6 pb-24 lg:pb-6">
           {/* Header */}
           <div>
-            <h1 className="text-2xl font-bold text-foreground">
+            <h1 className="text-foreground text-2xl font-bold">
               Customize Your Product
             </h1>
-            <p className="text-sm text-muted-foreground mt-1">
+            <p className="text-muted-foreground mt-1 text-sm">
               Configure materials, colors, and textures in real-time
             </p>
           </div>
 
           {/* Upload Model */}
-          <Card className="p-4 border-2 border-dashed border-border hover:border-primary transition-colors">
+          <Card className="border-border hover:border-primary border-2 border-dashed p-4 transition-colors">
             <Label htmlFor="model-upload" className="cursor-pointer">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                  <Upload className="w-5 h-5 text-primary" />
+                <div className="bg-primary/10 flex h-10 w-10 items-center justify-center rounded-lg">
+                  <Upload className="text-primary h-5 w-5" />
                 </div>
                 <div className="flex-1">
-                  <p className="text-sm font-medium text-foreground">
+                  <p className="text-foreground text-sm font-medium">
                     Upload 3D Model
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-muted-foreground text-xs">
                     GLB or GLTF format
                   </p>
                 </div>
@@ -1897,34 +1898,34 @@ export default function ProductCustomizer() {
 
           {/* Customization Controls */}
           <Tabs defaultValue="models" className="w-full">
-            <TabsList className="grid w-full grid-cols-5 p-1 bg-muted/50 rounded-xl">
+            <TabsList className="bg-muted/50 grid w-full grid-cols-5 rounded-xl p-1">
               <TabsTrigger
                 value="models"
-                className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm transition-all duration-300"
+                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
               >
                 Models
               </TabsTrigger>
               <TabsTrigger
                 value="color"
-                className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm transition-all duration-300"
+                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
               >
                 Color
               </TabsTrigger>
               <TabsTrigger
                 value="material"
-                className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm transition-all duration-300"
+                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
               >
                 Material
               </TabsTrigger>
               <TabsTrigger
                 value="decorations"
-                className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm transition-all duration-300"
+                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
               >
                 Decor
               </TabsTrigger>
               <TabsTrigger
                 value="export"
-                className="rounded-lg data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm transition-all duration-300"
+                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
               >
                 Export
               </TabsTrigger>
@@ -1932,12 +1933,12 @@ export default function ProductCustomizer() {
 
             <TabsContent value="export" className="mt-4 space-y-6">
               <div className="space-y-4">
-                <div className="p-4 rounded-xl border border-border bg-secondary/20">
-                  <h3 className="font-semibold text-sm mb-1 flex items-center gap-2">
-                    <Download className="w-4 h-4 text-primary" />
+                <div className="border-border bg-secondary/20 rounded-xl border p-4">
+                  <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold">
+                    <Download className="text-primary h-4 w-4" />
                     High-Resolution Render
                   </h3>
-                  <p className="text-xs text-muted-foreground mb-4">
+                  <p className="text-muted-foreground mb-4 text-xs">
                     Generate a studio-quality 4K PNG of your current design with
                     transparency.
                   </p>
@@ -1950,12 +1951,12 @@ export default function ProductCustomizer() {
                   </Button>
                 </div>
 
-                <div className="p-4 rounded-xl border border-border bg-secondary/20">
-                  <h3 className="font-semibold text-sm mb-1 flex items-center gap-2">
-                    <Video className="w-4 h-4 text-primary" />
+                <div className="border-border bg-secondary/20 rounded-xl border p-4">
+                  <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold">
+                    <Video className="text-primary h-4 w-4" />
                     360° Cinematic Video
                   </h3>
-                  <p className="text-xs text-muted-foreground mb-4">
+                  <p className="text-muted-foreground mb-4 text-xs">
                     Create a smooth 360-degree rotation video of your customized
                     product.
                   </p>
@@ -1972,27 +1973,27 @@ export default function ProductCustomizer() {
 
             <TabsContent value="models" className="mt-4 space-y-4">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
                 <Input
                   placeholder="Search models..."
-                  className="pl-9 bg-secondary/50 border-0 focus-visible:ring-1"
+                  className="bg-secondary/50 border-0 pl-9 focus-visible:ring-1"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
 
-              <div className="space-y-6 max-h-[60vh] overflow-y-auto pr-2 pb-4">
+              <div className="max-h-[60vh] space-y-6 overflow-y-auto pr-2 pb-4">
                 {modelCategories.length === 0 ? (
-                  <div className="space-y-6 animate-pulse">
+                  <div className="animate-pulse space-y-6">
                     {/* Skeleton Loading State */}
                     {[1, 2].map((i) => (
                       <div key={i} className="space-y-3">
-                        <div className="h-6 w-24 bg-muted/50 rounded-md" />
+                        <div className="bg-muted/50 h-6 w-24 rounded-md" />
                         <div className="grid grid-cols-2 gap-3">
                           {[1, 2, 3, 4].map((j) => (
                             <div
                               key={j}
-                              className="aspect-square bg-muted/30 rounded-xl"
+                              className="bg-muted/30 aspect-square rounded-xl"
                             />
                           ))}
                         </div>
@@ -2000,18 +2001,18 @@ export default function ProductCustomizer() {
                     ))}
                   </div>
                 ) : filteredCategories.length === 0 ? (
-                  <div className="text-center py-12 text-muted-foreground">
+                  <div className="text-muted-foreground py-12 text-center">
                     <p>No models found matching &quot;{searchQuery}&quot;</p>
                   </div>
                 ) : (
                   filteredCategories.map((category) => (
                     <div key={category.name} className="space-y-3">
-                      <div className="flex items-center gap-2 sticky top-0 bg-card py-2 z-10 border-b border-border/50 backdrop-blur-sm">
-                        <div className="h-1 w-1 rounded-full bg-primary" />
-                        <h3 className="font-semibold text-sm text-foreground/90">
+                      <div className="bg-card border-border/50 sticky top-0 z-10 flex items-center gap-2 border-b py-2 backdrop-blur-sm">
+                        <div className="bg-primary h-1 w-1 rounded-full" />
+                        <h3 className="text-foreground/90 text-sm font-semibold">
                           {category.name}
                         </h3>
-                        <span className="text-xs text-muted-foreground ml-auto bg-secondary px-2 py-0.5 rounded-full">
+                        <span className="text-muted-foreground bg-secondary ml-auto rounded-full px-2 py-0.5 text-xs">
                           {category.models.length}
                         </span>
                       </div>
@@ -2023,40 +2024,26 @@ export default function ProductCustomizer() {
                               setModelUrl(model.path);
                               setCurrentCategory(category.name);
                             }}
-                            className={`
-                              group relative aspect-square rounded-xl overflow-hidden transition-all duration-300 text-left flex flex-col justify-end
-                              hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-0.5
-                              ${
-                                modelUrl === model.path
-                                  ? "ring-2 ring-primary ring-offset-2 ring-offset-card bg-primary/5"
-                                  : "border border-border/50 bg-secondary/30 hover:border-primary/30 hover:bg-secondary/50"
-                              }
-                            `}
+                            className={`group hover:shadow-primary/5 relative flex aspect-square flex-col justify-end overflow-hidden rounded-xl text-left transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg ${
+                              modelUrl === model.path
+                                ? "ring-primary ring-offset-card bg-primary/5 ring-2 ring-offset-2"
+                                : "border-border/50 bg-secondary/30 hover:border-primary/30 hover:bg-secondary/50 border"
+                            } `}
                           >
                             {/* Abstract Pattern Background since no thumbnails */}
                             <div
-                              className={`
-                              absolute inset-0 opacity-10 transition-transform duration-500 group-hover:scale-110 
-                              bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] 
-                              ${modelUrl === model.path ? "from-primary via-primary/50 to-transparent" : "from-foreground via-foreground/50 to-transparent"}
-                            `}
+                              className={`absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] opacity-10 transition-transform duration-500 group-hover:scale-110 ${modelUrl === model.path ? "from-primary via-primary/50 to-transparent" : "from-foreground via-foreground/50 to-transparent"} `}
                             />
 
                             <div className="absolute inset-0 flex items-center justify-center">
                               <Box
-                                className={`
-                                w-8 h-8 transition-all duration-300
-                                ${modelUrl === model.path ? "text-primary scale-110" : "text-muted-foreground/40 group-hover:text-primary/60 group-hover:scale-110"}
-                              `}
+                                className={`h-8 w-8 transition-all duration-300 ${modelUrl === model.path ? "text-primary scale-110" : "text-muted-foreground/40 group-hover:text-primary/60 group-hover:scale-110"} `}
                               />
                             </div>
 
-                            <div className="relative z-10 p-3 w-full bg-gradient-to-t from-background/90 via-background/60 to-transparent pt-6">
+                            <div className="from-background/90 via-background/60 relative z-10 w-full bg-gradient-to-t to-transparent p-3 pt-6">
                               <span
-                                className={`
-                                text-xs font-medium truncate block transition-colors
-                                ${modelUrl === model.path ? "text-primary" : "text-card-foreground/80 group-hover:text-card-foreground"}
-                              `}
+                                className={`block truncate text-xs font-medium transition-colors ${modelUrl === model.path ? "text-primary" : "text-card-foreground/80 group-hover:text-card-foreground"} `}
                               >
                                 {model.name}
                               </span>
@@ -2072,7 +2059,7 @@ export default function ProductCustomizer() {
 
             <TabsContent
               value="color"
-              className="space-y-4 mt-4 max-h-screen overflow-y-auto"
+              className="mt-4 max-h-screen space-y-4 overflow-y-auto"
             >
               {/* Advanced Color Picker */}
               <AdvancedColorPicker
@@ -2127,7 +2114,7 @@ export default function ProductCustomizer() {
 
               {/* Quick Presets */}
               <div>
-                <Label className="text-sm font-medium mb-3 block">
+                <Label className="mb-3 block text-sm font-medium">
                   Quick Color Presets
                 </Label>
                 <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
@@ -2149,21 +2136,18 @@ export default function ProductCustomizer() {
                           }),
                         );
                       }}
-                      className={`
-                        h-10 rounded-lg border-2 transition-all text-xs
-                        ${
-                          customization.color === color.hex &&
-                          !customization.useGradient
-                            ? "border-primary scale-105 shadow-lg"
-                            : "border-border hover:border-primary/50"
-                        }
-                      `}
+                      className={`h-10 rounded-lg border-2 text-xs transition-all ${
+                        customization.color === color.hex &&
+                        !customization.useGradient
+                          ? "border-primary scale-105 shadow-lg"
+                          : "border-border hover:border-primary/50"
+                      } `}
                       style={{ backgroundColor: color.hex }}
                       title={color.name}
                     />
                   ))}
                 </div>
-                <p className="text-xs text-muted-foreground mt-2">
+                <p className="text-muted-foreground mt-2 text-xs">
                   {COLOR_OPTIONS.find((c) => c.hex === customization.color)
                     ?.name || "Custom"}
                 </p>
@@ -2220,7 +2204,7 @@ export default function ProductCustomizer() {
 
               {/* Gradient Option */}
               <div className="border-t pt-4">
-                <div className="flex items-center gap-2 mb-4">
+                <div className="mb-4 flex items-center gap-2">
                   <input
                     type="checkbox"
                     id="use-gradient"
@@ -2234,11 +2218,11 @@ export default function ProductCustomizer() {
                         { activateOverride: true },
                       )
                     }
-                    className="w-4 h-4 rounded"
+                    className="h-4 w-4 rounded"
                   />
                   <Label
                     htmlFor="use-gradient"
-                    className="text-sm font-medium cursor-pointer"
+                    className="cursor-pointer text-sm font-medium"
                   >
                     Use Gradient Color
                   </Label>
@@ -2257,19 +2241,19 @@ export default function ProductCustomizer() {
               </div>
 
               {/* Per-Mesh Color Customization */}
-              <div className="space-y-3 border-t border-border pt-4">
+              <div className="border-border space-y-3 border-t pt-4">
                 <div className="flex items-center gap-3">
                   <Label className="text-sm font-medium">
                     Mesh-Specific Colors
                   </Label>
-                  <p className="text-xs text-muted-foreground flex-1">
+                  <p className="text-muted-foreground flex-1 text-xs">
                     Click a mesh in the viewport or pick a name to color it
                     individually.
                   </p>
                 </div>
-                <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
                   {meshList.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-muted-foreground text-xs">
                       Upload a model to reveal its meshes.
                     </p>
                   ) : (
@@ -2282,11 +2266,11 @@ export default function ProductCustomizer() {
                           key={mesh.id}
                           type="button"
                           onClick={() => handleMeshSelection(mesh.id)}
-                          className={`w-full flex items-center justify-between p-3 rounded-lg border text-sm transition-colors ${isActive ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}
+                          className={`flex w-full items-center justify-between rounded-lg border p-3 text-sm transition-colors ${isActive ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}
                         >
                           <span className="truncate">{mesh.name}</span>
                           <span
-                            className="h-4 w-4 rounded-full border border-border"
+                            className="border-border h-4 w-4 rounded-full border"
                             style={{ backgroundColor: indicatorColor }}
                           />
                         </button>
@@ -2304,12 +2288,12 @@ export default function ProductCustomizer() {
                         type="color"
                         value={selectedMeshColor}
                         onChange={(e) => handleMeshColorChange(e.target.value)}
-                        className="h-10 w-14 rounded border border-border cursor-pointer"
+                        className="border-border h-10 w-14 cursor-pointer rounded border"
                       />
                       <Input
                         value={selectedMeshColor}
                         onChange={(e) => handleMeshColorChange(e.target.value)}
-                        className="flex-1 h-10 text-sm"
+                        className="h-10 flex-1 text-sm"
                       />
                       <Button
                         variant="outline"
@@ -2345,9 +2329,9 @@ export default function ProductCustomizer() {
               </div>
             </TabsContent>
 
-            <TabsContent value="material" className="space-y-4 mt-4">
+            <TabsContent value="material" className="mt-4 space-y-4">
               <div>
-                <Label className="text-sm font-medium mb-3 block">
+                <Label className="mb-3 block text-sm font-medium">
                   Material Type
                 </Label>
                 <div className="grid gap-2">
@@ -2365,17 +2349,14 @@ export default function ProductCustomizer() {
                           { activateOverride: true },
                         )
                       }
-                      className={`
-                        p-4 rounded-lg border-2 text-left transition-all
-                        ${
-                          customization.material === preset.id
-                            ? "border-primary bg-primary/5"
-                            : "border-border hover:border-primary/50"
-                        }
-                      `}
+                      className={`rounded-lg border-2 p-4 text-left transition-all ${
+                        customization.material === preset.id
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:border-primary/50"
+                      } `}
                     >
-                      <p className="font-medium text-sm">{preset.name}</p>
-                      <p className="text-xs text-muted-foreground mt-1">
+                      <p className="text-sm font-medium">{preset.name}</p>
+                      <p className="text-muted-foreground mt-1 text-xs">
                         Roughness: {preset.roughness} • Metalness:{" "}
                         {preset.metalness}
                       </p>
@@ -2386,7 +2367,7 @@ export default function ProductCustomizer() {
 
               <div className="space-y-3">
                 <div>
-                  <Label className="text-sm font-medium mb-2 block">
+                  <Label className="mb-2 block text-sm font-medium">
                     Roughness: {customization.roughness.toFixed(2)}
                   </Label>
                   <input
@@ -2405,12 +2386,12 @@ export default function ProductCustomizer() {
                         { activateOverride: true },
                       )
                     }
-                    className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer"
+                    className="bg-muted h-2 w-full cursor-pointer appearance-none rounded-lg"
                   />
                 </div>
 
                 <div>
-                  <Label className="text-sm font-medium mb-2 block">
+                  <Label className="mb-2 block text-sm font-medium">
                     Metalness: {customization.metalness.toFixed(2)}
                   </Label>
                   <input
@@ -2429,11 +2410,11 @@ export default function ProductCustomizer() {
                         { activateOverride: true },
                       )
                     }
-                    className="w-full h-2 bg-muted rounded-lg appearance-none cursor-pointer"
+                    className="bg-muted h-2 w-full cursor-pointer appearance-none rounded-lg"
                   />
                 </div>
 
-                <div className="pt-4 flex items-center gap-2 border-t border-border/50">
+                <div className="border-border/50 flex items-center gap-2 border-t pt-4">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -2459,12 +2440,12 @@ export default function ProductCustomizer() {
               </div>
             </TabsContent>
 
-            <TabsContent value="decorations" className="space-y-6 mt-4">
+            <TabsContent value="decorations" className="mt-4 space-y-6">
               <div className="space-y-4">
-                <div className="p-4 bg-secondary/30 rounded-xl border border-border/50">
-                  <h3 className="text-sm font-medium mb-2">Design Editor</h3>
+                <div className="bg-secondary/30 border-border/50 rounded-xl border p-4">
+                  <h3 className="mb-2 text-sm font-medium">Design Editor</h3>
                   <div
-                    className="border border-border/50 rounded-lg overflow-hidden flex justify-center bg-white relative"
+                    className="border-border/50 relative flex justify-center overflow-hidden rounded-lg border bg-white"
                     style={{ width: 300, height: 300 }}
                   >
                     <div
@@ -2493,12 +2474,12 @@ export default function ProductCustomizer() {
                       />
                     </div>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-2 text-center">
+                  <p className="text-muted-foreground mt-2 text-center text-xs">
                     Drag, resize and rotate elements on the canvas
                   </p>
                   {selectedLayerId && (
-                    <div className="mt-3 p-2 bg-primary/10 border border-primary/20 rounded-lg">
-                      <p className="text-xs text-primary text-center">
+                    <div className="bg-primary/10 border-primary/20 mt-3 rounded-lg border p-2">
+                      <p className="text-primary text-center text-xs">
                         💡 Click and drag on the 3D model to reposition this
                         element
                       </p>
@@ -2513,15 +2494,15 @@ export default function ProductCustomizer() {
                     variant="outline"
                     className="flex items-center gap-2"
                   >
-                    <Type className="w-4 h-4" /> Add Text
+                    <Type className="h-4 w-4" /> Add Text
                   </Button>
                   <Label
                     htmlFor="img-upload-layer"
                     className="cursor-pointer"
                     onClick={() => setShowWatermarkOverlay(true)}
                   >
-                    <div className="flex items-center justify-center gap-2 h-10 px-4 py-2 rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground">
-                      <ImageIcon className="w-4 h-4" /> Add Image
+                    <div className="border-input bg-background hover:bg-accent hover:text-accent-foreground flex h-10 items-center justify-center gap-2 rounded-md border px-4 py-2">
+                      <ImageIcon className="h-4 w-4" /> Add Image
                     </div>
                   </Label>
                   <Input
@@ -2535,7 +2516,7 @@ export default function ProductCustomizer() {
 
                 {/* Properties Panel for Selected Layer */}
                 {selectedLayerId && (
-                  <div className="p-4 bg-secondary/30 rounded-xl border border-border/50 space-y-3">
+                  <div className="bg-secondary/30 border-border/50 space-y-3 rounded-xl border p-4">
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-semibold">
                         Layer Properties
@@ -2543,10 +2524,10 @@ export default function ProductCustomizer() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-6 w-6 text-destructive"
+                        className="text-destructive h-6 w-6"
                         onClick={() => removeLayer(selectedLayerId)}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
 
@@ -2577,7 +2558,7 @@ export default function ProductCustomizer() {
                                 color: e.target.value,
                               })
                             }
-                            className="h-8 w-8 rounded border cursor-pointer"
+                            className="h-8 w-8 cursor-pointer rounded border"
                           />
                           <Input
                             type="number"
@@ -2622,16 +2603,14 @@ export default function ProductCustomizer() {
                       <div
                         key={layer.id}
                         onClick={() => setSelectedLayerId(layer.id)}
-                        className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer text-sm
-                                  ${selectedLayerId === layer.id ? "border-primary bg-primary/10" : "border-border bg-background"}
-                              `}
+                        className={`flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm ${selectedLayerId === layer.id ? "border-primary bg-primary/10" : "border-border bg-background"} `}
                       >
                         {layer.type === "text" ? (
-                          <Type className="w-3 h-3" />
+                          <Type className="h-3 w-3" />
                         ) : (
-                          <ImageIcon className="w-3 h-3" />
+                          <ImageIcon className="h-3 w-3" />
                         )}
-                        <span className="truncate flex-1">
+                        <span className="flex-1 truncate">
                           {layer.type === "text"
                             ? layer.content
                             : `Image ${i + 1}`}
@@ -2645,26 +2624,26 @@ export default function ProductCustomizer() {
           </Tabs>
 
           {/* Add to Cart */}
-          <div className="space-y-4 pt-4 border-t border-border">
+          <div className="border-border space-y-4 border-t pt-4">
             <div className="flex items-center justify-between px-1">
               <div className="space-y-0.5">
-                <p className="text-sm font-medium text-muted-foreground">
+                <p className="text-muted-foreground text-sm font-medium">
                   Total Price
                 </p>
                 <div className="flex items-center gap-2">
-                  <span className="text-2xl font-bold text-foreground">
+                  <span className="text-foreground text-2xl font-bold">
                     {formatPrice(basePrice, locale)}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-primary/10 text-[10px] font-bold text-primary uppercase tracking-wider">
+                  <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase">
                     {getCurrencyData(locale).code}
                   </span>
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold">
+                <p className="text-muted-foreground text-[10px] font-semibold tracking-widest uppercase">
                   Local Price Active
                 </p>
-                <p className="text-xs text-primary font-medium">
+                <p className="text-primary text-xs font-medium">
                   Real-time Conversion
                 </p>
               </div>
@@ -2673,17 +2652,17 @@ export default function ProductCustomizer() {
             <Button
               onClick={handleAddToCart}
               disabled={isAddingToCart}
-              className="w-full h-14 text-base font-semibold shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all duration-300 active:scale-[0.98]"
+              className="shadow-primary/20 hover:shadow-primary/30 h-14 w-full text-base font-semibold shadow-lg transition-all duration-300 active:scale-[0.98]"
               size="lg"
             >
               {isAddingToCart ? (
                 <>
-                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
                   Processing...
                 </>
               ) : (
                 <>
-                  <ShoppingCart className="w-5 h-5 mr-2" />
+                  <ShoppingCart className="mr-2 h-5 w-5" />
                   Secure Checkout
                 </>
               )}
@@ -2691,32 +2670,32 @@ export default function ProductCustomizer() {
           </div>
 
           {/* Summary */}
-          <Card className="p-4 bg-muted/50 border-none shadow-inner">
-            <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-3">
+          <Card className="bg-muted/50 border-none p-4 shadow-inner">
+            <h3 className="text-muted-foreground mb-3 text-xs font-bold tracking-widest uppercase">
               Enterprise Configuration
             </h3>
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between items-center">
+              <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Base Model</span>
                 <span className="font-medium">{currentCategory}</span>
               </div>
-              <div className="flex justify-between items-center">
+              <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Primary Finish</span>
                 <span className="font-medium capitalize">
                   {customization.material}
                 </span>
               </div>
-              <div className="flex justify-between items-center">
+              <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">
                   Active Decorations
                 </span>
                 <span className="font-medium">{layers.length}</span>
               </div>
-              <div className="flex justify-between items-center pt-2 border-t border-border/50">
+              <div className="border-border/50 flex items-center justify-between border-t pt-2">
                 <span className="text-muted-foreground">
                   Precision Controls
                 </span>
-                <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-tighter">
+                <span className="text-[10px] font-bold tracking-tighter text-emerald-500 uppercase">
                   Active
                 </span>
               </div>
@@ -2726,16 +2705,16 @@ export default function ProductCustomizer() {
       </div>
 
       {/* Floating Wizard Navigation */}
-      <div className="fixed bottom-4 left-4 right-4 md:left-8 md:right-8 lg:left-16 lg:right-16 bg-card/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-border/50 z-40 overflow-hidden">
+      <div className="bg-card/95 border-border/50 fixed right-4 bottom-4 left-4 z-40 overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl md:right-8 md:left-8 lg:right-16 lg:left-16">
         {/* Step Content Row */}
-        <div className="px-4 md:px-6 py-4 border-b border-border/20">
+        <div className="border-border/20 border-b px-4 py-4 md:px-6">
           {/* COLOR STEP */}
           {currentStep.id === "color" && (
             <div className="space-y-3">
-              <p className="text-xs text-muted-foreground text-center">
+              <p className="text-muted-foreground text-center text-xs">
                 Select a color for your product
               </p>
-              <div className="flex items-center justify-center gap-2 md:gap-3 flex-wrap">
+              <div className="flex flex-wrap items-center justify-center gap-2 md:gap-3">
                 {COLOR_OPTIONS.map((c) => (
                   <button
                     key={c.hex}
@@ -2745,13 +2724,13 @@ export default function ProductCustomizer() {
                         { activateOverride: true },
                       )
                     }
-                    className={`w-8 h-8 md:w-10 md:h-10 rounded-full border-2 shrink-0 transition-all hover:scale-110 ${customization.color === c.hex ? "border-foreground ring-2 ring-foreground/20 scale-110" : "border-border/30"}`}
+                    className={`h-8 w-8 shrink-0 rounded-full border-2 transition-all hover:scale-110 md:h-10 md:w-10 ${customization.color === c.hex ? "border-foreground ring-foreground/20 scale-110 ring-2" : "border-border/30"}`}
                     style={{ backgroundColor: c.hex }}
                     title={c.name}
                   />
                 ))}
               </div>
-              <p className="text-xs text-center font-medium">
+              <p className="text-center text-xs font-medium">
                 {COLOR_OPTIONS.find((c) => c.hex === customization.color)
                   ?.name || "Custom"}
               </p>
@@ -2761,10 +2740,10 @@ export default function ProductCustomizer() {
           {/* MATERIAL STEP */}
           {currentStep.id === "material" && (
             <div className="space-y-3">
-              <p className="text-xs text-muted-foreground text-center">
+              <p className="text-muted-foreground text-center text-xs">
                 Select a finish
               </p>
-              <div className="flex items-center justify-center gap-2 overflow-x-auto pb-2 px-1 scrollbar-hide snap-x mx-auto max-w-full">
+              <div className="scrollbar-hide mx-auto flex max-w-full snap-x items-center justify-center gap-2 overflow-x-auto px-1 pb-2">
                 {MATERIALS.map((mat) => (
                   <button
                     key={mat.id}
@@ -2779,16 +2758,16 @@ export default function ProductCustomizer() {
                         { activateOverride: true },
                       )
                     }
-                    className={`snap-start flex flex-col items-center gap-2 px-4 py-3 rounded-2xl shrink-0 border-2 transition-all min-w-[80px] ${
+                    className={`flex min-w-[80px] shrink-0 snap-start flex-col items-center gap-2 rounded-2xl border-2 px-4 py-3 transition-all ${
                       customization.material === mat.id
-                        ? "border-primary bg-primary/5 shadow-sm scale-105"
-                        : "border-transparent hover:bg-muted/50"
+                        ? "border-primary bg-primary/5 scale-105 shadow-sm"
+                        : "hover:bg-muted/50 border-transparent"
                     }`}
                   >
                     <div
-                      className={`w-8 h-8 rounded-full shadow-sm border ${
+                      className={`h-8 w-8 rounded-full border shadow-sm ${
                         customization.material === mat.id
-                          ? "ring-2 ring-primary ring-offset-2"
+                          ? "ring-primary ring-2 ring-offset-2"
                           : ""
                       }`}
                       style={{
@@ -2819,35 +2798,35 @@ export default function ProductCustomizer() {
           {currentStep.id === "models" && (
             <div className="space-y-4">
               <div className="flex items-center justify-between px-2">
-                <p className="text-xs text-muted-foreground font-medium">
+                <p className="text-muted-foreground text-xs font-medium">
                   Choose a model
                 </p>
-                <span className="text-[10px] font-bold px-2 py-1 bg-secondary text-secondary-foreground rounded-full">
+                <span className="bg-secondary text-secondary-foreground rounded-full px-2 py-1 text-[10px] font-bold">
                   {filteredCategories.flatMap((c) => c.models).length} Models
                 </span>
               </div>
 
-              <div className="relative group/scroller">
+              <div className="group/scroller relative">
                 {/* Left Scroll Button */}
                 <button
                   onClick={() => scrollModels("left")}
-                  className="absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-background/80 shadow-lg border border-border flex items-center justify-center opacity-0 group-hover/scroller:opacity-100 transition-opacity disabled:opacity-0 -ml-3 md:-ml-4"
+                  className="bg-background/80 border-border absolute top-1/2 left-0 z-10 -ml-3 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-opacity group-hover/scroller:opacity-100 disabled:opacity-0 md:-ml-4"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="h-4 w-4" />
                 </button>
 
                 <div
                   ref={scrollContainerRef}
-                  className="flex items-center justify-center gap-2 md:gap-3 overflow-x-auto py-2 scrollbar-hide snap-x snap-mandatory px-2 -mx-2 scroll-smooth mx-auto max-w-full"
+                  className="scrollbar-hide -mx-2 mx-auto flex max-w-full snap-x snap-mandatory items-center justify-center gap-2 overflow-x-auto scroll-smooth px-2 py-2 md:gap-3"
                 >
                   {modelCategories.length === 0
                     ? Array.from({ length: 6 }).map((_, i) => (
                         <div
                           key={i}
-                          className="snap-start flex flex-col items-center gap-2 px-3 py-3 shrink-0 min-w-[80px] md:min-w-[100px]"
+                          className="flex min-w-[80px] shrink-0 snap-start flex-col items-center gap-2 px-3 py-3 md:min-w-[100px]"
                         >
-                          <Skeleton className="w-10 h-10 md:w-12 md:h-12 rounded-full" />
-                          <Skeleton className="w-16 h-2 rounded-full" />
+                          <Skeleton className="h-10 w-10 rounded-full md:h-12 md:w-12" />
+                          <Skeleton className="h-2 w-16 rounded-full" />
                         </div>
                       ))
                     : filteredCategories
@@ -2856,15 +2835,15 @@ export default function ProductCustomizer() {
                           <button
                             key={m.path}
                             onClick={() => setModelUrl(m.path)}
-                            className={`snap-start flex flex-col items-center gap-2 px-3 py-3 rounded-2xl shrink-0 transition-all border-2 min-w-[80px] md:min-w-[100px] group ${modelUrl === m.path ? "border-primary bg-primary/5 shadow-sm scale-105" : "border-transparent hover:bg-muted/50"}`}
+                            className={`group flex min-w-[80px] shrink-0 snap-start flex-col items-center gap-2 rounded-2xl border-2 px-3 py-3 transition-all md:min-w-[100px] ${modelUrl === m.path ? "border-primary bg-primary/5 scale-105 shadow-sm" : "hover:bg-muted/50 border-transparent"}`}
                           >
                             <div
-                              className={`p-2 rounded-full ${modelUrl === m.path ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground group-hover:text-foreground"}`}
+                              className={`rounded-full p-2 ${modelUrl === m.path ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground group-hover:text-foreground"}`}
                             >
-                              <Box className="w-5 h-5 md:w-6 md:h-6" />
+                              <Box className="h-5 w-5 md:h-6 md:w-6" />
                             </div>
                             <span
-                              className={`text-[9px] md:text-[10px] whitespace-nowrap ${modelUrl === m.path ? "font-bold text-foreground" : "text-muted-foreground"}`}
+                              className={`text-[9px] whitespace-nowrap md:text-[10px] ${modelUrl === m.path ? "text-foreground font-bold" : "text-muted-foreground"}`}
                             >
                               {m.name}
                             </span>
@@ -2875,9 +2854,9 @@ export default function ProductCustomizer() {
                 {/* Right Scroll Button */}
                 <button
                   onClick={() => scrollModels("right")}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-background/80 shadow-lg border border-border flex items-center justify-center opacity-0 group-hover/scroller:opacity-100 transition-opacity -mr-3 md:-mr-4"
+                  className="bg-background/80 border-border absolute top-1/2 right-0 z-10 -mr-3 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-opacity group-hover/scroller:opacity-100 md:-mr-4"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
             </div>
@@ -2889,7 +2868,7 @@ export default function ProductCustomizer() {
               {/* Layer Selection / Add New */}
               {!selectedLayerId ? (
                 <div className="space-y-3">
-                  <p className="text-xs text-muted-foreground text-center">
+                  <p className="text-muted-foreground text-center text-xs">
                     Add text or images to your design
                   </p>
                   <div className="flex items-center justify-center gap-2 md:gap-3">
@@ -2897,20 +2876,20 @@ export default function ProductCustomizer() {
                       onClick={addTextLayer}
                       variant="outline"
                       size="sm"
-                      className="rounded-full px-4 h-8 text-xs"
+                      className="h-8 rounded-full px-4 text-xs"
                     >
-                      <Type className="w-3 h-3 mr-1.5" />
+                      <Type className="mr-1.5 h-3 w-3" />
                       Text
                     </Button>
                     <Label htmlFor="img-wizard">
                       <Button
                         variant="outline"
                         size="sm"
-                        className="rounded-full px-4 h-8 text-xs"
+                        className="h-8 rounded-full px-4 text-xs"
                         asChild
                       >
                         <span>
-                          <ImageIcon className="w-3 h-3 mr-1.5" />
+                          <ImageIcon className="mr-1.5 h-3 w-3" />
                           Image
                         </span>
                       </Button>
@@ -2924,17 +2903,17 @@ export default function ProductCustomizer() {
                     />
                   </div>
                   {layers.length > 0 && (
-                    <div className="flex justify-center gap-1.5 max-w-full overflow-x-auto pb-1 scrollbar-hide">
+                    <div className="scrollbar-hide flex max-w-full justify-center gap-1.5 overflow-x-auto pb-1">
                       {layers.map((l, i) => (
                         <button
                           key={l.id}
                           onClick={() => setSelectedLayerId(l.id)}
-                          className="w-9 h-9 rounded-lg border border-border/50 bg-muted/20 flex items-center justify-center shrink-0 hover:bg-muted hover:border-primary/50 transition-all text-muted-foreground hover:text-foreground"
+                          className="border-border/50 bg-muted/20 hover:bg-muted hover:border-primary/50 text-muted-foreground hover:text-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-all"
                         >
                           {l.type === "image" ? (
-                            <ImageIcon className="w-4 h-4" />
+                            <ImageIcon className="h-4 w-4" />
                           ) : (
-                            <Type className="w-4 h-4" />
+                            <Type className="h-4 w-4" />
                           )}
                         </button>
                       ))}
@@ -2947,26 +2926,26 @@ export default function ProductCustomizer() {
                   const layer = layers.find((l) => l.id === selectedLayerId);
                   if (!layer) return null;
                   return (
-                    <div className="bg-card/95 backdrop-blur-xl rounded-xl border border-border/50 shadow-lg p-3 space-y-2.5 animate-in fade-in slide-in-from-bottom-2">
+                    <div className="bg-card/95 border-border/50 animate-in fade-in slide-in-from-bottom-2 space-y-2.5 rounded-xl border p-3 shadow-lg backdrop-blur-xl">
                       {/* Header */}
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center">
+                          <div className="bg-primary/10 flex h-6 w-6 items-center justify-center rounded-md">
                             {layer.type === "image" ? (
-                              <ImageIcon className="w-3 h-3 text-primary" />
+                              <ImageIcon className="text-primary h-3 w-3" />
                             ) : (
-                              <Type className="w-3 h-3 text-primary" />
+                              <Type className="text-primary h-3 w-3" />
                             )}
                           </div>
-                          <span className="text-[11px] font-semibold uppercase tracking-wide">
+                          <span className="text-[11px] font-semibold tracking-wide uppercase">
                             {layer.type}
                           </span>
                         </div>
                         <button
                           onClick={() => setSelectedLayerId(null)}
-                          className="w-6 h-6 rounded-md hover:bg-muted flex items-center justify-center transition-colors"
+                          className="hover:bg-muted flex h-6 w-6 items-center justify-center rounded-md transition-colors"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
 
@@ -2980,7 +2959,7 @@ export default function ProductCustomizer() {
                                 content: e.target.value,
                               })
                             }
-                            className="w-full h-8 text-xs px-2.5 rounded-lg border border-border/50 bg-background/50 focus:outline-none focus:ring-1 focus:ring-primary/50"
+                            className="border-border/50 bg-background/50 focus:ring-primary/50 h-8 w-full rounded-lg border px-2.5 text-xs focus:ring-1 focus:outline-none"
                             placeholder="Enter text..."
                           />
                           <div className="flex items-center gap-2">
@@ -2992,10 +2971,10 @@ export default function ProductCustomizer() {
                                   color: e.target.value,
                                 })
                               }
-                              className="w-7 h-7 rounded-md cursor-pointer border-0 p-0"
+                              className="h-7 w-7 cursor-pointer rounded-md border-0 p-0"
                             />
                             <select
-                              className="flex-1 text-[11px] h-7 border border-border/50 rounded-md px-2 bg-background/50"
+                              className="border-border/50 bg-background/50 h-7 flex-1 rounded-md border px-2 text-[11px]"
                               value={layer.fontFamily || "Arial"}
                               onChange={(e) =>
                                 handleLayerUpdate(layer.id, {
@@ -3015,8 +2994,8 @@ export default function ProductCustomizer() {
                                 </option>
                               ))}
                             </select>
-                            <div className="flex items-center gap-1 bg-muted/30 rounded-md px-2 h-7 min-w-[80px]">
-                              <span className="text-[10px] text-muted-foreground w-5">
+                            <div className="bg-muted/30 flex h-7 min-w-[80px] items-center gap-1 rounded-md px-2">
+                              <span className="text-muted-foreground w-5 text-[10px]">
                                 {layer.fontSize || 40}
                               </span>
                               <Slider
@@ -3035,9 +3014,9 @@ export default function ProductCustomizer() {
                       )}
 
                       {/* Transform Row - Inline */}
-                      <div className="flex items-center gap-3 pt-1 border-t border-border/30">
-                        <div className="flex-1 flex items-center gap-1.5">
-                          <span className="text-[9px] text-muted-foreground uppercase w-8">
+                      <div className="border-border/30 flex items-center gap-3 border-t pt-1">
+                        <div className="flex flex-1 items-center gap-1.5">
+                          <span className="text-muted-foreground w-8 text-[9px] uppercase">
                             Scale
                           </span>
                           <Slider
@@ -3050,12 +3029,12 @@ export default function ProductCustomizer() {
                             }
                             className="flex-1"
                           />
-                          <span className="text-[10px] font-mono w-6 text-right">
+                          <span className="w-6 text-right font-mono text-[10px]">
                             {layer.scale.toFixed(1)}
                           </span>
                         </div>
-                        <div className="flex-1 flex items-center gap-1.5">
-                          <span className="text-[9px] text-muted-foreground uppercase w-6">
+                        <div className="flex flex-1 items-center gap-1.5">
+                          <span className="text-muted-foreground w-6 text-[9px] uppercase">
                             Rot
                           </span>
                           <Slider
@@ -3068,7 +3047,7 @@ export default function ProductCustomizer() {
                             }
                             className="flex-1"
                           />
-                          <span className="text-[10px] font-mono w-7 text-right">
+                          <span className="w-7 text-right font-mono text-[10px]">
                             {Math.round(layer.rotation)}°
                           </span>
                         </div>
@@ -3080,9 +3059,9 @@ export default function ProductCustomizer() {
                           removeLayer(layer.id);
                           setSelectedLayerId(null);
                         }}
-                        className="w-full h-7 rounded-md bg-destructive/10 hover:bg-destructive/20 text-destructive text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors"
+                        className="bg-destructive/10 hover:bg-destructive/20 text-destructive flex h-7 w-full items-center justify-center gap-1.5 rounded-md text-[11px] font-medium transition-colors"
                       >
-                        <Trash2 className="w-3 h-3" /> Remove
+                        <Trash2 className="h-3 w-3" /> Remove
                       </button>
                     </div>
                   );
@@ -3094,35 +3073,35 @@ export default function ProductCustomizer() {
           {/* EXPORT STEP */}
           {currentStep.id === "export" && (
             <div className="space-y-3">
-              <p className="text-xs text-muted-foreground text-center">
+              <p className="text-muted-foreground text-center text-xs">
                 Export your finished design
               </p>
-              <div className="flex items-center justify-center gap-3 md:gap-4 flex-wrap">
+              <div className="flex flex-wrap items-center justify-center gap-3 md:gap-4">
                 <Button
                   onClick={handleExportImage}
                   variant="outline"
-                  className="rounded-full px-4 md:px-6 h-10"
+                  className="h-10 rounded-full px-4 md:px-6"
                 >
-                  <Download className="w-4 h-4 mr-2" />
+                  <Download className="mr-2 h-4 w-4" />
                   4K Image
                 </Button>
                 <Button
                   onClick={handleExportVideo}
                   variant="outline"
-                  className="rounded-full px-4 md:px-6 h-10"
+                  className="h-10 rounded-full px-4 md:px-6"
                 >
-                  <Video className="w-4 h-4 mr-2" />
+                  <Video className="mr-2 h-4 w-4" />
                   360° Video
                 </Button>
                 <Button
                   onClick={handleAddToCart}
                   disabled={isAddingToCart}
-                  className="rounded-full px-4 md:px-6 h-10"
+                  className="h-10 rounded-full px-4 md:px-6"
                 >
                   {isAddingToCart ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   ) : (
-                    <ShoppingCart className="w-4 h-4 mr-2" />
+                    <ShoppingCart className="mr-2 h-4 w-4" />
                   )}
                   Add to Cart
                 </Button>
@@ -3132,59 +3111,59 @@ export default function ProductCustomizer() {
         </div>
 
         {/* Navigation Bar */}
-        <div className="relative flex items-center justify-between px-3 md:px-6 py-2 md:py-3 bg-muted/30">
+        <div className="bg-muted/30 relative flex items-center justify-between px-3 py-2 md:px-6 md:py-3">
           {/* Left: Step Indicator Pills or Collapse */}
-          <div className="flex-1 flex items-center justify-start z-10">
-            <div className="hidden sm:flex items-center gap-1">
+          <div className="z-10 flex flex-1 items-center justify-start">
+            <div className="hidden items-center gap-1 sm:flex">
               {STEPS.map((step, i) => (
                 <button
                   key={step.id}
                   onClick={() => setStepIndex(i)}
-                  className={`px-2 py-1 rounded-full text-[10px] transition-all ${stepIndex === i ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground"}`}
+                  className={`rounded-full px-2 py-1 text-[10px] transition-all ${stepIndex === i ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground"}`}
                 >
                   {step.label}
                 </button>
               ))}
             </div>
-            <button className="sm:hidden w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted">
-              <ChevronDown className="w-5 h-5" />
+            <button className="hover:bg-muted flex h-8 w-8 items-center justify-center rounded-full sm:hidden">
+              <ChevronDown className="h-5 w-5" />
             </button>
           </div>
 
           {/* Center: Step Navigation (Absolute Centered) */}
-          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-3 md:gap-6 z-20">
+          <div className="absolute top-1/2 left-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 md:gap-6">
             <button
               onClick={prevStep}
               disabled={stepIndex === 0}
-              className={`w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full border border-border/50 hover:bg-muted transition-all ${stepIndex === 0 ? "opacity-30 cursor-not-allowed" : ""}`}
+              className={`border-border/50 hover:bg-muted flex h-8 w-8 items-center justify-center rounded-full border transition-all md:h-9 md:w-9 ${stepIndex === 0 ? "cursor-not-allowed opacity-30" : ""}`}
             >
-              <ChevronLeft className="w-4 h-4 md:w-5 md:h-5" />
+              <ChevronLeft className="h-4 w-4 md:h-5 md:w-5" />
             </button>
-            <div className="text-center min-w-[80px] md:min-w-[100px]">
-              <p className="text-xs md:text-sm font-medium">
+            <div className="min-w-[80px] text-center md:min-w-[100px]">
+              <p className="text-xs font-medium md:text-sm">
                 {currentStep.label}
               </p>
-              <p className="text-[9px] md:text-[10px] text-muted-foreground">
+              <p className="text-muted-foreground text-[9px] md:text-[10px]">
                 {stepIndex + 1} of {STEPS.length}
               </p>
             </div>
             <button
               onClick={nextStep}
               disabled={stepIndex === STEPS.length - 1}
-              className={`w-8 h-8 md:w-9 md:h-9 flex items-center justify-center rounded-full border border-border/50 hover:bg-muted transition-all ${stepIndex === STEPS.length - 1 ? "opacity-30 cursor-not-allowed" : ""}`}
+              className={`border-border/50 hover:bg-muted flex h-8 w-8 items-center justify-center rounded-full border transition-all md:h-9 md:w-9 ${stepIndex === STEPS.length - 1 ? "cursor-not-allowed opacity-30" : ""}`}
             >
-              <ChevronRight className="w-4 h-4 md:w-5 md:h-5" />
+              <ChevronRight className="h-4 w-4 md:h-5 md:w-5" />
             </button>
           </div>
 
           {/* Right: Menu Button */}
-          <div className="flex-1 flex items-center justify-end z-10">
+          <div className="z-10 flex flex-1 items-center justify-end">
             <button
               onClick={() => setShowMenu(!showMenu)}
-              className="flex items-center gap-1 px-2 md:px-3 py-1.5 md:py-2 rounded-full hover:bg-muted border border-border/50"
+              className="hover:bg-muted border-border/50 flex items-center gap-1 rounded-full border px-2 py-1.5 md:px-3 md:py-2"
             >
-              <Menu className="w-4 h-4" />
-              <span className="text-xs md:text-sm hidden sm:inline">Menu</span>
+              <Menu className="h-4 w-4" />
+              <span className="hidden text-xs sm:inline md:text-sm">Menu</span>
             </button>
           </div>
         </div>
@@ -3192,8 +3171,8 @@ export default function ProductCustomizer() {
 
       {/* Compact Menu Popover (Fixed Position) */}
       {showMenu && (
-        <div className="fixed bottom-48 right-4 md:right-8 lg:right-16 z-[60] w-72 bg-card/95 backdrop-blur-xl rounded-2xl border border-border/50 shadow-2xl overflow-hidden animate-in slide-in-from-bottom-2 fade-in">
-          <div className="p-2 space-y-1">
+        <div className="bg-card/95 border-border/50 animate-in slide-in-from-bottom-2 fade-in fixed right-4 bottom-48 z-[60] w-72 overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl md:right-8 lg:right-16">
+          <div className="space-y-1 p-2">
             {STEPS.map((step, i) => (
               <button
                 key={step.id}
@@ -3201,18 +3180,18 @@ export default function ProductCustomizer() {
                   setStepIndex(i);
                   setShowMenu(false);
                 }}
-                className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between transition-colors ${stepIndex === i ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition-colors ${stepIndex === i ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}
               >
                 <span className="text-sm">{step.label}</span>
                 {stepIndex === i && (
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+                  <div className="bg-primary h-1.5 w-1.5 rounded-full" />
                 )}
               </button>
             ))}
           </div>
 
-          <div className="px-3 py-2 border-t border-border/10">
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-2">
+          <div className="border-border/10 border-t px-3 py-2">
+            <p className="text-muted-foreground mb-2 text-[10px] font-semibold tracking-wider uppercase">
               Live Rates (1 USD)
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -3230,9 +3209,9 @@ export default function ProductCustomizer() {
               ].map((c) => (
                 <div
                   key={c}
-                  className="bg-muted/30 rounded px-2 py-1.5 flex items-center justify-between"
+                  className="bg-muted/30 flex items-center justify-between rounded px-2 py-1.5"
                 >
-                  <span className="text-[10px] font-bold text-muted-foreground">
+                  <span className="text-muted-foreground text-[10px] font-bold">
                     {c}
                   </span>
                   {liveRates[c] ? (
@@ -3240,24 +3219,24 @@ export default function ProductCustomizer() {
                       {liveRates[c]}
                     </span>
                   ) : (
-                    <Skeleton className="h-3 w-12 bg-muted-foreground/20 rounded-sm" />
+                    <Skeleton className="bg-muted-foreground/20 h-3 w-12 rounded-sm" />
                   )}
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="p-2 border-t border-border/10 bg-muted/20">
+          <div className="border-border/10 bg-muted/20 border-t p-2">
             <Button
               onClick={handleAddToCart}
               disabled={isAddingToCart}
               size="sm"
-              className="w-full rounded-xl h-10 font-medium"
+              className="h-10 w-full rounded-xl font-medium"
             >
               {isAddingToCart ? (
-                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
-                <ShoppingCart className="w-4 h-4 mr-2" />
+                <ShoppingCart className="mr-2 h-4 w-4" />
               )}
               Checkout • {formatPrice(basePrice, locale)}
             </Button>
@@ -3266,7 +3245,7 @@ export default function ProductCustomizer() {
       )}
 
       {/* Hidden Texture Editor for generating canvas */}
-      <div className="absolute top-0 left-0 opacity-0 pointer-events-none w-0 h-0 overflow-hidden">
+      <div className="pointer-events-none absolute top-0 left-0 h-0 w-0 overflow-hidden opacity-0">
         <TextureEditor
           width={1024}
           height={1024}

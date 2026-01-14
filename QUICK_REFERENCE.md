@@ -7,16 +7,14 @@
 ```tsx
 // Advanced Color Picker
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
-
-<AdvancedColorPicker value={color} onChange={setColor} label="Choose Color" />;
-
+// Color Recommender
+import { ColorRecommender } from "@/components/ui/color-recommender";
 // Gradient Picker
 import { GradientPicker } from "@/components/ui/gradient-picker";
 
-<GradientPicker value={gradient} onChange={setGradient} />;
+<AdvancedColorPicker value={color} onChange={setColor} label="Choose Color" />;
 
-// Color Recommender
-import { ColorRecommender } from "@/components/ui/color-recommender";
+<GradientPicker value={gradient} onChange={setGradient} />;
 
 <ColorRecommender
   currentColor={color}
@@ -31,32 +29,49 @@ import { ColorRecommender } from "@/components/ui/color-recommender";
 
 ```tsx
 import {
-  // Conversions
-  hexToRgb, // "#FF0000" → { r: 255, g: 0, b: 0 }
-  rgbToHex, // { r: 255, g: 0, b: 0 } → "#FF0000"
-  rgbToHsl, // { r: 255, g: 0, b: 0 } → { h: 0, s: 100, l: 50 }
-  hslToRgb, // { h: 0, s: 100, l: 50 } → { r: 255, g: 0, b: 0 }
-
-  // Analysis
-  getColorName, // "#FF0000" → "Pure Red"
-  isLightColor, // "#FFFFFF" → true
-  getContrastRatio, // ("#000", "#FFF") → 21
-  checkWCAGCompliance, // ("#000", "#FFF") → { level: "AAA", ratio: 21 }
-
-  // Generation
-  generateShades, // "#FF0000", 5 → [darker variants...]
-  generateTints, // "#FF0000", 5 → [lighter variants...]
-  generateComplementary, // "#FF0000" → "#00FFFF"
-  generateAnalogous, // "#FF0000" → ["#FF7F00", "#7F00FF"]
-
-  // Recommendations
-  getColorRecommendations, // "#FF0000" → { palette: [...], description: "..." }
+  // [{ season: "Spring", colors: [...] }, ...]
+  BRAND_PALETTES,
+  // "#FF0000" → { palette: [...], description: "..." }
 
   // Constants
-  COLOR_NAMES, // { "#FF0000": "Pure Red", ... }
-  SEASONAL_PALETTES, // [{ season: "Spring", colors: [...] }, ...]
-  BRAND_PALETTES, // { apple: [...], google: [...], ... }
-  MATERIAL_COLOR_RECOMMENDATIONS, // { metallic: [...], matte: [...], glossy: [...] }
+  COLOR_NAMES,
+  // { apple: [...], google: [...], ... }
+  MATERIAL_COLOR_RECOMMENDATIONS,
+  // { metallic: [...], matte: [...], glossy: [...] }
+  // { "#FF0000": "Pure Red", ... }
+  SEASONAL_PALETTES,
+  // ("#000", "#FFF") → 21
+  checkWCAGCompliance,
+  // "#FF0000" → "#00FFFF"
+  generateAnalogous,
+  // "#FF0000", 5 → [lighter variants...]
+  generateComplementary,
+  // ("#000", "#FFF") → { level: "AAA", ratio: 21 }
+
+  // Generation
+  generateShades,
+  // "#FF0000", 5 → [darker variants...]
+  generateTints,
+  // { h: 0, s: 100, l: 50 } → { r: 255, g: 0, b: 0 }
+
+  // Analysis
+  getColorName,
+  // "#FF0000" → ["#FF7F00", "#7F00FF"]
+
+  // Recommendations
+  getColorRecommendations,
+  // "#FFFFFF" → true
+  getContrastRatio,
+  // Conversions
+  hexToRgb,
+  // { r: 255, g: 0, b: 0 } → { h: 0, s: 100, l: 50 }
+  hslToRgb,
+  // "#FF0000" → "Pure Red"
+  isLightColor,
+  // "#FF0000" → { r: 255, g: 0, b: 0 }
+  rgbToHex,
+  // { r: 255, g: 0, b: 0 } → "#FF0000"
+  rgbToHsl,
 } from "@/lib/color-utils";
 ```
 

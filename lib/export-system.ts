@@ -2,7 +2,6 @@
  * High-Fidelity Export System
  * Handles image and video export with professional quality
  */
-
 import * as THREE from "three";
 
 export interface ExportOptions {

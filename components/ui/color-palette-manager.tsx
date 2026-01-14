@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Label } from "@/components/ui/label";
+
+import { Check, Copy, Plus, Star, Trash2 } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Plus, Trash2, Copy, Check, Star } from "lucide-react";
+import { Label } from "@/components/ui/label";
 
 interface PaletteColor {
   name: string;
@@ -70,7 +72,7 @@ export function ColorPaletteManager({
             onClick={() => setShowAddForm(!showAddForm)}
             className="gap-1"
           >
-            <Plus className="w-3 h-3" />
+            <Plus className="h-3 w-3" />
             Add Color
           </Button>
         )}
@@ -78,14 +80,14 @@ export function ColorPaletteManager({
 
       {/* Add Color Form */}
       {showAddForm && (
-        <Card className="p-3 space-y-3 bg-secondary/50">
+        <Card className="bg-secondary/50 space-y-3 p-3">
           <div className="space-y-2">
             <Label className="text-xs">Color Name</Label>
             <Input
               placeholder="e.g., Midnight Blue"
               value={newColorName}
               onChange={(e) => setNewColorName(e.target.value)}
-              className="text-sm h-9"
+              className="h-9 text-sm"
             />
           </div>
           <div className="space-y-2">
@@ -95,12 +97,12 @@ export function ColorPaletteManager({
                 type="color"
                 value={newColorHex}
                 onChange={(e) => setNewColorHex(e.target.value)}
-                className="h-9 w-14 rounded border border-border cursor-pointer"
+                className="border-border h-9 w-14 cursor-pointer rounded border"
               />
               <Input
                 value={newColorHex}
                 onChange={(e) => setNewColorHex(e.target.value)}
-                className="text-sm h-9 font-mono"
+                className="h-9 font-mono text-sm"
               />
             </div>
           </div>
@@ -123,7 +125,7 @@ export function ColorPaletteManager({
       {/* Favorite Colors Section */}
       {showFavorites && favoriteColors.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-muted-foreground">
+          <p className="text-muted-foreground text-xs font-semibold">
             Favorites
           </p>
           <div className="grid grid-cols-4 gap-2">
@@ -131,13 +133,13 @@ export function ColorPaletteManager({
               <div key={color.hex} className="group">
                 <button
                   onClick={() => onSelectColor(color.hex)}
-                  className="w-full aspect-square rounded-lg border-2 border-yellow-400/50 hover:border-yellow-400 transition group-hover:ring-2 ring-yellow-400/30"
+                  className="aspect-square w-full rounded-lg border-2 border-yellow-400/50 ring-yellow-400/30 transition group-hover:ring-2 hover:border-yellow-400"
                   style={{ backgroundColor: color.hex }}
                   title={color.name}
                 >
-                  <Star className="w-3 h-3 text-yellow-400 mx-auto opacity-0 group-hover:opacity-100 transition" />
+                  <Star className="mx-auto h-3 w-3 text-yellow-400 opacity-0 transition group-hover:opacity-100" />
                 </button>
-                <p className="text-xs mt-1 text-center truncate font-medium">
+                <p className="mt-1 truncate text-center text-xs font-medium">
                   {color.name}
                 </p>
               </div>
@@ -150,7 +152,7 @@ export function ColorPaletteManager({
       {regularColors.length > 0 && (
         <div className="space-y-2">
           {showFavorites && favoriteColors.length > 0 && (
-            <p className="text-xs font-semibold text-muted-foreground">
+            <p className="text-muted-foreground text-xs font-semibold">
               Palette
             </p>
           )}
@@ -158,21 +160,21 @@ export function ColorPaletteManager({
             {regularColors.map((color) => (
               <div
                 key={color.hex}
-                className="flex items-center gap-2 p-2 rounded-lg border border-border/50 hover:bg-secondary/50 transition group"
+                className="border-border/50 hover:bg-secondary/50 group flex items-center gap-2 rounded-lg border p-2 transition"
               >
                 <button
                   onClick={() => onSelectColor(color.hex)}
-                  className="flex-shrink-0 h-8 w-12 rounded border border-border/50 hover:ring-2 ring-primary transition cursor-pointer"
+                  className="border-border/50 ring-primary h-8 w-12 flex-shrink-0 cursor-pointer rounded border transition hover:ring-2"
                   style={{ backgroundColor: color.hex }}
                   title={color.name}
                 />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{color.name}</p>
-                  <p className="text-xs font-mono text-muted-foreground">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{color.name}</p>
+                  <p className="text-muted-foreground font-mono text-xs">
                     {color.hex}
                   </p>
                 </div>
-                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition">
+                <div className="flex gap-1 opacity-0 transition group-hover:opacity-100">
                   {onToggleFavorite && (
                     <Button
                       variant="ghost"
@@ -184,7 +186,7 @@ export function ColorPaletteManager({
                       }
                     >
                       <Star
-                        className={`w-3.5 h-3.5 ${
+                        className={`h-3.5 w-3.5 ${
                           color.isFavorite
                             ? "fill-yellow-400 text-yellow-400"
                             : "text-muted-foreground"
@@ -199,9 +201,9 @@ export function ColorPaletteManager({
                     className="h-7 w-7 p-0"
                   >
                     {copied === color.hex ? (
-                      <Check className="w-3.5 h-3.5 text-green-500" />
+                      <Check className="h-3.5 w-3.5 text-green-500" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5 text-muted-foreground" />
+                      <Copy className="text-muted-foreground h-3.5 w-3.5" />
                     )}
                   </Button>
                   {onRemoveColor && (
@@ -209,9 +211,9 @@ export function ColorPaletteManager({
                       variant="ghost"
                       size="sm"
                       onClick={() => onRemoveColor(color.hex)}
-                      className="h-7 w-7 p-0 text-destructive hover:text-destructive"
+                      className="text-destructive hover:text-destructive h-7 w-7 p-0"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   )}
                 </div>
@@ -222,7 +224,7 @@ export function ColorPaletteManager({
       )}
 
       {colors.length === 0 && (
-        <div className="text-center py-6 text-muted-foreground">
+        <div className="text-muted-foreground py-6 text-center">
           <p className="text-sm">
             {onAddColor
               ? "No colors yet. Add one to get started!"

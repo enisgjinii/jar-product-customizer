@@ -264,8 +264,8 @@ Color recommendations change based on selected material:
 
 ```tsx
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
-import { GradientPicker } from "@/components/ui/gradient-picker";
 import { ColorRecommender } from "@/components/ui/color-recommender";
+import { GradientPicker } from "@/components/ui/gradient-picker";
 ```
 
 ## Installation & Setup

@@ -90,8 +90,8 @@ This document summarizes all enhancements made to the Enterprise 3D Product Cust
 
 ```tsx
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
-import { GradientPicker } from "@/components/ui/gradient-picker";
 import { ColorRecommender } from "@/components/ui/color-recommender";
+import { GradientPicker } from "@/components/ui/gradient-picker";
 ```
 
 #### State Updates:

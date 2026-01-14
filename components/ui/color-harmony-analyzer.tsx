@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
+
+import { Check, Copy } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Copy, Check } from "lucide-react";
 
 interface HarmonyColor {
   hex: string;
@@ -207,10 +209,10 @@ export function ColorHarmonyAnalyzer({
           : harmonies;
 
   return (
-    <Card className="p-4 space-y-4 border-primary/20 bg-gradient-to-br from-primary/5 to-transparent">
+    <Card className="border-primary/20 from-primary/5 space-y-4 bg-gradient-to-br to-transparent p-4">
       <div className="space-y-2">
         <Label className="text-sm font-semibold">Color Harmonies</Label>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-muted-foreground text-xs">
           Generate complementary and harmonious colors based on color theory
         </p>
       </div>
@@ -239,10 +241,10 @@ export function ColorHarmonyAnalyzer({
           <div
             key={`${color.hex}-${idx}`}
             onClick={() => onColorSelect(color.hex)}
-            className="w-full flex items-center gap-3 p-3 rounded-lg border border-border/50 hover:border-primary/50 hover:bg-secondary/50 transition group cursor-pointer"
+            className="border-border/50 hover:border-primary/50 hover:bg-secondary/50 group flex w-full cursor-pointer items-center gap-3 rounded-lg border p-3 transition"
           >
             <div
-              className="flex-shrink-0 h-10 w-14 rounded border border-border hover:ring-2 ring-primary transition"
+              className="border-border ring-primary h-10 w-14 flex-shrink-0 rounded border transition hover:ring-2"
               style={{ backgroundColor: color.hex }}
             />
             <div className="flex-1 text-left">
@@ -251,10 +253,10 @@ export function ColorHarmonyAnalyzer({
                   ? "Base"
                   : `${color.type.charAt(0).toUpperCase()}${color.type.slice(1)}`}
               </p>
-              <p className="text-xs text-muted-foreground">{color.name}</p>
+              <p className="text-muted-foreground text-xs">{color.name}</p>
             </div>
-            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-              <code className="text-xs font-mono bg-secondary/50 px-2 py-1 rounded">
+            <div className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
+              <code className="bg-secondary/50 rounded px-2 py-1 font-mono text-xs">
                 {color.hex}
               </code>
               <Button
@@ -267,9 +269,9 @@ export function ColorHarmonyAnalyzer({
                 className="h-7 w-7 p-0"
               >
                 {copied === color.hex ? (
-                  <Check className="w-3.5 h-3.5 text-green-500" />
+                  <Check className="h-3.5 w-3.5 text-green-500" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5 text-muted-foreground" />
+                  <Copy className="text-muted-foreground h-3.5 w-3.5" />
                 )}
               </Button>
             </div>
@@ -277,7 +279,7 @@ export function ColorHarmonyAnalyzer({
         ))}
       </div>
 
-      <div className="pt-2 border-t text-xs text-muted-foreground space-y-1">
+      <div className="text-muted-foreground space-y-1 border-t pt-2 text-xs">
         <p>
           <strong>Complementary:</strong> Colors opposite on the color wheel for
           maximum contrast

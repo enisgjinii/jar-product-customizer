@@ -203,7 +203,7 @@ interface ExportOptions {
 **Example:**
 
 ```typescript
-import { exportHighResolutionImage, downloadBlob } from "@/lib/export-system";
+import { downloadBlob, exportHighResolutionImage } from "@/lib/export-system";
 
 const blob = await exportHighResolutionImage(canvasRef.current, {
   width: 4096,

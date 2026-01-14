@@ -2,7 +2,6 @@
  * Advanced 3D Product Customization Utilities
  * Handles mesh manipulation, material application, and transformations
  */
-
 import * as THREE from "three";
 
 /**

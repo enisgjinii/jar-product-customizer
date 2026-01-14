@@ -1,21 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { Label } from "@/components/ui/label";
+
+import { Check, Copy, Lightbulb } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+
 import {
-  getColorRecommendations,
-  SEASONAL_PALETTES,
   BRAND_PALETTES,
-  MATERIAL_COLOR_RECOMMENDATIONS,
   COLOR_NAMES,
+  MATERIAL_COLOR_RECOMMENDATIONS,
+  SEASONAL_PALETTES,
   checkWCAGCompliance,
   generateShades,
   generateTints,
+  getColorRecommendations,
   isLightColor,
 } from "@/lib/color-utils";
-import { Copy, Lightbulb, Check } from "lucide-react";
 
 interface ColorRecommenderProps {
   currentColor: string;
@@ -51,10 +54,10 @@ export function ColorRecommender({
   };
 
   return (
-    <div className="space-y-4 p-4 bg-gradient-to-br from-background to-secondary/30 rounded-xl border border-border/50">
+    <div className="from-background to-secondary/30 border-border/50 space-y-4 rounded-xl border bg-gradient-to-br p-4">
       {/* Header */}
       <div className="flex items-center gap-2">
-        <Lightbulb className="w-5 h-5 text-yellow-500" />
+        <Lightbulb className="h-5 w-5 text-yellow-500" />
         <Label className="text-base font-bold">Color Recommendations</Label>
       </div>
 
@@ -91,7 +94,7 @@ export function ColorRecommender({
       {/* Recommendations Tab */}
       {activeTab === "recommendations" && (
         <div className="space-y-3">
-          <p className="text-xs text-muted-foreground">
+          <p className="text-muted-foreground text-xs">
             {recommendations.description}
           </p>
           <div className="space-y-2">
@@ -99,29 +102,29 @@ export function ColorRecommender({
               <button
                 key={`rec-${idx}`}
                 onClick={() => handleColorSelect(color)}
-                className="w-full flex items-center gap-3 p-3 rounded-lg border border-border hover:border-primary/50 transition"
+                className="border-border hover:border-primary/50 flex w-full items-center gap-3 rounded-lg border p-3 transition"
               >
                 <div
-                  className="w-10 h-10 rounded border border-border/50"
+                  className="border-border/50 h-10 w-10 rounded border"
                   style={{ backgroundColor: color }}
                 />
                 <div className="flex-1 text-left">
                   <p className="text-sm font-medium">
                     {COLOR_NAMES[color] || color}
                   </p>
-                  <p className="text-xs font-mono text-muted-foreground">
+                  <p className="text-muted-foreground font-mono text-xs">
                     {color}
                   </p>
                 </div>
                 {copied === color ? (
-                  <Check className="w-4 h-4 text-green-500" />
+                  <Check className="h-4 w-4 text-green-500" />
                 ) : (
-                  <Copy className="w-4 h-4 text-muted-foreground" />
+                  <Copy className="text-muted-foreground h-4 w-4" />
                 )}
               </button>
             ))}
           </div>
-          <div className="text-xs text-muted-foreground">
+          <div className="text-muted-foreground text-xs">
             Material: {material} colors recommended
           </div>
           {materialColors.length > 0 && (
@@ -129,12 +132,12 @@ export function ColorRecommender({
               <p className="text-xs font-medium">
                 Best for {material} materials:
               </p>
-              <div className="flex gap-2 flex-wrap">
+              <div className="flex flex-wrap gap-2">
                 {materialColors.map((color, idx) => (
                   <button
                     key={`mat-${idx}`}
                     onClick={() => handleColorSelect(color)}
-                    className="h-8 w-12 rounded border border-border hover:ring-2 ring-primary transition"
+                    className="border-border ring-primary h-8 w-12 rounded border transition hover:ring-2"
                     style={{ backgroundColor: color }}
                     title={color}
                   />
@@ -149,9 +152,9 @@ export function ColorRecommender({
       {activeTab === "seasonal" && (
         <div className="space-y-4">
           {SEASONAL_PALETTES.map((palette) => (
-            <Card key={palette.season} className="p-3 space-y-2">
+            <Card key={palette.season} className="space-y-2 p-3">
               <p className="text-sm font-semibold">{palette.season}</p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-muted-foreground text-xs">
                 {palette.description}
               </p>
               <div className="grid grid-cols-5 gap-2">
@@ -159,7 +162,7 @@ export function ColorRecommender({
                   <button
                     key={`${palette.season}-${idx}`}
                     onClick={() => handleColorSelect(color)}
-                    className="aspect-square rounded-lg border border-border hover:ring-2 ring-primary transition"
+                    className="border-border ring-primary aspect-square rounded-lg border transition hover:ring-2"
                     style={{ backgroundColor: color }}
                     title={color}
                   />
@@ -174,14 +177,14 @@ export function ColorRecommender({
       {activeTab === "brand" && (
         <div className="space-y-3">
           {Object.entries(BRAND_PALETTES).map(([brandName, colors]) => (
-            <Card key={brandName} className="p-3 space-y-2">
+            <Card key={brandName} className="space-y-2 p-3">
               <p className="text-sm font-semibold capitalize">{brandName}</p>
               <div className="flex gap-2">
                 {colors.map((color, idx) => (
                   <button
                     key={`${brandName}-${idx}`}
                     onClick={() => handleColorSelect(color)}
-                    className="flex-1 h-8 rounded border border-border hover:ring-2 ring-primary transition"
+                    className="border-border ring-primary h-8 flex-1 rounded border transition hover:ring-2"
                     style={{ backgroundColor: color }}
                     title={color}
                   />
@@ -195,14 +198,14 @@ export function ColorRecommender({
       {/* Shades & Tints Tab */}
       {activeTab === "shades" && (
         <div className="space-y-4">
-          <Card className="p-3 space-y-2">
+          <Card className="space-y-2 p-3">
             <p className="text-sm font-semibold">Shades (Darker)</p>
             <div className="flex gap-2">
               {shades.map((color, idx) => (
                 <button
                   key={`shade-${idx}`}
                   onClick={() => handleColorSelect(color)}
-                  className="flex-1 h-8 rounded border border-border hover:ring-2 ring-primary transition"
+                  className="border-border ring-primary h-8 flex-1 rounded border transition hover:ring-2"
                   style={{ backgroundColor: color }}
                   title={color}
                 />
@@ -210,14 +213,14 @@ export function ColorRecommender({
             </div>
           </Card>
 
-          <Card className="p-3 space-y-2">
+          <Card className="space-y-2 p-3">
             <p className="text-sm font-semibold">Tints (Lighter)</p>
             <div className="flex gap-2">
               {tints.map((color, idx) => (
                 <button
                   key={`tint-${idx}`}
                   onClick={() => handleColorSelect(color)}
-                  className="flex-1 h-8 rounded border border-border hover:ring-2 ring-primary transition"
+                  className="border-border ring-primary h-8 flex-1 rounded border transition hover:ring-2"
                   style={{ backgroundColor: color }}
                   title={color}
                 />
@@ -230,34 +233,34 @@ export function ColorRecommender({
       {/* Accessibility Tab */}
       {activeTab === "accessibility" && (
         <div className="space-y-3">
-          <Card className="p-3 space-y-2">
+          <Card className="space-y-2 p-3">
             <p className="text-sm font-semibold">Contrast Check</p>
             <div className="space-y-2">
               <div className="flex items-center gap-3">
                 <div
-                  className="flex-1 h-12 rounded border border-border flex items-center justify-center text-black"
+                  className="border-border flex h-12 flex-1 items-center justify-center rounded border text-black"
                   style={{ backgroundColor: currentColor }}
                 >
                   <span className="font-semibold">Black Text</span>
                 </div>
-                <span className="text-xs font-mono">
+                <span className="font-mono text-xs">
                   {wcagCheck.ratio.toFixed(2)}:1
                 </span>
               </div>
               <div className="flex items-center gap-3">
                 <div
-                  className="flex-1 h-12 rounded border border-border flex items-center justify-center text-white"
+                  className="border-border flex h-12 flex-1 items-center justify-center rounded border text-white"
                   style={{ backgroundColor: currentColor }}
                 >
                   <span className="font-semibold">White Text</span>
                 </div>
-                <span className="text-xs font-mono">
+                <span className="font-mono text-xs">
                   {wcagCheck.ratio.toFixed(2)}:1
                 </span>
               </div>
             </div>
             <div
-              className={`text-xs p-2 rounded ${
+              className={`rounded p-2 text-xs ${
                 wcagCheck.level === "AAA"
                   ? "bg-green-500/20 text-green-700"
                   : wcagCheck.level === "AA"
@@ -270,7 +273,7 @@ export function ColorRecommender({
             </div>
           </Card>
 
-          <Card className="p-3 space-y-2">
+          <Card className="space-y-2 p-3">
             <p className="text-sm font-semibold">Accessible Alternatives</p>
             <div className="space-y-2">
               {[
@@ -286,19 +289,19 @@ export function ColorRecommender({
                 <button
                   key={`alt-${idx}`}
                   onClick={() => handleColorSelect(alt.color)}
-                  className="w-full flex items-center gap-3 p-3 rounded-lg border border-border hover:border-primary/50 transition"
+                  className="border-border hover:border-primary/50 flex w-full items-center gap-3 rounded-lg border p-3 transition"
                 >
                   <div
-                    className="w-10 h-10 rounded border border-border/50"
+                    className="border-border/50 h-10 w-10 rounded border"
                     style={{ backgroundColor: alt.color }}
                   />
                   <div className="flex-1 text-left">
                     <p className="text-sm font-medium">{alt.label}</p>
-                    <p className="text-xs font-mono text-muted-foreground">
+                    <p className="text-muted-foreground font-mono text-xs">
                       {alt.color}
                     </p>
                   </div>
-                  <Copy className="w-4 h-4 text-muted-foreground" />
+                  <Copy className="text-muted-foreground h-4 w-4" />
                 </button>
               ))}
             </div>
