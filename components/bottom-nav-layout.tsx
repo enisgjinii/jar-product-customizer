@@ -217,7 +217,7 @@ export function BottomNavLayout({
   const [activeStep, setActiveStep] = useState<string | null>(null);
 
   return (
-    <div className="bg-background relative flex h-screen w-screen flex-col overflow-hidden">
+    <div className="bg-background relative flex min-h-[100svh] min-w-[100svw] flex-col overflow-hidden">
       {/* 3D Viewer - Full Screen */}
       <div className="from-muted/50 to-muted relative flex-1 bg-gradient-to-b">
         <div className="from-background/50 via-background/20 pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] to-transparent" />

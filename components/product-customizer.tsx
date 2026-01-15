@@ -2018,9 +2018,9 @@ export default function ProductCustomizer() {
   };
 
   return (
-    <div className="bg-background flex h-screen w-screen flex-col overflow-hidden">
-      <div className="absolute top-4 left-4 z-50 flex items-center gap-2">
-        <div className="bg-card/50 border-border/50 flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border shadow-sm backdrop-blur-md transition-transform duration-300 hover:scale-105">
+    <div className="bg-background flex min-h-[100svh] min-w-[100svw] flex-col overflow-hidden">
+      <div className="absolute top-[calc(0.75rem+env(safe-area-inset-top))] left-[calc(0.75rem+env(safe-area-inset-left))] z-50 flex items-center gap-2">
+        <div className="bg-card/50 border-border/50 flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border shadow-sm backdrop-blur-md transition-transform duration-300 hover:scale-105 sm:h-10 sm:w-10">
           <Image
             src="/icon.png"
             alt="Logo"
@@ -2034,14 +2034,14 @@ export default function ProductCustomizer() {
           variant="outline"
           size="icon"
           onClick={handleShare}
-          className="bg-background/80 hover:bg-background/90 border-border/50 h-10 w-10 rounded-full shadow-md backdrop-blur-sm"
+          className="bg-background/80 hover:bg-background/90 border-border/50 h-9 w-9 rounded-full shadow-md backdrop-blur-sm sm:h-10 sm:w-10"
         >
           <Share2 className="h-[1.2rem] w-[1.2rem]" />
           <span className="sr-only">Share Design</span>
         </Button>
       </div>
       {/* 3D Viewer - Full Screen */}
-      <div className="from-muted/50 to-muted relative flex-1 bg-gradient-to-b pb-32">
+      <div className="from-muted/50 to-muted relative flex-1 bg-gradient-to-b pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-32">
         <div className="from-background/50 via-background/20 pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] to-transparent" />
         <Canvas
           shadows
@@ -2941,9 +2941,9 @@ export default function ProductCustomizer() {
       </div>
 
       {/* Floating Wizard Navigation */}
-      <div className="bg-card/95 border-border/50 fixed right-4 bottom-4 left-4 z-40 overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl md:right-8 md:left-8 lg:right-16 lg:left-16">
+      <div className="bg-card/95 border-border/50 fixed right-2 bottom-2 left-2 z-40 overflow-hidden rounded-2xl border pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-xl sm:right-4 sm:bottom-4 sm:left-4 md:right-8 md:left-8 lg:right-16 lg:left-16">
         {/* Step Content Row */}
-        <div className="border-border/20 border-b px-4 py-4 md:px-6">
+        <div className="border-border/20 border-b px-3 py-3 sm:px-4 sm:py-4 md:px-6">
           {/* COLOR STEP */}
           {currentStep.id === "color" && (
             <div className="space-y-3">
@@ -3312,11 +3312,11 @@ export default function ProductCustomizer() {
               <p className="text-muted-foreground text-center text-xs">
                 Export your finished design
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-3 md:gap-4">
+              <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center sm:gap-4">
                 <Button
                   onClick={handleExportImage}
                   variant="outline"
-                  className="h-10 rounded-full px-4 md:px-6"
+                  className="h-10 w-full rounded-full px-4 sm:w-auto md:px-6"
                 >
                   <Download className="mr-2 h-4 w-4" />
                   4K Image
@@ -3324,7 +3324,7 @@ export default function ProductCustomizer() {
                 <Button
                   onClick={handleExportVideo}
                   variant="outline"
-                  className="h-10 rounded-full px-4 md:px-6"
+                  className="h-10 w-full rounded-full px-4 sm:w-auto md:px-6"
                 >
                   <Video className="mr-2 h-4 w-4" />
                   360° Video
@@ -3332,7 +3332,7 @@ export default function ProductCustomizer() {
                 <Button
                   onClick={handleAddToCart}
                   disabled={isAddingToCart}
-                  className="h-10 rounded-full px-4 md:px-6"
+                  className="h-10 w-full rounded-full px-4 sm:w-auto md:px-6"
                 >
                   {isAddingToCart ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -3427,7 +3427,7 @@ export default function ProductCustomizer() {
 
       {/* Compact Menu Popover (Fixed Position) */}
       {showMenu && (
-        <div className="bg-card/95 border-border/50 animate-in slide-in-from-bottom-2 fade-in fixed right-4 bottom-48 z-[60] w-72 overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl md:right-8 lg:right-16">
+        <div className="bg-card/95 border-border/50 animate-in slide-in-from-bottom-2 fade-in fixed right-3 bottom-44 left-3 z-[60] w-auto overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl sm:right-4 sm:bottom-48 sm:left-auto sm:w-72 md:right-8 lg:right-16">
           <div className="space-y-1 p-2">
             {STEPS.map((step, i) => (
               <button
@@ -3598,7 +3598,7 @@ export default function ProductCustomizer() {
           </div>
 
           {/* Mobile: bottom drawer */}
-          <div className="fixed right-0 bottom-0 left-0 z-[80] flex max-h-[82vh] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-white/95 shadow-2xl backdrop-blur-xl md:hidden">
+          <div className="fixed right-0 bottom-0 left-0 z-[80] flex max-h-[82vh] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-xl md:hidden">
             <div className="flex items-center justify-between border-b border-black/10 p-4">
               <div>
                 <p className="text-sm font-semibold">Dieline Preview</p>
