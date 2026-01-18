@@ -1618,7 +1618,15 @@ export default function ProductCustomizer() {
     null,
   );
   const textureEditorRef = useRef<any>(null);
-  const [showWatermarkOverlay, setShowWatermarkOverlay] = useState(false);
+  const [showWatermarkOverlay, setShowWatermarkOverlay] = useState(true);
+
+  // Auto-show watermark when no layers exist
+  useEffect(() => {
+    const shouldShow = layers.length === 0;
+    if (showWatermarkOverlay !== shouldShow) {
+      setShowWatermarkOverlay(shouldShow);
+    }
+  }, [layers, showWatermarkOverlay]);
 
   const [targetDims, setTargetDims] = useState<{
     center: THREE.Vector3;
@@ -1777,7 +1785,7 @@ export default function ProductCustomizer() {
     };
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
     setSelectedLayerId(id);
-    setShowWatermarkOverlay(false);
+    // setShowWatermarkOverlay(false);
   };
 
   const addImageLayer = (url: string) => {
@@ -1807,7 +1815,7 @@ export default function ProductCustomizer() {
     };
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
     setSelectedLayerId(id);
-    setShowWatermarkOverlay(false);
+    // setShowWatermarkOverlay(false);
 
     const img = new Image();
     img.onload = () => {
@@ -3832,6 +3840,7 @@ export default function ProductCustomizer() {
           onLayerUpdate={handleLayerUpdate}
           onTextureUpdate={setTextureCanvas}
           uvOverlayUrl={uvOverlayUrl || undefined}
+          showWatermarkOverlay={showWatermarkOverlay}
         />
       </div>
     </div>

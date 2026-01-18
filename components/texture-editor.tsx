@@ -156,7 +156,7 @@ export const TextureEditor = forwardRef<
             const watermarkLayer = watermarkLayerRef.current;
             if (uvLayer) uvLayer.visible(false);
             if (controlsLayer) controlsLayer.visible(false);
-            if (watermarkLayer) watermarkLayer.visible(false);
+            // if (watermarkLayer) watermarkLayer.visible(false); // Keep watermark visible for export
 
             // Export the stage (now including controls)
             const canvas = stageRef.current.toCanvas({
@@ -165,13 +165,13 @@ export const TextureEditor = forwardRef<
             } as any);
             if (uvLayer) uvLayer.visible(true);
             if (controlsLayer) controlsLayer.visible(true);
-            if (watermarkLayer) watermarkLayer.visible(true);
+            // if (watermarkLayer) watermarkLayer.visible(true);
             onTextureUpdate(canvas);
           }
         });
         return () => cancelAnimationFrame(rafId);
       }
-    }, [layers, imageLoadCounter, onTextureUpdate]);
+    }, [layers, imageLoadCounter, onTextureUpdate, showWatermarkOverlay]);
 
     const checkDeselect = (e: any) => {
       // deselect when clicked on empty area
@@ -283,27 +283,56 @@ export const TextureEditor = forwardRef<
           </Layer>
 
           {/* Watermark Overlay (exported into texture) */}
-          {showWatermarkOverlay && watermarkText && (
+          {showWatermarkOverlay && (
             <Layer
               ref={watermarkLayerRef}
               listening={false}
               scaleX={width / 1024}
               scaleY={height / 1024}
             >
-              <KonvaGroup rotation={-25} opacity={watermarkOpacity}>
-                {watermarkItems.map((pos, idx) => (
-                  <KonvaText
-                    key={`wm-${idx}`}
-                    text={watermarkText}
-                    x={pos.x}
-                    y={pos.y}
-                    fontSize={28}
-                    fontFamily="Arial"
-                    fontStyle="bold"
-                    fill="#000000"
-                    align="left"
-                  />
-                ))}
+              {/* Repeating Pattern Background */}
+              {watermarkText && (
+                <KonvaGroup rotation={-25} opacity={watermarkOpacity}>
+                  {watermarkItems.map((pos, idx) => (
+                    <KonvaText
+                      key={`wm-${idx}`}
+                      text={watermarkText}
+                      x={pos.x}
+                      y={pos.y}
+                      fontSize={28}
+                      fontFamily="Arial"
+                      fontStyle="bold"
+                      fill="#000000"
+                      align="left"
+                    />
+                  ))}
+                </KonvaGroup>
+              )}
+
+              {/* Central Placeholder Info (Fixed at 1024 base scale) */}
+              <KonvaGroup>
+                <KonvaText
+                  text="Upload your images"
+                  x={0}
+                  y={462} // ~Center - offset
+                  width={1024}
+                  fontFamily="Arial"
+                  fontSize={80}
+                  fontStyle="bold"
+                  align="center"
+                  fill="rgba(0,0,0,0.4)"
+                />
+                <KonvaText
+                  text={`${width} x ${height} px`}
+                  x={0}
+                  y={562} // ~Center + offset
+                  width={1024}
+                  fontFamily="Arial"
+                  fontSize={40}
+                  fontStyle="bold"
+                  align="center"
+                  fill="rgba(0,0,0,0.3)"
+                />
               </KonvaGroup>
             </Layer>
           )}
