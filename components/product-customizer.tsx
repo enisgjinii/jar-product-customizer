@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 
-import Image from "next/image";
+import NextImage from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { addToCart } from "@/app/actions/cart";
@@ -243,16 +243,15 @@ function Model({
     onLayerUpdateRef.current = onLayerUpdate;
   }, [onLayerUpdate]);
 
-  // Normalize model: center at origin and scale to fit unit size
-  const { normalizedScene, scale, center, originalSize } = useMemo(() => {
+  // Normalize model: scale to fit unit size (centering handled by <Center>)
+  const { normalizedScene, scale, originalSize } = useMemo(() => {
     const clonedScene = scene.clone(true);
     const box = new THREE.Box3().setFromObject(clonedScene);
     const originalSize = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
     const maxDim = Math.max(originalSize.x, originalSize.y, originalSize.z);
     const targetSize = 2;
     const scale = maxDim > 0 ? targetSize / maxDim : 1;
-    return { normalizedScene: clonedScene, scale, center, originalSize };
+    return { normalizedScene: clonedScene, scale, originalSize };
   }, [scene]);
 
   useEffect(() => {
@@ -649,6 +648,22 @@ function Model({
     onMeshSelect(e.object.uuid);
   };
 
+  // Helper to get layer size (scaled)
+  const getLayerSize = (layer: DesignLayer) => {
+    if (layer.type === "image") {
+      const aspect = layer.imageAspect ?? 1;
+      const base = IMAGE_BASE_SIZE;
+      const width = aspect >= 1 ? base / aspect : base;
+      const height = aspect >= 1 ? base : base * aspect;
+      return { width: width * layer.scale, height: height * layer.scale };
+    } else {
+      const fontSize = layer.fontSize || 48;
+      const width = fontSize * layer.content.length * 0.6 * layer.scale;
+      const height = fontSize * layer.scale;
+      return { width, height };
+    }
+  };
+
   // Helper to check if click is on a layer and get layer info
   const getLayerAtPoint = (uv: THREE.Vector2): string | null => {
     if (!layers || layers.length === 0) return null;
@@ -927,7 +942,6 @@ function Model({
       <primitive
         object={normalizedScene}
         scale={[scale, scale, scale]}
-        position={[-center.x * scale, -center.y * scale, -center.z * scale]}
         onClick={handleMeshClick}
         onPointerDown={handleShellPointerDown}
         onPointerMove={handleShellPointerMove}
@@ -953,6 +967,99 @@ function CameraController({ modelUrl }: { modelUrl: string }) {
 
     camera.updateProjectionMatrix();
   }, [camera, controls, modelUrl]);
+
+  return null;
+}
+
+// AutoResize keeps the WebGL canvas sized to its parent element using ResizeObserver.
+function AutoResize() {
+  const { gl, camera } = useThree();
+
+  useEffect(() => {
+    const canvas = gl.domElement as HTMLCanvasElement;
+    if (!canvas) return;
+
+    // R3F wraps the canvas in a wrapper div; try to observe the outer container (grandparent)
+    const wrapper = canvas.parentElement as HTMLElement | null;
+    const container =
+      (wrapper?.parentElement as HTMLElement | null) || wrapper || canvas;
+    if (!container) return;
+
+    // Ensure wrapper can be stretched
+    if (wrapper) {
+      wrapper.style.width = "100%";
+      wrapper.style.height = "100%";
+      wrapper.style.display = "block";
+    }
+
+    const resize = (width: number, height: number) => {
+      const w = Math.max(1, Math.floor(width));
+      const h = Math.max(1, Math.floor(height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // Keep GL sized to container
+      gl.setPixelRatio(dpr);
+      gl.setSize(w, h, false);
+
+      // Also explicitly set the wrapper size in pixels to avoid it staying at a previous small height
+      if (wrapper) {
+        wrapper.style.width = `${w}px`;
+        wrapper.style.height = `${h}px`;
+      }
+
+      if ((camera as any).isPerspectiveCamera) {
+        (camera as any).aspect = w / h;
+        (camera as any).updateProjectionMatrix();
+      }
+    };
+
+    const observer = new ResizeObserver((entries: ResizeObserverEntry[]) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const cr = entry.contentRect;
+      resize(cr.width, cr.height);
+    });
+
+    observer.observe(container);
+
+    const handleWindow = () => {
+      let rect = container.getBoundingClientRect();
+
+      // If the container is collapsed (height <= 2px), compute a sensible fallback
+      // using the viewport height minus reserved UI space (header/footer) so the
+      // canvas doesn't end up at 1px tall.
+      if (rect.height <= 2) {
+        const reserved = 120; // space for top bar / controls
+        const fallbackHeight = Math.max(200, window.innerHeight - reserved);
+        rect = {
+          width: rect.width || Math.max(300, window.innerWidth - 48),
+          height: fallbackHeight,
+          x: rect.x,
+          y: rect.y,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          left: rect.left,
+          toJSON: rect.toJSON,
+        } as DOMRect;
+      }
+
+      resize(rect.width, rect.height);
+    };
+
+    // Fallbacks for cases where ResizeObserver may miss updates
+    window.addEventListener("resize", handleWindow);
+    document.addEventListener("visibilitychange", handleWindow);
+
+    // Initial size
+    handleWindow();
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", handleWindow);
+      document.removeEventListener("visibilitychange", handleWindow);
+    };
+  }, [gl, camera]);
 
   return null;
 }
@@ -1014,7 +1121,7 @@ function Scene({
 
   return (
     <>
-      <PerspectiveCamera makeDefault position={preset.cameraPos} fov={45} />
+      <PerspectiveCamera makeDefault position={preset.cameraPos} fov={40} />
       <OrbitControls
         ref={controlsRef}
         enablePan={true}
@@ -1022,8 +1129,8 @@ function Scene({
         enableRotate={true}
         autoRotate={autoRotate}
         autoRotateSpeed={4}
-        minDistance={2}
-        maxDistance={15}
+        minDistance={1}
+        maxDistance={12}
         target={[0, 0, 0]}
       />
       <ambientLight intensity={preset.intensity} />
@@ -1052,7 +1159,7 @@ function Scene({
           </Html>
         }
       >
-        <Bounds fit clip observe margin={1.5}>
+        <Bounds key={modelUrl} fit clip margin={1.2}>
           <Center>
             <Model
               modelUrl={modelUrl}
@@ -2021,12 +2128,13 @@ export default function ProductCustomizer() {
     <div className="bg-background flex min-h-[100svh] min-w-[100svw] flex-col overflow-hidden">
       <div className="absolute top-[calc(0.75rem+env(safe-area-inset-top))] left-[calc(0.75rem+env(safe-area-inset-left))] z-50 flex items-center gap-2">
         <div className="bg-card/50 border-border/50 flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border shadow-sm backdrop-blur-md transition-transform duration-300 hover:scale-105 sm:h-10 sm:w-10">
-          <Image
+          <NextImage
             src="/icon.png"
             alt="Logo"
-            width={40}
-            height={40}
-            className="h-full w-full object-cover"
+            width={32}
+            height={32}
+            className="h-8 w-auto min-w-8 object-contain"
+            priority
           />
         </div>
         <ModeToggle />
@@ -2041,9 +2149,10 @@ export default function ProductCustomizer() {
         </Button>
       </div>
       {/* 3D Viewer - Full Screen */}
-      <div className="from-muted/50 to-muted relative flex-1 bg-gradient-to-b pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-32">
+      <div className="from-muted/50 to-muted relative h-full min-h-0 flex-1 basis-0 bg-gradient-to-b pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-32">
         <div className="from-background/50 via-background/20 pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] to-transparent" />
         <Canvas
+          className="absolute inset-0 h-full w-full"
           shadows
           gl={{
             preserveDrawingBuffer: true,
@@ -2065,6 +2174,7 @@ export default function ProductCustomizer() {
             });
           }}
         >
+          <AutoResize />
           <Scene
             modelUrl={modelUrl}
             customization={customization}
