@@ -28,6 +28,7 @@ import {
   Line,
   OrbitControls,
   PerspectiveCamera,
+  useBounds,
   useGLTF,
 } from "@react-three/drei";
 import {
@@ -1064,6 +1065,14 @@ function AutoResize() {
   return null;
 }
 
+function FitOnMount() {
+  const bounds = useBounds();
+  useEffect(() => {
+    bounds.refresh().fit();
+  }, [bounds]);
+  return null;
+}
+
 function Scene({
   modelUrl,
   customization,
@@ -1159,7 +1168,8 @@ function Scene({
           </Html>
         }
       >
-        <Bounds key={modelUrl} fit clip margin={1.2}>
+        <Bounds key={modelUrl} clip margin={1.6}>
+          <FitOnMount />
           <Center>
             <Model
               modelUrl={modelUrl}
