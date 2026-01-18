@@ -3657,8 +3657,8 @@ export default function ProductCustomizer() {
           />
 
           {/* Desktop: right sidebar */}
-          <div className="fixed top-0 right-0 z-[80] hidden h-full w-[420px] max-w-[92vw] flex-col border-l border-white/10 bg-white/95 shadow-2xl backdrop-blur-xl md:flex">
-            <div className="flex items-center justify-between border-b border-black/10 p-4">
+          <div className="fixed top-0 right-0 z-[80] hidden h-full w-[420px] max-w-[92vw] flex-col border-l border-white/10 bg-white/95 shadow-2xl backdrop-blur-xl md:flex dark:border-white/10 dark:bg-zinc-900/95">
+            <div className="flex items-center justify-between border-b border-black/10 p-4 dark:border-white/10">
               <div>
                 <p className="text-sm font-semibold">Dieline Preview</p>
                 <p className="text-muted-foreground text-xs">
@@ -3743,8 +3743,8 @@ export default function ProductCustomizer() {
           </div>
 
           {/* Mobile: bottom drawer */}
-          <div className="fixed right-0 bottom-0 left-0 z-[80] flex max-h-[82vh] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-xl md:hidden">
-            <div className="flex items-center justify-between border-b border-black/10 p-4">
+          <div className="fixed right-0 bottom-0 left-0 z-[80] flex max-h-[82vh] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-xl md:hidden dark:border-white/10 dark:bg-zinc-900/95">
+            <div className="flex items-center justify-between border-b border-black/10 p-4 dark:border-white/10">
               <div>
                 <p className="text-sm font-semibold">Dieline Preview</p>
                 <p className="text-muted-foreground text-xs">
