@@ -45,6 +45,11 @@ interface TextureEditorProps {
   onLayerUpdate: (id: string, newAttrs: Partial<DesignLayer>) => void;
   onTextureUpdate: (canvas: HTMLCanvasElement) => void;
   uvOverlayUrl?: string;
+  uvBounds?: {
+    min: [number, number];
+    max: [number, number];
+    center: [number, number];
+  } | null;
   watermarkText?: string;
   watermarkOpacity?: number;
   showWatermarkOverlay?: boolean;
@@ -84,6 +89,7 @@ export const TextureEditor = forwardRef<
       onLayerUpdate,
       onTextureUpdate,
       uvOverlayUrl,
+      uvBounds,
       watermarkText = "Upload your images",
       watermarkOpacity = 0.12,
       showWatermarkOverlay = false,
@@ -96,6 +102,38 @@ export const TextureEditor = forwardRef<
     const uvLayerRef = useRef<Konva.Layer>(null);
     const watermarkLayerRef = useRef<Konva.Layer>(null);
     const IMAGE_BASE_SIZE = width;
+
+    // Calculate central text position based on UV bounds or fallback to center
+    const textLayout = React.useMemo(() => {
+      if (!uvBounds) {
+        return {
+          x: width / 2, // 512
+          y: height / 2, // 512
+          width: width,
+          fontSizeMain: 80,
+          fontSizeSub: 40,
+        };
+      }
+
+      const uvW = uvBounds.max[0] - uvBounds.min[0];
+      const uvCenterY = uvBounds.center[1];
+
+      // Convert UV to Canvas coords (Y flipped)
+      const cx = uvBounds.center[0] * width;
+      const cy = (1 - uvCenterY) * height;
+      const zoneW = uvW * width; // Pixel width of zone
+
+      // Scale font based on zone width vs canvas width
+      const scaleFactor = Math.min(1, zoneW / width);
+
+      return {
+        x: cx,
+        y: cy,
+        width: zoneW,
+        fontSizeMain: Math.max(40, 80 * scaleFactor),
+        fontSizeSub: Math.max(20, 40 * scaleFactor),
+      };
+    }, [uvBounds, width, height]);
 
     const getImageBaseSize = useCallback(
       (layer: DesignLayer) => {
@@ -309,26 +347,28 @@ export const TextureEditor = forwardRef<
                 </KonvaGroup>
               )}
 
-              {/* Central Placeholder Info (Fixed at 1024 base scale) */}
+              {/* Central Placeholder Info (Constrained to UV Bounds) */}
               <KonvaGroup>
                 <KonvaText
                   text="Upload your images"
-                  x={0}
-                  y={462} // ~Center - offset
-                  width={1024}
+                  x={textLayout.x}
+                  y={textLayout.y - textLayout.fontSizeMain * 0.6} // Offset to center vertically
+                  offsetX={textLayout.width / 2} // Center align horizontally
+                  width={textLayout.width}
                   fontFamily="Arial"
-                  fontSize={80}
+                  fontSize={textLayout.fontSizeMain}
                   fontStyle="bold"
                   align="center"
                   fill="rgba(0,0,0,0.4)"
                 />
                 <KonvaText
                   text={`${width} x ${height} px`}
-                  x={0}
-                  y={562} // ~Center + offset
-                  width={1024}
+                  x={textLayout.x}
+                  y={textLayout.y + textLayout.fontSizeMain * 0.6}
+                  offsetX={textLayout.width / 2}
+                  width={textLayout.width}
                   fontFamily="Arial"
-                  fontSize={40}
+                  fontSize={textLayout.fontSizeSub}
                   fontStyle="bold"
                   align="center"
                   fill="rgba(0,0,0,0.3)"

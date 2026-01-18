@@ -2848,6 +2848,7 @@ export default function ProductCustomizer() {
                         onLayerUpdate={handleLayerUpdate}
                         onTextureUpdate={handleTextureUpdate}
                         uvOverlayUrl={uvOverlayUrl || undefined}
+                        uvBounds={uvBounds}
                         showWatermarkOverlay={showWatermarkOverlay}
                         watermarkText="Upload your images"
                         watermarkOpacity={0.1}
@@ -3841,6 +3842,7 @@ export default function ProductCustomizer() {
           onTextureUpdate={setTextureCanvas}
           uvOverlayUrl={uvOverlayUrl || undefined}
           showWatermarkOverlay={showWatermarkOverlay}
+          uvBounds={uvBounds}
         />
       </div>
     </div>
