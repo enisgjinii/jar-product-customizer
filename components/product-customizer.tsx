@@ -1289,7 +1289,9 @@ const MODEL_PRESETS: Record<
 export default function ProductCustomizer() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [modelUrl, setModelUrl] = useState("/assets/3d/duck-draco.glb");
+  const [modelUrl, setModelUrl] = useState(
+    "/DRAM Download Dec 27 2025/30 DRAM GLB/30 DRAM CLEAR.glb",
+  );
   const [currentCategory, setCurrentCategory] = useState<string>("default");
   const [isUploading, setIsUploading] = useState(false);
   const [isAddingToCart, setIsAddingToCart] = useState(false);
@@ -3849,10 +3851,15 @@ export default function ProductCustomizer() {
   );
 }
 
-useGLTF.preload("/assets/3d/duck-draco.glb", true, true, (loader) => {
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath(
-    "https://www.gstatic.com/draco/versioned/decoders/1.5.7/",
-  );
-  (loader as any).setDRACOLoader(dracoLoader);
-});
+useGLTF.preload(
+  "/DRAM Download Dec 27 2025/30 DRAM GLB/30 DRAM CLEAR.glb",
+  true,
+  true,
+  (loader) => {
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath(
+      "https://www.gstatic.com/draco/versioned/decoders/1.5.7/",
+    );
+    (loader as any).setDRACOLoader(dracoLoader);
+  },
+);

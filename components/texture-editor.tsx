@@ -184,6 +184,10 @@ export const TextureEditor = forwardRef<
       console.log("[LAYER DEBUG] TextureEditor layers:", layers.length);
     }, [layers]);
 
+    // Use a ref for the callback to prevent infinite loops if the function identity changes
+    const onUpdateRef = useRef(onTextureUpdate);
+    onUpdateRef.current = onTextureUpdate;
+
     useEffect(() => {
       if (stageRef.current && contentLayerRef.current) {
         // Use requestAnimationFrame for instant updates during drag
@@ -204,12 +208,12 @@ export const TextureEditor = forwardRef<
             if (uvLayer) uvLayer.visible(true);
             if (controlsLayer) controlsLayer.visible(true);
             // if (watermarkLayer) watermarkLayer.visible(true);
-            onTextureUpdate(canvas);
+            onUpdateRef.current(canvas);
           }
         });
         return () => cancelAnimationFrame(rafId);
       }
-    }, [layers, imageLoadCounter, onTextureUpdate, showWatermarkOverlay]);
+    }, [layers, imageLoadCounter, showWatermarkOverlay, uvBounds]);
 
     const checkDeselect = (e: any) => {
       // deselect when clicked on empty area
