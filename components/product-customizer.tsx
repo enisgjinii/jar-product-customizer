@@ -467,7 +467,7 @@ function Model({
     }
   }, [targetMesh, textureCanvas]);
 
-  // Helper to extract UV wireframe
+  // Helper to extract UV wireframe (Outline/Dieline only)
   const extractUVMap = (mesh: THREE.Mesh): string | null => {
     if (!mesh.geometry) return null;
     const geom = mesh.geometry;
@@ -497,15 +497,31 @@ function Model({
     };
 
     if (index) {
+      // Indexed geometry: Count edges to find boundaries
+      const edgeCounts = new Map<string, number>();
+      const addEdge = (a: number, b: number) => {
+        const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+        edgeCounts.set(key, (edgeCounts.get(key) || 0) + 1);
+      };
+
       for (let i = 0; i < index.count; i += 3) {
         const a = index.getX(i);
         const b = index.getX(i + 1);
         const c = index.getX(i + 2);
-        drawLine(a, b);
-        drawLine(b, c);
-        drawLine(c, a);
+        addEdge(a, b);
+        addEdge(b, c);
+        addEdge(c, a);
       }
+
+      // Draw only boundary edges (count === 1)
+      edgeCounts.forEach((count, key) => {
+        if (count === 1) {
+          const [a, b] = key.split("_").map(Number);
+          drawLine(a, b);
+        }
+      });
     } else {
+      // Non-indexed: Fallback to full wireframe (rare)
       for (let i = 0; i < uvs.count; i += 3) {
         drawLine(i, i + 1);
         drawLine(i + 1, i + 2);
