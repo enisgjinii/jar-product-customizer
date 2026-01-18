@@ -66,8 +66,8 @@ import { toast } from "react-hot-toast";
 import * as THREE from "three";
 // @ts-ignore
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
+
 // @ts-ignore
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils";
 
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
 import { Button } from "@/components/ui/button";
@@ -271,23 +271,7 @@ function Model({
         meshInfos.push({ id: mesh.uuid, name: defaultName });
         meshCounter += 1;
 
-        // Fix faceted look: merge vertices at same position and compute smooth normals
-        // GLB files often have split vertices for hard edges - we merge them for smooth shading
-        if (mesh.geometry) {
-          try {
-            // Merge vertices that are at the same position (removes split normals)
-            const mergedGeometry = mergeVertices(mesh.geometry);
-            // Compute smooth vertex normals
-            mergedGeometry.computeVertexNormals();
-            // Replace the geometry
-            mesh.geometry.dispose();
-            mesh.geometry = mergedGeometry;
-          } catch (e) {
-            // If merge fails, just compute normals on original geometry
-            console.warn("Failed to merge vertices:", e);
-            mesh.geometry.computeVertexNormals();
-          }
-        }
+        // Preserve authored normals; do not override geometry shading
 
         if (mesh.material && !Array.isArray(mesh.material)) {
           const mat = mesh.material as THREE.MeshStandardMaterial;
@@ -2193,9 +2177,21 @@ export default function ProductCustomizer() {
           gl={{
             preserveDrawingBuffer: true,
             powerPreference: "high-performance",
+            antialias: true,
           }}
           frameloop="demand"
-          onCreated={({ gl }) => {
+          onCreated={({ gl, scene }) => {
+            // Use filmic tone mapping + sRGB output to better match DCC previews
+            gl.toneMapping = THREE.ACESFilmicToneMapping;
+            gl.toneMappingExposure = 1.0;
+            gl.outputColorSpace = THREE.SRGBColorSpace;
+            gl.physicallyCorrectLights = true;
+
+            // Optional: set a neutral dark background if not already set
+            if (!scene.background) {
+              scene.background = new THREE.Color("#0b0f19");
+            }
+
             // Handle context loss gracefully
             gl.domElement.addEventListener("webglcontextlost", (e) => {
               e.preventDefault();

@@ -188,7 +188,22 @@ export const TextureEditor = forwardRef<
     const onUpdateRef = useRef(onTextureUpdate);
     onUpdateRef.current = onTextureUpdate;
 
+    const lastSignatureRef = useRef<string>("");
+
     useEffect(() => {
+      const signature = JSON.stringify({
+        layers,
+        imageLoadCounter,
+        showWatermarkOverlay,
+        uvBounds,
+      });
+
+      if (signature === lastSignatureRef.current) {
+        return;
+      }
+
+      lastSignatureRef.current = signature;
+
       if (stageRef.current && contentLayerRef.current) {
         // Use requestAnimationFrame for instant updates during drag
         const rafId = requestAnimationFrame(() => {
