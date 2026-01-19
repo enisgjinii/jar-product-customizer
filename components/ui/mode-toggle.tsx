@@ -10,10 +10,11 @@ import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 
 export function ModeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
 
   const toggleTheme = () => {
-    const newTheme = theme === "light" ? "dark" : "light";
+    const activeTheme = theme === "system" ? resolvedTheme : theme;
+    const newTheme = activeTheme === "dark" ? "light" : "dark";
     setTheme(newTheme);
     toast.success(`Theme switched to ${newTheme} mode`, {
       icon: newTheme === "dark" ? "🌙" : "☀️",

@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 
+import { useTheme } from "next-themes";
 import NextImage from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -66,6 +67,8 @@ import { toast } from "react-hot-toast";
 import * as THREE from "three";
 // @ts-ignore
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
+// @ts-ignore
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils";
 
 // @ts-ignore
 
@@ -122,6 +125,18 @@ type CustomizationUpdater =
 interface MeshInfo {
   id: string;
   name: string;
+}
+
+function ThemeBackground() {
+  const { scene } = useThree();
+  const { resolvedTheme } = useTheme();
+
+  useEffect(() => {
+    const isDark = resolvedTheme !== "light";
+    scene.background = new THREE.Color(isDark ? "#0b0f19" : "#f8fafc");
+  }, [resolvedTheme, scene]);
+
+  return null;
 }
 
 type UvBounds = {
@@ -224,6 +239,10 @@ function Model({
   const groupRef = useRef<THREE.Group>(null);
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({});
   const textureRef = useRef<THREE.CanvasTexture | null>(null);
+  const preserveAuthoredShading = useMemo(
+    () => modelUrl.includes("/DRAM Download Dec 27 2025/30 DRAM GLB/"),
+    [modelUrl],
+  );
   const isDraggingRef = useRef(false);
   const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
   const originalMaterialsRef = useRef<
@@ -271,15 +290,34 @@ function Model({
         meshInfos.push({ id: mesh.uuid, name: defaultName });
         meshCounter += 1;
 
-        // Preserve authored normals; do not override geometry shading
+        if (mesh.geometry && !preserveAuthoredShading) {
+          const geometry = mesh.geometry as THREE.BufferGeometry;
+          const hasNormals = !!geometry.attributes.normal;
+
+          if (!hasNormals) {
+            try {
+              const merged = mergeVertices(geometry, 1e-4);
+              merged.computeVertexNormals();
+              if (merged !== geometry) {
+                geometry.dispose();
+                mesh.geometry = merged;
+              }
+            } catch (e) {
+              console.warn("Failed to compute normals:", e);
+            }
+          }
+        }
 
         if (mesh.material && !Array.isArray(mesh.material)) {
           const mat = mesh.material as THREE.MeshStandardMaterial;
           if (mat && typeof mat.clone === "function") {
             const cloned = mat.clone();
 
-            // Force smooth shading
-            cloned.flatShading = false;
+            // Preserve authored flat shading for DRAM models
+            if (!preserveAuthoredShading) {
+              cloned.flatShading = false;
+            }
+            cloned.envMapIntensity = 1.0;
             cloned.needsUpdate = true;
 
             mesh.material = cloned;
@@ -304,7 +342,10 @@ function Model({
         mat.color.set(overrideColor);
         mat.roughness = customization.roughness;
         mat.metalness = customization.metalness;
-        mat.flatShading = false;
+        if (!preserveAuthoredShading) {
+          mat.flatShading = false;
+        }
+        mat.envMapIntensity = 1.0;
         mat.needsUpdate = true;
         return;
       }
@@ -313,7 +354,10 @@ function Model({
         mat.color.set(customization.color);
         mat.roughness = customization.roughness;
         mat.metalness = customization.metalness;
-        mat.flatShading = false;
+        if (!preserveAuthoredShading) {
+          mat.flatShading = false;
+        }
+        mat.envMapIntensity = 1.0;
         mat.needsUpdate = true;
         return;
       }
@@ -321,7 +365,10 @@ function Model({
       const original = originalMaterialsRef.current[mesh.uuid];
       if (original) {
         mat.copy(original);
-        mat.flatShading = false;
+        if (!preserveAuthoredShading) {
+          mat.flatShading = false;
+        }
+        mat.envMapIntensity = 1.0;
         mat.needsUpdate = true;
       }
     });
@@ -332,6 +379,7 @@ function Model({
     meshes,
     meshColorOverrides,
     globalMaterialOverride,
+    preserveAuthoredShading,
   ]);
 
   // Determine target mesh (Plane or largest)
@@ -1144,7 +1192,11 @@ function Scene({
       />
       <ambientLight intensity={preset.intensity} />
       <directionalLight position={[10, 10, 5]} intensity={1} />
-      <Environment preset={preset.env as any} />
+      <Environment
+        files="https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr"
+        background={false}
+        blur={0.1}
+      />
 
       {/* 3D Layer Controls Overlay */}
 
@@ -1328,6 +1380,7 @@ export default function ProductCustomizer() {
   // Models State
   const [modelCategories, setModelCategories] = useState<ModelCategory[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [modelCategoryFilter, setModelCategoryFilter] = useState("all");
   const [locale, setLocale] = useState("en-US");
   const [autoRotate, setAutoRotate] = useState(false);
   const [stepIndex, setStepIndex] = useState(0); // Current step index (0 = color, 1 = material, etc.)
@@ -1405,9 +1458,13 @@ export default function ProductCustomizer() {
               : layer.content,
         }));
 
+        const cleanedLayers = lightLayers.filter((layer) =>
+          layer.content?.trim?.(),
+        );
+
         const sessionData = {
           customization,
-          layers: lightLayers,
+          layers: cleanedLayers,
           modelUrl,
           timestamp: Date.now(),
         };
@@ -1479,7 +1536,14 @@ export default function ProductCustomizer() {
               updateCustomization(session.customization, {
                 activateOverride: true,
               });
-            if (session.layers) setLayers(session.layers);
+            if (session.layers) {
+              setLayers(
+                session.layers.filter((layer: DesignLayer) => {
+                  if (!layer.content) return false;
+                  return layer.content.trim().length > 0;
+                }),
+              );
+            }
             if (session.modelUrl) setModelUrl(session.modelUrl);
 
             toast.success("Resumed your previous session", {
@@ -1558,6 +1622,43 @@ export default function ProductCustomizer() {
       }))
       .filter((category) => category.models.length > 0);
   }, [modelCategories, searchQuery]);
+
+  const availableCategoryFilters = useMemo(
+    () => ["all", ...modelCategories.map((category) => category.name)],
+    [modelCategories],
+  );
+
+  const allModelsWithCategory = useMemo(
+    () =>
+      filteredCategories.flatMap((category) =>
+        category.models.map((model) => ({
+          ...model,
+          categoryName: category.name,
+        })),
+      ),
+    [filteredCategories],
+  );
+
+  const displayModels = useMemo(() => {
+    if (modelCategoryFilter === "all") {
+      return allModelsWithCategory;
+    }
+
+    return allModelsWithCategory.filter(
+      (model) => model.categoryName === modelCategoryFilter,
+    );
+  }, [allModelsWithCategory, modelCategoryFilter]);
+
+  useEffect(() => {
+    if (!availableCategoryFilters.includes(modelCategoryFilter)) {
+      setModelCategoryFilter("all");
+      return;
+    }
+
+    if (modelCategoryFilter !== "all" && displayModels.length === 0) {
+      setModelCategoryFilter("all");
+    }
+  }, [availableCategoryFilters, modelCategoryFilter, displayModels.length]);
 
   useEffect(() => {
     setMeshList([]);
@@ -2185,12 +2286,6 @@ export default function ProductCustomizer() {
             gl.toneMapping = THREE.ACESFilmicToneMapping;
             gl.toneMappingExposure = 1.0;
             gl.outputColorSpace = THREE.SRGBColorSpace;
-            gl.physicallyCorrectLights = true;
-
-            // Optional: set a neutral dark background if not already set
-            if (!scene.background) {
-              scene.background = new THREE.Color("#0b0f19");
-            }
 
             // Handle context loss gracefully
             gl.domElement.addEventListener("webglcontextlost", (e) => {
@@ -2207,6 +2302,7 @@ export default function ProductCustomizer() {
           }}
         >
           <AutoResize />
+          <ThemeBackground />
           <Scene
             modelUrl={modelUrl}
             customization={customization}
@@ -3181,8 +3277,40 @@ export default function ProductCustomizer() {
                   Choose a model
                 </p>
                 <span className="bg-secondary text-secondary-foreground rounded-full px-2 py-1 text-[10px] font-bold">
-                  {filteredCategories.flatMap((c) => c.models).length} Models
+                  {displayModels.length} Models
                 </span>
+              </div>
+
+              <div className="scrollbar-hide -mx-2 flex max-w-full items-center gap-2 overflow-x-auto px-2 pb-1">
+                {availableCategoryFilters.map((category) => {
+                  const label = category === "all" ? "All" : category;
+                  const count =
+                    category === "all"
+                      ? allModelsWithCategory.length
+                      : (filteredCategories.find((c) => c.name === category)
+                          ?.models.length ?? 0);
+
+                  return (
+                    <button
+                      key={category}
+                      onClick={() => {
+                        setModelCategoryFilter(category);
+                        scrollContainerRef.current?.scrollTo({
+                          left: 0,
+                          behavior: "smooth",
+                        });
+                      }}
+                      className={`flex items-center gap-1 rounded-full border px-3 py-1 text-[10px] font-semibold tracking-wide uppercase transition-all ${
+                        modelCategoryFilter === category
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-border/60 text-muted-foreground hover:bg-muted/40"
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <span className="text-[9px] opacity-70">{count}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="group/scroller relative">
@@ -3208,26 +3336,27 @@ export default function ProductCustomizer() {
                           <Skeleton className="h-2 w-16 rounded-full" />
                         </div>
                       ))
-                    : filteredCategories
-                        .flatMap((c) => c.models)
-                        .map((m) => (
-                          <button
-                            key={m.path}
-                            onClick={() => setModelUrl(m.path)}
-                            className={`group flex min-w-[80px] shrink-0 snap-start flex-col items-center gap-2 rounded-2xl border-2 px-3 py-3 transition-all md:min-w-[100px] ${modelUrl === m.path ? "border-primary bg-primary/5 scale-105 shadow-sm" : "hover:bg-muted/50 border-transparent"}`}
+                    : displayModels.map((m) => (
+                        <button
+                          key={m.path}
+                          onClick={() => {
+                            setModelUrl(m.path);
+                            setCurrentCategory(m.categoryName);
+                          }}
+                          className={`group flex min-w-[80px] shrink-0 snap-start flex-col items-center gap-2 rounded-2xl border-2 px-3 py-3 transition-all md:min-w-[100px] ${modelUrl === m.path ? "border-primary bg-primary/5 scale-105 shadow-sm" : "hover:bg-muted/50 border-transparent"}`}
+                        >
+                          <div
+                            className={`rounded-full p-2 ${modelUrl === m.path ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground group-hover:text-foreground"}`}
                           >
-                            <div
-                              className={`rounded-full p-2 ${modelUrl === m.path ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground group-hover:text-foreground"}`}
-                            >
-                              <Box className="h-5 w-5 md:h-6 md:w-6" />
-                            </div>
-                            <span
-                              className={`text-[9px] whitespace-nowrap md:text-[10px] ${modelUrl === m.path ? "text-foreground font-bold" : "text-muted-foreground"}`}
-                            >
-                              {m.name}
-                            </span>
-                          </button>
-                        ))}
+                            <Box className="h-5 w-5 md:h-6 md:w-6" />
+                          </div>
+                          <span
+                            className={`text-[9px] whitespace-nowrap md:text-[10px] ${modelUrl === m.path ? "text-foreground font-bold" : "text-muted-foreground"}`}
+                          >
+                            {m.name}
+                          </span>
+                        </button>
+                      ))}
                 </div>
 
                 {/* Right Scroll Button */}
