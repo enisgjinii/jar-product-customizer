@@ -3194,7 +3194,7 @@ export default function ProductCustomizer() {
         )}
 
         {/* Floating Tool Panel - Top Right */}
-        <div className="absolute top-4 right-4 z-20 flex flex-col rounded-2xl bg-white p-2 shadow-lg">
+        <div className="absolute top-20 right-4 z-20 flex flex-col rounded-2xl bg-white p-2 shadow-lg">
           {/* Select Tool */}
           <button
             onClick={() => setActiveTool("select")}
@@ -3284,570 +3284,367 @@ export default function ProductCustomizer() {
           </Card>
 
           {/* Customization Controls */}
-          <Tabs defaultValue="models" className="w-full">
-            <TabsList className="bg-muted/50 grid w-full grid-cols-5 rounded-xl p-1">
-              <TabsTrigger
-                value="models"
-                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
-              >
-                Models
-              </TabsTrigger>
-              <TabsTrigger
-                value="color"
-                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
-              >
-                Color
-              </TabsTrigger>
-              <TabsTrigger
-                value="material"
-                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
-              >
-                Material
-              </TabsTrigger>
-              <TabsTrigger
-                value="decorations"
-                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
-              >
-                Decor
-              </TabsTrigger>
-              <TabsTrigger
-                value="export"
-                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
-              >
-                Export
-              </TabsTrigger>
-              <TabsTrigger
-                value="ai"
-                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
-              >
-                AI
-              </TabsTrigger>
-            </TabsList>
+          <div className="mt-8">
+            <Tabs defaultValue="models" className="w-full">
+              <TabsList className="bg-muted/50 grid w-full grid-cols-5 rounded-xl p-1">
+                <TabsTrigger
+                  value="models"
+                  className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
+                >
+                  Models
+                </TabsTrigger>
+                <TabsTrigger
+                  value="color"
+                  className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
+                >
+                  Color
+                </TabsTrigger>
+                <TabsTrigger
+                  value="material"
+                  className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
+                >
+                  Material
+                </TabsTrigger>
+                <TabsTrigger
+                  value="decorations"
+                  className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
+                >
+                  Decor
+                </TabsTrigger>
+                <TabsTrigger
+                  value="export"
+                  className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
+                >
+                  Export
+                </TabsTrigger>
+                <TabsTrigger
+                  value="ai"
+                  className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
+                >
+                  AI
+                </TabsTrigger>
+              </TabsList>
 
-            <TabsContent value="export" className="mt-4 space-y-4">
-              {/* Image Export Section */}
-              <div className="border-border bg-secondary/20 rounded-xl border p-3">
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                  <Download className="text-primary h-4 w-4" />
-                  Image Export
-                </h3>
+              <TabsContent value="export" className="mt-4 space-y-4">
+                {/* Image Export Section */}
+                <div className="border-border bg-secondary/20 rounded-xl border p-3">
+                  <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                    <Download className="text-primary h-4 w-4" />
+                    Image Export
+                  </h3>
 
-                <div className="mb-3 grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="text-muted-foreground mb-1 block text-xs">
-                      Format
-                    </label>
-                    <select
-                      value={exportFormat}
-                      onChange={(e) =>
-                        setExportFormat(
-                          e.target.value as "png" | "jpg" | "webp",
-                        )
-                      }
-                      className="bg-background border-border w-full rounded-md border px-2 py-1.5 text-sm"
-                    >
-                      <option value="png">PNG (Lossless)</option>
-                      <option value="jpg">JPG (Smaller)</option>
-                      <option value="webp">WebP (Modern)</option>
-                    </select>
+                  <div className="mb-3 grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-muted-foreground mb-1 block text-xs">
+                        Format
+                      </label>
+                      <select
+                        value={exportFormat}
+                        onChange={(e) =>
+                          setExportFormat(
+                            e.target.value as "png" | "jpg" | "webp",
+                          )
+                        }
+                        className="bg-background border-border w-full rounded-md border px-2 py-1.5 text-sm"
+                      >
+                        <option value="png">PNG (Lossless)</option>
+                        <option value="jpg">JPG (Smaller)</option>
+                        <option value="webp">WebP (Modern)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-muted-foreground mb-1 block text-xs">
+                        Quality{" "}
+                        {exportFormat !== "png"
+                          ? `(${exportQuality}%)`
+                          : "(N/A)"}
+                      </label>
+                      <input
+                        type="range"
+                        min="50"
+                        max="100"
+                        value={exportQuality}
+                        onChange={(e) =>
+                          setExportQuality(Number(e.target.value))
+                        }
+                        disabled={exportFormat === "png"}
+                        className="w-full"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-muted-foreground mb-1 block text-xs">
-                      Quality{" "}
-                      {exportFormat !== "png" ? `(${exportQuality}%)` : "(N/A)"}
-                    </label>
-                    <input
-                      type="range"
-                      min="50"
-                      max="100"
-                      value={exportQuality}
-                      onChange={(e) => setExportQuality(Number(e.target.value))}
-                      disabled={exportFormat === "png"}
-                      className="w-full"
-                    />
-                  </div>
+
+                  <Button
+                    onClick={handleExportImage}
+                    className="w-full"
+                    variant="outline"
+                    size="sm"
+                  >
+                    <Download className="mr-2 h-4 w-4" />
+                    Export {exportFormat.toUpperCase()}
+                  </Button>
                 </div>
 
-                <Button
-                  onClick={handleExportImage}
-                  className="w-full"
-                  variant="outline"
-                  size="sm"
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  Export {exportFormat.toUpperCase()}
-                </Button>
-              </div>
+                {/* Video Export Section */}
+                <div className="border-border bg-secondary/20 rounded-xl border p-3">
+                  <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                    <Video className="text-primary h-4 w-4" />
+                    Video Export
+                  </h3>
+                  <p className="text-muted-foreground mb-3 text-xs">
+                    Create a smooth 360° rotation video of your product.
+                  </p>
+                  <Button
+                    onClick={handleExportVideo}
+                    className="w-full"
+                    variant="outline"
+                    size="sm"
+                  >
+                    <Video className="mr-2 h-4 w-4" />
+                    Generate Video
+                  </Button>
+                </div>
+              </TabsContent>
 
-              {/* Video Export Section */}
-              <div className="border-border bg-secondary/20 rounded-xl border p-3">
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                  <Video className="text-primary h-4 w-4" />
-                  Video Export
-                </h3>
-                <p className="text-muted-foreground mb-3 text-xs">
-                  Create a smooth 360° rotation video of your product.
-                </p>
-                <Button
-                  onClick={handleExportVideo}
-                  className="w-full"
-                  variant="outline"
-                  size="sm"
-                >
-                  <Video className="mr-2 h-4 w-4" />
-                  Generate Video
-                </Button>
-              </div>
-            </TabsContent>
-
-            {/* AI Image Generation Tab */}
-            <TabsContent value="ai" className="mt-4 space-y-4">
-              {/* Prompt Input */}
-              <div className="border-border bg-secondary/20 rounded-xl border p-3">
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                  <Sparkles className="text-primary h-4 w-4" />
-                  AI Image Generator
-                </h3>
-                <textarea
-                  value={aiPrompt}
-                  onChange={(e) => setAiPrompt(e.target.value)}
-                  placeholder="Describe the design you want to generate...
+              {/* AI Image Generation Tab */}
+              <TabsContent value="ai" className="mt-4 space-y-4">
+                {/* Prompt Input */}
+                <div className="border-border bg-secondary/20 rounded-xl border p-3">
+                  <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                    <Sparkles className="text-primary h-4 w-4" />
+                    AI Image Generator
+                  </h3>
+                  <textarea
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    placeholder="Describe the design you want to generate...
 
 Example: A modern minimalist pattern with geometric shapes in gold and navy blue"
-                  className="bg-background border-border mb-3 min-h-[80px] w-full resize-none rounded-md border p-2 text-sm"
-                />
-                <Button
-                  onClick={handleAiGenerate}
-                  disabled={isAiGenerating || !aiPrompt.trim()}
-                  className="w-full"
-                  size="sm"
-                >
-                  {isAiGenerating ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Generating...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="mr-2 h-4 w-4" />
-                      Generate Design
-                    </>
-                  )}
-                </Button>
-              </div>
-
-              {/* Generated Image Preview */}
-              {aiGeneratedImage && (
-                <div className="border-border bg-secondary/20 rounded-xl border p-3">
-                  <h3 className="mb-2 text-sm font-semibold">Preview</h3>
-                  <div className="mb-3 aspect-square overflow-hidden rounded-lg">
-                    <img
-                      src={aiGeneratedImage}
-                      alt="AI Generated"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <Button
-                      onClick={handleApplyAiImage}
-                      size="sm"
-                      variant="default"
-                    >
-                      Apply
-                    </Button>
-                    <Button
-                      onClick={handleSaveAiImage}
-                      size="sm"
-                      variant="outline"
-                    >
-                      Save
-                    </Button>
-                    <Button
-                      onClick={() => setAiGeneratedImage(null)}
-                      size="sm"
-                      variant="destructive"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* Saved Images Gallery */}
-              {savedAiImages.length > 0 && (
-                <div className="border-border bg-secondary/20 rounded-xl border p-3">
-                  <h3 className="mb-2 flex items-center justify-between text-sm font-semibold">
-                    <span>Saved Designs</span>
-                    <span className="text-muted-foreground text-xs font-normal">
-                      Expires in 3 days
-                    </span>
-                  </h3>
-                  <div className="grid grid-cols-3 gap-2">
-                    {savedAiImages.map((img) => (
-                      <div
-                        key={img.id}
-                        className="group relative aspect-square overflow-hidden rounded-lg"
-                      >
-                        <img
-                          src={img.imageData}
-                          alt={img.prompt}
-                          className="h-full w-full cursor-pointer object-cover transition-transform hover:scale-105"
-                          onClick={() => setAiGeneratedImage(img.imageData)}
-                          title={img.prompt}
-                        />
-                        <button
-                          onClick={() => handleDeleteSavedAiImage(img.id)}
-                          className="absolute top-1 right-1 rounded-full bg-red-500 p-1 opacity-0 transition-opacity group-hover:opacity-100"
-                        >
-                          <X className="h-3 w-3 text-white" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </TabsContent>
-
-            <TabsContent value="models" className="mt-4 space-y-4">
-              <div className="relative">
-                <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
-                <Input
-                  placeholder="Search models..."
-                  className="bg-secondary/50 border-0 pl-9 focus-visible:ring-1"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-
-              <div className="max-h-[60vh] space-y-6 overflow-y-auto pr-2 pb-4">
-                {modelCategories.length === 0 ? (
-                  <div className="animate-pulse space-y-6">
-                    {/* Skeleton Loading State */}
-                    {[1, 2].map((i) => (
-                      <div key={i} className="space-y-3">
-                        <div className="bg-muted/50 h-6 w-24 rounded-md" />
-                        <div className="grid grid-cols-2 gap-3">
-                          {[1, 2, 3, 4].map((j) => (
-                            <div
-                              key={j}
-                              className="bg-muted/30 aspect-square rounded-xl"
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : filteredCategories.length === 0 ? (
-                  <div className="text-muted-foreground py-12 text-center">
-                    <p>No models found matching &quot;{searchQuery}&quot;</p>
-                  </div>
-                ) : (
-                  filteredCategories.map((category) => (
-                    <div key={category.name} className="space-y-3">
-                      <div className="bg-card border-border/50 sticky top-0 z-10 flex items-center gap-2 border-b py-2 backdrop-blur-sm">
-                        <div className="bg-primary h-1 w-1 rounded-full" />
-                        <h3 className="text-foreground/90 text-sm font-semibold">
-                          {category.name}
-                        </h3>
-                        <span className="text-muted-foreground bg-secondary ml-auto rounded-full px-2 py-0.5 text-xs">
-                          {category.models.length}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        {category.models.map((model) => (
-                          <button
-                            key={model.path}
-                            onClick={() => {
-                              setModelUrl(model.path);
-                              setCurrentCategory(category.name);
-                            }}
-                            className={`group hover:shadow-primary/5 relative flex aspect-square flex-col justify-end overflow-hidden rounded-xl text-left transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg ${
-                              modelUrl === model.path
-                                ? "ring-primary ring-offset-card bg-primary/5 ring-2 ring-offset-2"
-                                : "border-border/50 bg-secondary/30 hover:border-primary/30 hover:bg-secondary/50 border"
-                            } `}
-                          >
-                            {/* Abstract Pattern Background since no thumbnails */}
-                            <div
-                              className={`absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] opacity-10 transition-transform duration-500 group-hover:scale-110 ${modelUrl === model.path ? "from-primary via-primary/50 to-transparent" : "from-foreground via-foreground/50 to-transparent"} `}
-                            />
-
-                            <div className="absolute inset-0 flex items-center justify-center">
-                              <Box
-                                className={`h-8 w-8 transition-all duration-300 ${modelUrl === model.path ? "text-primary scale-110" : "text-muted-foreground/40 group-hover:text-primary/60 group-hover:scale-110"} `}
-                              />
-                            </div>
-
-                            <div className="from-background/90 via-background/60 relative z-10 w-full bg-gradient-to-t to-transparent p-3 pt-6">
-                              <span
-                                className={`block truncate text-xs font-medium transition-colors ${modelUrl === model.path ? "text-primary" : "text-card-foreground/80 group-hover:text-card-foreground"} `}
-                              >
-                                {model.name}
-                              </span>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </TabsContent>
-
-            <TabsContent
-              value="color"
-              className="mt-4 max-h-screen space-y-4 overflow-y-auto"
-            >
-              {/* Advanced Color Picker */}
-              <AdvancedColorPicker
-                value={customization.color}
-                onChange={(color) => {
-                  updateCustomization(
-                    (prev) => ({
-                      ...prev,
-                      color,
-                      useGradient: false,
-                    }),
-                    { activateOverride: true },
-                  );
-                  window.dispatchEvent(
-                    new CustomEvent("colorSelected", { detail: color }),
-                  );
-                }}
-                label="Advanced Color Picker"
-              />
-
-              {/* Color History */}
-              <ColorHistory
-                onColorSelect={(color) => {
-                  updateCustomization(
-                    (prev) => ({
-                      ...prev,
-                      color,
-                      useGradient: false,
-                    }),
-                    { activateOverride: true },
-                  );
-                }}
-              />
-
-              {/* Color Harmony Analyzer */}
-              <ColorHarmonyAnalyzer
-                baseColor={customization.color}
-                onColorSelect={(color) => {
-                  updateCustomization(
-                    (prev) => ({
-                      ...prev,
-                      color,
-                      useGradient: false,
-                    }),
-                    { activateOverride: true },
-                  );
-                  window.dispatchEvent(
-                    new CustomEvent("colorSelected", { detail: color }),
-                  );
-                }}
-              />
-
-              {/* Quick Presets */}
-              <div>
-                <Label className="mb-3 block text-sm font-medium">
-                  Quick Color Presets
-                </Label>
-                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
-                  {COLOR_OPTIONS.map((color) => (
-                    <button
-                      key={color.hex}
-                      onClick={() => {
-                        updateCustomization(
-                          (prev) => ({
-                            ...prev,
-                            color: color.hex,
-                            useGradient: false,
-                          }),
-                          { activateOverride: true },
-                        );
-                        window.dispatchEvent(
-                          new CustomEvent("colorSelected", {
-                            detail: color.hex,
-                          }),
-                        );
-                      }}
-                      className={`h-10 rounded-lg border-2 text-xs transition-all ${
-                        customization.color === color.hex &&
-                        !customization.useGradient
-                          ? "border-primary scale-105 shadow-lg"
-                          : "border-border hover:border-primary/50"
-                      } `}
-                      style={{ backgroundColor: color.hex }}
-                      title={color.name}
-                    />
-                  ))}
-                </div>
-                <p className="text-muted-foreground mt-2 text-xs">
-                  {COLOR_OPTIONS.find((c) => c.hex === customization.color)
-                    ?.name || "Custom"}
-                </p>
-              </div>
-
-              {/* Custom Palette Manager */}
-              <ColorPaletteManager
-                colors={customPalette}
-                onAddColor={(color) => {
-                  const updated = [
-                    ...customPalette,
-                    { ...color, isFavorite: false },
-                  ];
-                  setCustomPalette(updated);
-                  localStorage.setItem(
-                    "customColorPalette",
-                    JSON.stringify(updated),
-                  );
-                }}
-                onRemoveColor={(hex) => {
-                  const updated = customPalette.filter((c) => c.hex !== hex);
-                  setCustomPalette(updated);
-                  localStorage.setItem(
-                    "customColorPalette",
-                    JSON.stringify(updated),
-                  );
-                }}
-                onToggleFavorite={(hex) => {
-                  const updated = customPalette.map((c) =>
-                    c.hex === hex ? { ...c, isFavorite: !c.isFavorite } : c,
-                  );
-                  setCustomPalette(updated);
-                  localStorage.setItem(
-                    "customColorPalette",
-                    JSON.stringify(updated),
-                  );
-                }}
-                onSelectColor={(color) => {
-                  updateCustomization(
-                    (prev) => ({
-                      ...prev,
-                      color,
-                      useGradient: false,
-                    }),
-                    { activateOverride: true },
-                  );
-                  window.dispatchEvent(
-                    new CustomEvent("colorSelected", { detail: color }),
-                  );
-                }}
-                title="My Color Palette"
-                showFavorites={true}
-              />
-
-              {/* Gradient Option */}
-              <div className="border-t pt-4">
-                <div className="mb-4 flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="use-gradient"
-                    checked={customization.useGradient}
-                    onChange={(e) =>
-                      updateCustomization(
-                        (prev) => ({
-                          ...prev,
-                          useGradient: e.target.checked,
-                        }),
-                        { activateOverride: true },
-                      )
-                    }
-                    className="h-4 w-4 rounded"
+                    className="bg-background border-border mb-3 min-h-[80px] w-full resize-none rounded-md border p-2 text-sm"
                   />
-                  <Label
-                    htmlFor="use-gradient"
-                    className="cursor-pointer text-sm font-medium"
+                  <Button
+                    onClick={handleAiGenerate}
+                    disabled={isAiGenerating || !aiPrompt.trim()}
+                    className="w-full"
+                    size="sm"
                   >
-                    Use Gradient Color
-                  </Label>
+                    {isAiGenerating ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Generating...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="mr-2 h-4 w-4" />
+                        Generate Design
+                      </>
+                    )}
+                  </Button>
                 </div>
 
-                {customization.useGradient && customization.gradient && (
-                  <GradientPicker
-                    value={customization.gradient}
-                    onChange={(gradient) =>
-                      updateCustomization((prev) => ({ ...prev, gradient }), {
-                        activateOverride: true,
-                      })
-                    }
-                  />
-                )}
-              </div>
-
-              {/* Per-Mesh Color Customization */}
-              <div className="border-border space-y-3 border-t pt-4">
-                <div className="flex items-center gap-3">
-                  <Label className="text-sm font-medium">
-                    Mesh-Specific Colors
-                  </Label>
-                  <p className="text-muted-foreground flex-1 text-xs">
-                    Click a mesh in the viewport or pick a name to color it
-                    individually.
-                  </p>
-                </div>
-                <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
-                  {meshList.length === 0 ? (
-                    <p className="text-muted-foreground text-xs">
-                      Upload a model to reveal its meshes.
-                    </p>
-                  ) : (
-                    meshList.map((mesh) => {
-                      const isActive = mesh.id === selectedMeshId;
-                      const indicatorColor =
-                        meshColorOverrides[mesh.id] ?? customization.color;
-                      return (
-                        <button
-                          key={mesh.id}
-                          type="button"
-                          onClick={() => handleMeshSelection(mesh.id)}
-                          className={`flex w-full items-center justify-between rounded-lg border p-3 text-sm transition-colors ${isActive ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}
-                        >
-                          <span className="truncate">{mesh.name}</span>
-                          <span
-                            className="border-border h-4 w-4 rounded-full border"
-                            style={{ backgroundColor: indicatorColor }}
-                          />
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-                {selectedMeshId && (
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">
-                      Color for selected mesh
-                    </Label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={selectedMeshColor}
-                        onChange={(e) => handleMeshColorChange(e.target.value)}
-                        className="border-border h-10 w-14 cursor-pointer rounded border"
+                {/* Generated Image Preview */}
+                {aiGeneratedImage && (
+                  <div className="border-border bg-secondary/20 rounded-xl border p-3">
+                    <h3 className="mb-2 text-sm font-semibold">Preview</h3>
+                    <div className="mb-3 aspect-square overflow-hidden rounded-lg">
+                      <NextImage
+                        src={aiGeneratedImage}
+                        alt="AI Generated"
+                        width={300}
+                        height={300}
+                        className="h-full w-full object-cover"
+                        unoptimized
                       />
-                      <Input
-                        value={selectedMeshColor}
-                        onChange={(e) => handleMeshColorChange(e.target.value)}
-                        className="h-10 flex-1 text-sm"
-                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
                       <Button
-                        variant="outline"
+                        onClick={handleApplyAiImage}
                         size="sm"
-                        onClick={resetSelectedMeshColor}
+                        variant="default"
                       >
-                        Reset
+                        Apply
+                      </Button>
+                      <Button
+                        onClick={handleSaveAiImage}
+                        size="sm"
+                        variant="outline"
+                      >
+                        Save
+                      </Button>
+                      <Button
+                        onClick={() => setAiGeneratedImage(null)}
+                        size="sm"
+                        variant="destructive"
+                      >
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   </div>
                 )}
-              </div>
 
-              {/* Color Recommendations */}
-              <div className="border-t pt-4">
-                <ColorRecommender
-                  currentColor={customization.color}
+                {/* Saved Images Gallery */}
+                {savedAiImages.length > 0 && (
+                  <div className="border-border bg-secondary/20 rounded-xl border p-3">
+                    <h3 className="mb-2 flex items-center justify-between text-sm font-semibold">
+                      <span>Saved Designs</span>
+                      <span className="text-muted-foreground text-xs font-normal">
+                        Expires in 3 days
+                      </span>
+                    </h3>
+                    <div className="grid grid-cols-3 gap-2">
+                      {savedAiImages.map((img) => (
+                        <div
+                          key={img.id}
+                          className="group relative aspect-square cursor-pointer overflow-hidden rounded-lg"
+                          onClick={() => setAiGeneratedImage(img.imageData)}
+                          title={img.prompt}
+                        >
+                          <NextImage
+                            src={img.imageData}
+                            alt={img.prompt}
+                            width={100}
+                            height={100}
+                            className="h-full w-full object-cover transition-transform hover:scale-105"
+                            unoptimized
+                          />
+                          <button
+                            onClick={() => handleDeleteSavedAiImage(img.id)}
+                            className="absolute top-1 right-1 rounded-full bg-red-500 p-1 opacity-0 transition-opacity group-hover:opacity-100"
+                          >
+                            <X className="h-3 w-3 text-white" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </TabsContent>
+
+              <TabsContent value="models" className="mt-4 space-y-4">
+                <div className="relative">
+                  <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+                  <Input
+                    placeholder="Search models..."
+                    className="bg-secondary/50 border-0 pl-9 focus-visible:ring-1"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+
+                <div className="max-h-[60vh] space-y-6 overflow-y-auto pr-2 pb-4">
+                  {modelCategories.length === 0 ? (
+                    <div className="animate-pulse space-y-6">
+                      {/* Skeleton Loading State */}
+                      {[1, 2].map((i) => (
+                        <div key={i} className="space-y-3">
+                          <div className="bg-muted/50 h-6 w-24 rounded-md" />
+                          <div className="grid grid-cols-2 gap-3">
+                            {[1, 2, 3, 4].map((j) => (
+                              <div
+                                key={j}
+                                className="bg-muted/30 aspect-square rounded-xl"
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : filteredCategories.length === 0 ? (
+                    <div className="text-muted-foreground py-12 text-center">
+                      <p>No models found matching &quot;{searchQuery}&quot;</p>
+                    </div>
+                  ) : (
+                    filteredCategories.map((category) => (
+                      <div key={category.name} className="space-y-3">
+                        <div className="bg-card border-border/50 sticky top-0 z-10 flex items-center gap-2 border-b py-2 backdrop-blur-sm">
+                          <div className="bg-primary h-1 w-1 rounded-full" />
+                          <h3 className="text-foreground/90 text-sm font-semibold">
+                            {category.name}
+                          </h3>
+                          <span className="text-muted-foreground bg-secondary ml-auto rounded-full px-2 py-0.5 text-xs">
+                            {category.models.length}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          {category.models.map((model) => (
+                            <button
+                              key={model.path}
+                              onClick={() => {
+                                setModelUrl(model.path);
+                                setCurrentCategory(category.name);
+                              }}
+                              className={`group hover:shadow-primary/5 relative flex aspect-square flex-col justify-end overflow-hidden rounded-xl text-left transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg ${
+                                modelUrl === model.path
+                                  ? "ring-primary ring-offset-card bg-primary/5 ring-2 ring-offset-2"
+                                  : "border-border/50 bg-secondary/30 hover:border-primary/30 hover:bg-secondary/50 border"
+                              } `}
+                            >
+                              {/* Abstract Pattern Background since no thumbnails */}
+                              <div
+                                className={`absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] opacity-10 transition-transform duration-500 group-hover:scale-110 ${modelUrl === model.path ? "from-primary via-primary/50 to-transparent" : "from-foreground via-foreground/50 to-transparent"} `}
+                              />
+
+                              <div className="absolute inset-0 flex items-center justify-center">
+                                <Box
+                                  className={`h-8 w-8 transition-all duration-300 ${modelUrl === model.path ? "text-primary scale-110" : "text-muted-foreground/40 group-hover:text-primary/60 group-hover:scale-110"} `}
+                                />
+                              </div>
+
+                              <div className="from-background/90 via-background/60 relative z-10 w-full bg-gradient-to-t to-transparent p-3 pt-6">
+                                <span
+                                  className={`block truncate text-xs font-medium transition-colors ${modelUrl === model.path ? "text-primary" : "text-card-foreground/80 group-hover:text-card-foreground"} `}
+                                >
+                                  {model.name}
+                                </span>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </TabsContent>
+
+              <TabsContent
+                value="color"
+                className="mt-4 max-h-screen space-y-4 overflow-y-auto"
+              >
+                {/* Advanced Color Picker */}
+                <AdvancedColorPicker
+                  value={customization.color}
+                  onChange={(color) => {
+                    updateCustomization(
+                      (prev) => ({
+                        ...prev,
+                        color,
+                        useGradient: false,
+                      }),
+                      { activateOverride: true },
+                    );
+                    window.dispatchEvent(
+                      new CustomEvent("colorSelected", { detail: color }),
+                    );
+                  }}
+                  label="Advanced Color Picker"
+                />
+
+                {/* Color History */}
+                <ColorHistory
+                  onColorSelect={(color) => {
+                    updateCustomization(
+                      (prev) => ({
+                        ...prev,
+                        color,
+                        useGradient: false,
+                      }),
+                      { activateOverride: true },
+                    );
+                  }}
+                />
+
+                {/* Color Harmony Analyzer */}
+                <ColorHarmonyAnalyzer
+                  baseColor={customization.color}
                   onColorSelect={(color) => {
                     updateCustomization(
                       (prev) => ({
@@ -3861,305 +3658,524 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                       new CustomEvent("colorSelected", { detail: color }),
                     );
                   }}
-                  material={customization.material as any}
                 />
-              </div>
-            </TabsContent>
 
-            <TabsContent value="material" className="mt-4 space-y-4">
-              <div>
-                <Label className="mb-3 block text-sm font-medium">
-                  Material Type
-                </Label>
-                <div className="grid gap-2">
-                  {MATERIAL_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      onClick={() =>
+                {/* Quick Presets */}
+                <div>
+                  <Label className="mb-3 block text-sm font-medium">
+                    Quick Color Presets
+                  </Label>
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
+                    {COLOR_OPTIONS.map((color) => (
+                      <button
+                        key={color.hex}
+                        onClick={() => {
+                          updateCustomization(
+                            (prev) => ({
+                              ...prev,
+                              color: color.hex,
+                              useGradient: false,
+                            }),
+                            { activateOverride: true },
+                          );
+                          window.dispatchEvent(
+                            new CustomEvent("colorSelected", {
+                              detail: color.hex,
+                            }),
+                          );
+                        }}
+                        className={`h-10 rounded-lg border-2 text-xs transition-all ${
+                          customization.color === color.hex &&
+                          !customization.useGradient
+                            ? "border-primary scale-105 shadow-lg"
+                            : "border-border hover:border-primary/50"
+                        } `}
+                        style={{ backgroundColor: color.hex }}
+                        title={color.name}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-muted-foreground mt-2 text-xs">
+                    {COLOR_OPTIONS.find((c) => c.hex === customization.color)
+                      ?.name || "Custom"}
+                  </p>
+                </div>
+
+                {/* Custom Palette Manager */}
+                <ColorPaletteManager
+                  colors={customPalette}
+                  onAddColor={(color) => {
+                    const updated = [
+                      ...customPalette,
+                      { ...color, isFavorite: false },
+                    ];
+                    setCustomPalette(updated);
+                    localStorage.setItem(
+                      "customColorPalette",
+                      JSON.stringify(updated),
+                    );
+                  }}
+                  onRemoveColor={(hex) => {
+                    const updated = customPalette.filter((c) => c.hex !== hex);
+                    setCustomPalette(updated);
+                    localStorage.setItem(
+                      "customColorPalette",
+                      JSON.stringify(updated),
+                    );
+                  }}
+                  onToggleFavorite={(hex) => {
+                    const updated = customPalette.map((c) =>
+                      c.hex === hex ? { ...c, isFavorite: !c.isFavorite } : c,
+                    );
+                    setCustomPalette(updated);
+                    localStorage.setItem(
+                      "customColorPalette",
+                      JSON.stringify(updated),
+                    );
+                  }}
+                  onSelectColor={(color) => {
+                    updateCustomization(
+                      (prev) => ({
+                        ...prev,
+                        color,
+                        useGradient: false,
+                      }),
+                      { activateOverride: true },
+                    );
+                    window.dispatchEvent(
+                      new CustomEvent("colorSelected", { detail: color }),
+                    );
+                  }}
+                  title="My Color Palette"
+                  showFavorites={true}
+                />
+
+                {/* Gradient Option */}
+                <div className="border-t pt-4">
+                  <div className="mb-4 flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="use-gradient"
+                      checked={customization.useGradient}
+                      onChange={(e) =>
                         updateCustomization(
                           (prev) => ({
                             ...prev,
-                            material: preset.id as any,
-                            roughness: preset.roughness,
-                            metalness: preset.metalness,
+                            useGradient: e.target.checked,
                           }),
                           { activateOverride: true },
                         )
                       }
-                      className={`rounded-lg border-2 p-4 text-left transition-all ${
-                        customization.material === preset.id
-                          ? "border-primary bg-primary/5"
-                          : "border-border hover:border-primary/50"
-                      } `}
+                      className="h-4 w-4 rounded"
+                    />
+                    <Label
+                      htmlFor="use-gradient"
+                      className="cursor-pointer text-sm font-medium"
                     >
-                      <p className="text-sm font-medium">{preset.name}</p>
-                      <p className="text-muted-foreground mt-1 text-xs">
-                        Roughness: {preset.roughness} • Metalness:{" "}
-                        {preset.metalness}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div>
-                  <Label className="mb-2 block text-sm font-medium">
-                    Roughness: {customization.roughness.toFixed(2)}
-                  </Label>
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    value={customization.roughness}
-                    onChange={(e) =>
-                      updateCustomization(
-                        (prev) => ({
-                          ...prev,
-                          roughness: Number.parseFloat(e.target.value),
-                          material: "standard",
-                        }),
-                        { activateOverride: true },
-                      )
-                    }
-                    className="bg-muted h-2 w-full cursor-pointer appearance-none rounded-lg"
-                  />
-                </div>
-
-                <div>
-                  <Label className="mb-2 block text-sm font-medium">
-                    Metalness: {customization.metalness.toFixed(2)}
-                  </Label>
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    value={customization.metalness}
-                    onChange={(e) =>
-                      updateCustomization(
-                        (prev) => ({
-                          ...prev,
-                          metalness: Number.parseFloat(e.target.value),
-                          material: "standard",
-                        }),
-                        { activateOverride: true },
-                      )
-                    }
-                    className="bg-muted h-2 w-full cursor-pointer appearance-none rounded-lg"
-                  />
-                </div>
-
-                <div className="border-border/50 flex items-center gap-2 border-t pt-4">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="flex-1 text-xs"
-                    onClick={() => {
-                      updateCustomization(
-                        {
-                          color: "#d1d5db",
-                          material: "standard",
-                          roughness: 0.5,
-                          metalness: 0.5,
-                          useGradient: false,
-                        },
-                        { activateOverride: false },
-                      );
-                      setMeshColorOverrides({});
-                      setSelectedMeshId(null);
-                    }}
-                  >
-                    Reset Design
-                  </Button>
-                </div>
-              </div>
-            </TabsContent>
-
-            <TabsContent value="decorations" className="mt-4 space-y-6">
-              <div className="space-y-4">
-                <div className="bg-secondary/30 border-border/50 rounded-xl border p-4">
-                  <h3 className="mb-2 text-sm font-medium">Design Editor</h3>
-                  <div
-                    className="border-border/50 relative flex justify-center overflow-hidden rounded-lg border bg-white"
-                    style={{ width: 300, height: 300 }}
-                  >
-                    <div
-                      style={{
-                        transform: `scale(${300 / TEXTURE_SIZE})`,
-                        transformOrigin: "top left",
-                        width: TEXTURE_SIZE,
-                        height: TEXTURE_SIZE,
-                        position: "relative",
-                        zIndex: 5,
-                      }}
-                    >
-                      <TextureEditor
-                        ref={textureEditorRef}
-                        width={TEXTURE_SIZE} // Texture generation size
-                        height={TEXTURE_SIZE}
-                        layers={layers}
-                        selectedLayerId={selectedLayerId}
-                        onLayerSelect={setSelectedLayerId}
-                        onLayerUpdate={handleLayerUpdate}
-                        onTextureUpdate={handleTextureUpdate}
-                        uvOverlayUrl={uvOverlayUrl || undefined}
-                        uvBounds={uvBounds}
-                        showWatermarkOverlay={showWatermarkOverlay}
-                        watermarkText="Dacdora"
-                        watermarkOpacity={0.25}
-                      />
-                    </div>
+                      Use Gradient Color
+                    </Label>
                   </div>
-                  <p className="text-muted-foreground mt-2 text-center text-xs">
-                    Drag, resize and rotate elements on the canvas
-                  </p>
-                  {selectedLayerId && (
-                    <div className="bg-primary/10 border-primary/20 mt-3 rounded-lg border p-2">
-                      <p className="text-primary text-center text-xs">
-                        💡 Click and drag on the 3D model to reposition this
-                        element
+
+                  {customization.useGradient && customization.gradient && (
+                    <GradientPicker
+                      value={customization.gradient}
+                      onChange={(gradient) =>
+                        updateCustomization((prev) => ({ ...prev, gradient }), {
+                          activateOverride: true,
+                        })
+                      }
+                    />
+                  )}
+                </div>
+
+                {/* Per-Mesh Color Customization */}
+                <div className="border-border space-y-3 border-t pt-4">
+                  <div className="flex items-center gap-3">
+                    <Label className="text-sm font-medium">
+                      Mesh-Specific Colors
+                    </Label>
+                    <p className="text-muted-foreground flex-1 text-xs">
+                      Click a mesh in the viewport or pick a name to color it
+                      individually.
+                    </p>
+                  </div>
+                  <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
+                    {meshList.length === 0 ? (
+                      <p className="text-muted-foreground text-xs">
+                        Upload a model to reveal its meshes.
                       </p>
+                    ) : (
+                      meshList.map((mesh) => {
+                        const isActive = mesh.id === selectedMeshId;
+                        const indicatorColor =
+                          meshColorOverrides[mesh.id] ?? customization.color;
+                        return (
+                          <button
+                            key={mesh.id}
+                            type="button"
+                            onClick={() => handleMeshSelection(mesh.id)}
+                            className={`flex w-full items-center justify-between rounded-lg border p-3 text-sm transition-colors ${isActive ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}
+                          >
+                            <span className="truncate">{mesh.name}</span>
+                            <span
+                              className="border-border h-4 w-4 rounded-full border"
+                              style={{ backgroundColor: indicatorColor }}
+                            />
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                  {selectedMeshId && (
+                    <div className="space-y-2">
+                      <Label className="text-sm font-medium">
+                        Color for selected mesh
+                      </Label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={selectedMeshColor}
+                          onChange={(e) =>
+                            handleMeshColorChange(e.target.value)
+                          }
+                          className="border-border h-10 w-14 cursor-pointer rounded border"
+                        />
+                        <Input
+                          value={selectedMeshColor}
+                          onChange={(e) =>
+                            handleMeshColorChange(e.target.value)
+                          }
+                          className="h-10 flex-1 text-sm"
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={resetSelectedMeshColor}
+                        >
+                          Reset
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </div>
 
-                {/* Controls */}
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    onClick={addTextLayer}
-                    variant="outline"
-                    className="flex items-center gap-2"
-                  >
-                    <Type className="h-4 w-4" /> Add Text
-                  </Button>
-                  <Label
-                    htmlFor="img-upload-layer"
-                    className="cursor-pointer"
-                    onClick={() => setShowWatermarkOverlay(true)}
-                  >
-                    <div className="border-input bg-background hover:bg-accent hover:text-accent-foreground flex h-10 items-center justify-center gap-2 rounded-md border px-4 py-2">
-                      <ImageIcon className="h-4 w-4" /> Add Image
-                    </div>
-                  </Label>
-                  <Input
-                    id="img-upload-layer"
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleImageUpload}
+                {/* Color Recommendations */}
+                <div className="border-t pt-4">
+                  <ColorRecommender
+                    currentColor={customization.color}
+                    onColorSelect={(color) => {
+                      updateCustomization(
+                        (prev) => ({
+                          ...prev,
+                          color,
+                          useGradient: false,
+                        }),
+                        { activateOverride: true },
+                      );
+                      window.dispatchEvent(
+                        new CustomEvent("colorSelected", { detail: color }),
+                      );
+                    }}
+                    material={customization.material as any}
                   />
                 </div>
+              </TabsContent>
 
-                {/* Properties Panel for Selected Layer */}
-                {selectedLayerId && (
-                  <div className="bg-secondary/30 border-border/50 space-y-3 rounded-xl border p-4">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-semibold">
-                        Layer Properties
-                      </h4>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive h-6 w-6"
-                        onClick={() => removeLayer(selectedLayerId)}
+              <TabsContent value="material" className="mt-4 space-y-4">
+                <div>
+                  <Label className="mb-3 block text-sm font-medium">
+                    Material Type
+                  </Label>
+                  <div className="grid gap-2">
+                    {MATERIAL_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        onClick={() =>
+                          updateCustomization(
+                            (prev) => ({
+                              ...prev,
+                              material: preset.id as any,
+                              roughness: preset.roughness,
+                              metalness: preset.metalness,
+                            }),
+                            { activateOverride: true },
+                          )
+                        }
+                        className={`rounded-lg border-2 p-4 text-left transition-all ${
+                          customization.material === preset.id
+                            ? "border-primary bg-primary/5"
+                            : "border-border hover:border-primary/50"
+                        } `}
                       >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-
-                    {layers.find((l) => l.id === selectedLayerId)?.type ===
-                      "text" && (
-                      <div className="space-y-2">
-                        <Label className="text-xs">Text Content</Label>
-                        <Input
-                          value={
-                            layers.find((l) => l.id === selectedLayerId)
-                              ?.content
-                          }
-                          onChange={(e) =>
-                            handleLayerUpdate(selectedLayerId, {
-                              content: e.target.value,
-                            })
-                          }
-                        />
-                        <div className="flex gap-2">
-                          <input
-                            type="color"
-                            value={
-                              layers.find((l) => l.id === selectedLayerId)
-                                ?.color
-                            }
-                            onChange={(e) =>
-                              handleLayerUpdate(selectedLayerId, {
-                                color: e.target.value,
-                              })
-                            }
-                            className="h-8 w-8 cursor-pointer rounded border"
-                          />
-                          <Input
-                            type="number"
-                            placeholder="Size"
-                            value={
-                              layers.find((l) => l.id === selectedLayerId)
-                                ?.fontSize
-                            }
-                            onChange={(e) =>
-                              handleLayerUpdate(selectedLayerId, {
-                                fontSize: Number(e.target.value),
-                              })
-                            }
-                            className="h-8 flex-1"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {layers.find((l) => l.id === selectedLayerId)?.type ===
-                      "image" && (
-                      <div className="space-y-2">
-                        <Label className="text-xs">Image Actions</Label>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => fitLayerToUv(selectedLayerId)}
-                          className="w-full"
-                        >
-                          Fit to UV area
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Layer List */}
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Layers</Label>
-                  <div className="space-y-1">
-                    {layers.map((layer, i) => (
-                      <div
-                        key={layer.id}
-                        onClick={() => setSelectedLayerId(layer.id)}
-                        className={`flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm ${selectedLayerId === layer.id ? "border-primary bg-primary/10" : "border-border bg-background"} `}
-                      >
-                        {layer.type === "text" ? (
-                          <Type className="h-3 w-3" />
-                        ) : (
-                          <ImageIcon className="h-3 w-3" />
-                        )}
-                        <span className="flex-1 truncate">
-                          {layer.type === "text"
-                            ? layer.content
-                            : `Image ${i + 1}`}
-                        </span>
-                      </div>
+                        <p className="text-sm font-medium">{preset.name}</p>
+                        <p className="text-muted-foreground mt-1 text-xs">
+                          Roughness: {preset.roughness} • Metalness:{" "}
+                          {preset.metalness}
+                        </p>
+                      </button>
                     ))}
                   </div>
                 </div>
-              </div>
-            </TabsContent>
-          </Tabs>
+
+                <div className="space-y-3">
+                  <div>
+                    <Label className="mb-2 block text-sm font-medium">
+                      Roughness: {customization.roughness.toFixed(2)}
+                    </Label>
+                    <input
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.01"
+                      value={customization.roughness}
+                      onChange={(e) =>
+                        updateCustomization(
+                          (prev) => ({
+                            ...prev,
+                            roughness: Number.parseFloat(e.target.value),
+                            material: "standard",
+                          }),
+                          { activateOverride: true },
+                        )
+                      }
+                      className="bg-muted h-2 w-full cursor-pointer appearance-none rounded-lg"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="mb-2 block text-sm font-medium">
+                      Metalness: {customization.metalness.toFixed(2)}
+                    </Label>
+                    <input
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.01"
+                      value={customization.metalness}
+                      onChange={(e) =>
+                        updateCustomization(
+                          (prev) => ({
+                            ...prev,
+                            metalness: Number.parseFloat(e.target.value),
+                            material: "standard",
+                          }),
+                          { activateOverride: true },
+                        )
+                      }
+                      className="bg-muted h-2 w-full cursor-pointer appearance-none rounded-lg"
+                    />
+                  </div>
+
+                  <div className="border-border/50 flex items-center gap-2 border-t pt-4">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="flex-1 text-xs"
+                      onClick={() => {
+                        updateCustomization(
+                          {
+                            color: "#d1d5db",
+                            material: "standard",
+                            roughness: 0.5,
+                            metalness: 0.5,
+                            useGradient: false,
+                          },
+                          { activateOverride: false },
+                        );
+                        setMeshColorOverrides({});
+                        setSelectedMeshId(null);
+                      }}
+                    >
+                      Reset Design
+                    </Button>
+                  </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="decorations" className="mt-4 space-y-6">
+                <div className="space-y-4">
+                  <div className="bg-secondary/30 border-border/50 rounded-xl border p-4">
+                    <h3 className="mb-2 text-sm font-medium">Design Editor</h3>
+                    <div
+                      className="border-border/50 relative flex justify-center overflow-hidden rounded-lg border bg-white"
+                      style={{ width: 300, height: 300 }}
+                    >
+                      <div
+                        style={{
+                          transform: `scale(${300 / TEXTURE_SIZE})`,
+                          transformOrigin: "top left",
+                          width: TEXTURE_SIZE,
+                          height: TEXTURE_SIZE,
+                          position: "relative",
+                          zIndex: 5,
+                        }}
+                      >
+                        <TextureEditor
+                          ref={textureEditorRef}
+                          width={TEXTURE_SIZE} // Texture generation size
+                          height={TEXTURE_SIZE}
+                          layers={layers}
+                          selectedLayerId={selectedLayerId}
+                          onLayerSelect={setSelectedLayerId}
+                          onLayerUpdate={handleLayerUpdate}
+                          onTextureUpdate={handleTextureUpdate}
+                          uvOverlayUrl={uvOverlayUrl || undefined}
+                          uvBounds={uvBounds}
+                          showWatermarkOverlay={showWatermarkOverlay}
+                          watermarkText="Dacdora"
+                          watermarkOpacity={0.25}
+                        />
+                      </div>
+                    </div>
+                    <p className="text-muted-foreground mt-2 text-center text-xs">
+                      Drag, resize and rotate elements on the canvas
+                    </p>
+                    {selectedLayerId && (
+                      <div className="bg-primary/10 border-primary/20 mt-3 rounded-lg border p-2">
+                        <p className="text-primary text-center text-xs">
+                          💡 Click and drag on the 3D model to reposition this
+                          element
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Controls */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      onClick={addTextLayer}
+                      variant="outline"
+                      className="flex items-center gap-2"
+                    >
+                      <Type className="h-4 w-4" /> Add Text
+                    </Button>
+                    <Label
+                      htmlFor="img-upload-layer"
+                      className="cursor-pointer"
+                      onClick={() => setShowWatermarkOverlay(true)}
+                    >
+                      <div className="border-input bg-background hover:bg-accent hover:text-accent-foreground flex h-10 items-center justify-center gap-2 rounded-md border px-4 py-2">
+                        <ImageIcon className="h-4 w-4" /> Add Image
+                      </div>
+                    </Label>
+                    <Input
+                      id="img-upload-layer"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleImageUpload}
+                    />
+                  </div>
+
+                  {/* Properties Panel for Selected Layer */}
+                  {selectedLayerId && (
+                    <div className="bg-secondary/30 border-border/50 space-y-3 rounded-xl border p-4">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-semibold">
+                          Layer Properties
+                        </h4>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-destructive h-6 w-6"
+                          onClick={() => removeLayer(selectedLayerId)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+
+                      {layers.find((l) => l.id === selectedLayerId)?.type ===
+                        "text" && (
+                        <div className="space-y-2">
+                          <Label className="text-xs">Text Content</Label>
+                          <Input
+                            value={
+                              layers.find((l) => l.id === selectedLayerId)
+                                ?.content
+                            }
+                            onChange={(e) =>
+                              handleLayerUpdate(selectedLayerId, {
+                                content: e.target.value,
+                              })
+                            }
+                          />
+                          <div className="flex gap-2">
+                            <input
+                              type="color"
+                              value={
+                                layers.find((l) => l.id === selectedLayerId)
+                                  ?.color
+                              }
+                              onChange={(e) =>
+                                handleLayerUpdate(selectedLayerId, {
+                                  color: e.target.value,
+                                })
+                              }
+                              className="h-8 w-8 cursor-pointer rounded border"
+                            />
+                            <Input
+                              type="number"
+                              placeholder="Size"
+                              value={
+                                layers.find((l) => l.id === selectedLayerId)
+                                  ?.fontSize
+                              }
+                              onChange={(e) =>
+                                handleLayerUpdate(selectedLayerId, {
+                                  fontSize: Number(e.target.value),
+                                })
+                              }
+                              className="h-8 flex-1"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {layers.find((l) => l.id === selectedLayerId)?.type ===
+                        "image" && (
+                        <div className="space-y-2">
+                          <Label className="text-xs">Image Actions</Label>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => fitLayerToUv(selectedLayerId)}
+                            className="w-full"
+                          >
+                            Fit to UV area
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Layer List */}
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Layers</Label>
+                    <div className="space-y-1">
+                      {layers.map((layer, i) => (
+                        <div
+                          key={layer.id}
+                          onClick={() => setSelectedLayerId(layer.id)}
+                          className={`flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm ${selectedLayerId === layer.id ? "border-primary bg-primary/10" : "border-border bg-background"} `}
+                        >
+                          {layer.type === "text" ? (
+                            <Type className="h-3 w-3" />
+                          ) : (
+                            <ImageIcon className="h-3 w-3" />
+                          )}
+                          <span className="flex-1 truncate">
+                            {layer.type === "text"
+                              ? layer.content
+                              : `Image ${i + 1}`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
+          </div>
 
           {/* Add to Cart */}
           <div className="border-border space-y-4 border-t pt-4">
@@ -4263,6 +4279,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
   );
 }
 
+/* Temporarily commented out useGLTF.preload
 useGLTF.preload(
   "/DRAM Download Dec 27 2025/30 DRAM GLB/30 DRAM CLEAR.glb",
   true,
@@ -4275,3 +4292,4 @@ useGLTF.preload(
     (loader as any).setDRACOLoader(dracoLoader);
   },
 );
+*/

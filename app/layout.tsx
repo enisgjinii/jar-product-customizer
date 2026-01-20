@@ -15,8 +15,8 @@ export const metadata: Metadata = {
     "Advanced 3D product customization platform with high-fidelity rendering, real-time localization, and seamless e-commerce integration.",
   generator: "v0.app",
   icons: {
-    icon: "/favicon-new.png",
-    apple: "/apple-icon.png",
+    icon: "/PackTHC Logo.webp",
+    apple: "/PackTHC Logo.webp",
   },
 };
 

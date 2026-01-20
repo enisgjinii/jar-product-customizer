@@ -12,9 +12,11 @@ export function TopHeaderBar() {
           <Menu className="h-5 w-5 text-gray-700" />
         </button>
         <div className="flex items-center gap-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded bg-black">
-            <div className="h-3 w-3 rounded-full border-2 border-white" />
-          </div>
+          <img
+            src="/PackTHC Logo.webp"
+            alt="PackTHC Logo"
+            className="h-8 w-auto object-contain"
+          />
           <span className="text-sm font-semibold text-gray-900">
             Mockup Generator
           </span>
