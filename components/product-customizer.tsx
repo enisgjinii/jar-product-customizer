@@ -2284,22 +2284,25 @@ export default function ProductCustomizer() {
           {/* MODELS STEP */}
           {currentStep.id === "models" && (
             <div className="space-y-4">
-              <div className="flex flex-wrap gap-2">
+              {/* Category Filter Pills */}
+              <div className="bg-muted/40 flex flex-wrap gap-1.5 rounded-xl p-1">
                 {availableCategoryFilters.map((category) => (
                   <button
                     key={category}
                     onClick={() => setModelCategoryFilter(category)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    className={`flex-1 rounded-lg px-2 py-1.5 text-[10px] font-bold tracking-wider uppercase transition-all ${
                       modelCategoryFilter === category
-                        ? "bg-purple-100 text-purple-700"
-                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                        ? "text-primary bg-white shadow-sm ring-1 ring-black/5"
+                        : "text-muted-foreground hover:text-foreground hover:bg-white/50"
                     }`}
                   >
                     {category === "all" ? "All" : category}
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-3">
+
+              {/* Compact Grid */}
+              <div className="grid grid-cols-3 gap-2">
                 {displayModels.map((m) => (
                   <button
                     key={m.path}
@@ -2307,20 +2310,22 @@ export default function ProductCustomizer() {
                       setModelUrl(m.path);
                       setCurrentCategory(m.categoryName);
                     }}
-                    className={`group relative flex flex-col items-center gap-2 rounded-xl border-2 p-3 transition-all ${
+                    className={`group relative flex aspect-square flex-col items-center justify-center gap-1.5 rounded-lg border p-2 transition-all ${
                       modelUrl === m.path
-                        ? "border-purple-600 bg-purple-50"
-                        : "border-gray-100 bg-white hover:border-purple-200"
+                        ? "border-primary bg-primary/5 ring-primary/20 ring-1"
+                        : "border-border/60 hover:border-primary/40 bg-white hover:bg-slate-50"
                     }`}
                   >
-                    <div className="rounded-full bg-purple-100/50 p-2 text-purple-600">
-                      <Box className="h-5 w-5" />
+                    <div
+                      className={`rounded-full p-2 transition-colors ${modelUrl === m.path ? "text-primary bg-white shadow-sm" : "bg-muted/30 text-muted-foreground group-hover:text-foreground group-hover:bg-white"}`}
+                    >
+                      <Box className="h-4 w-4" />
                     </div>
                     <span
-                      className={`text-[10px] font-medium ${
+                      className={`line-clamp-2 text-center text-[9px] leading-tight font-semibold ${
                         modelUrl === m.path
-                          ? "text-purple-700"
-                          : "text-gray-600"
+                          ? "text-primary"
+                          : "text-muted-foreground group-hover:text-foreground"
                       }`}
                     >
                       {m.name}
