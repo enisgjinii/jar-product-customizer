@@ -64,6 +64,7 @@ import {
   Search,
   Share2,
   ShoppingCart,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Type,
@@ -75,6 +76,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import * as THREE from "three";
+// @ts-ignore
 // @ts-ignore
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
 // @ts-ignore
@@ -102,6 +104,32 @@ import { UploadSettingsPanel } from "@/components/upload-settings-panel";
 
 import { formatPrice, getCurrencyData } from "@/lib/currency";
 import { applyDielineOverlay } from "@/lib/dieline";
+
+const FONT_FAMILIES = [
+  "Poppins, sans-serif",
+  "Inter, sans-serif",
+  "Roboto, sans-serif",
+  "Outfit, sans-serif",
+  "Playfair Display, serif",
+  "Montserrat, sans-serif",
+];
+
+// Video Export Animation Presets
+const VIDEO_PRESETS = {
+  basic: [
+    { id: "rotation", name: "Rotation", duration: 4 },
+    { id: "rotation2", name: "Rotation2", duration: 4 },
+    { id: "drop", name: "Drop", duration: 3 },
+    { id: "scale", name: "Scale", duration: 4 },
+  ],
+  advanced: [
+    { id: "emphasis", name: "Emphasis", duration: 8 },
+    { id: "emphasis2", name: "Emphasis2", duration: 3 },
+    { id: "entrance", name: "Entrance", duration: 3 },
+    { id: "entrance2", name: "Entrance2", duration: 5 },
+    { id: "entrance3", name: "Entrance3", duration: 4 },
+  ],
+};
 
 interface DesignLayer {
   id: string;
@@ -1151,6 +1179,7 @@ function Scene({
   onLayerSelect,
   onLayerRotate,
   globalMaterialOverride,
+  activeTool,
 }: {
   modelUrl: string;
   customization: CustomizationState;
@@ -1176,6 +1205,7 @@ function Scene({
   onLayerSelect: (id: string | null) => void;
   onLayerRotate: (id: string) => void;
   globalMaterialOverride: boolean;
+  activeTool: "select" | "hand";
 }) {
   const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default;
   const controlsRef = useRef<any>(null);
@@ -1193,14 +1223,20 @@ function Scene({
       <PerspectiveCamera makeDefault position={preset.cameraPos} fov={40} />
       <OrbitControls
         ref={controlsRef}
-        enablePan={true}
+        enablePan={activeTool === "hand"}
         enableZoom={true}
-        enableRotate={true}
+        enableRotate={activeTool === "select"}
+        mouseButtons={{
+          LEFT: activeTool === "hand" ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
+          MIDDLE: THREE.MOUSE.DOLLY,
+          RIGHT: activeTool === "hand" ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
+        }}
         autoRotate={autoRotate}
         autoRotateSpeed={4}
         minDistance={1}
         maxDistance={12}
         target={[0, 0, 0]}
+        makeDefault
       />
       <ambientLight intensity={preset.intensity} />
       <directionalLight position={[10, 10, 5]} intensity={1} />
@@ -1410,7 +1446,32 @@ export default function ProductCustomizer() {
   const [locale, setLocale] = useState("en-US");
   const [autoRotate, setAutoRotate] = useState(false);
   const [activeTool, setActiveTool] = useState<"select" | "hand">("select");
-  const [stepIndex, setStepIndex] = useState(0); // Current step index (0 = color, 1 = material, etc.)
+  const [exportFormat, setExportFormat] = useState<"png" | "jpg" | "webp">(
+    "png",
+  );
+  const [exportQuality, setExportQuality] = useState(90);
+  const [videoPresetTab, setVideoPresetTab] = useState<"basic" | "advanced">(
+    "basic",
+  );
+  const [isRecording, setIsRecording] = useState(false);
+  const [currentAnimationType, setCurrentAnimationType] = useState<
+    string | null
+  >(null);
+
+  // AI Image Generation State
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiGeneratedImage, setAiGeneratedImage] = useState<string | null>(null);
+  const [isAiGenerating, setIsAiGenerating] = useState(false);
+  const [savedAiImages, setSavedAiImages] = useState<
+    Array<{
+      id: string;
+      prompt: string;
+      imageData: string;
+      createdAt: number;
+      expiresAt: number;
+    }>
+  >([]);
+  const [stepIndex, setStepIndex] = useState(0); // Current step index
 
   const STEPS = [
     { id: "color", label: "Color" },
@@ -1698,8 +1759,6 @@ export default function ProductCustomizer() {
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
   // Layers state moved to top
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
-  const [aiPrompt, setAiPrompt] = useState("");
-  const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(
     null,
   );
@@ -1783,15 +1842,23 @@ export default function ProductCustomizer() {
   const clampLayerPosition = useCallback(
     (layer: DesignLayer) => {
       const { width, height } = getLayerSize(layer);
-      // Allow generous movement while keeping the layer roughly within the UV island.
-      const halfExtent = Math.max(width, height) / 2;
+      // Allow very generous movement - layers can extend beyond the UV island edges
+      // Only prevent layers from going completely off the texture
+      const halfExtent = Math.max(width, height) / 4; // Use 1/4 instead of 1/2 for more freedom
+      const padding = TEXTURE_SIZE * 0.1; // 10% padding for extra flexibility
 
       const bounds = uvBounds
         ? {
-            minX: uvBounds.min[0] * TEXTURE_SIZE + halfExtent,
-            maxX: uvBounds.max[0] * TEXTURE_SIZE - halfExtent,
-            minY: uvBounds.min[1] * TEXTURE_SIZE + halfExtent,
-            maxY: uvBounds.max[1] * TEXTURE_SIZE - halfExtent,
+            minX: Math.max(0, uvBounds.min[0] * TEXTURE_SIZE - padding),
+            maxX: Math.min(
+              TEXTURE_SIZE,
+              uvBounds.max[0] * TEXTURE_SIZE + padding,
+            ),
+            minY: Math.max(0, uvBounds.min[1] * TEXTURE_SIZE - padding),
+            maxY: Math.min(
+              TEXTURE_SIZE,
+              uvBounds.max[1] * TEXTURE_SIZE + padding,
+            ),
           }
         : {
             minX: halfExtent,
@@ -2252,6 +2319,104 @@ export default function ProductCustomizer() {
     }, 6000);
   };
 
+  // AI Image Generation Handlers
+  const loadSavedAiImages = useCallback(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const stored = localStorage.getItem("ai_generated_images");
+      if (stored) {
+        const images = JSON.parse(stored);
+        const now = Date.now();
+        const valid = images.filter(
+          (img: { expiresAt: number }) => img.expiresAt > now,
+        );
+        if (valid.length !== images.length) {
+          localStorage.setItem("ai_generated_images", JSON.stringify(valid));
+        }
+        setSavedAiImages(valid);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSavedAiImages();
+  }, [loadSavedAiImages]);
+
+  const handleAiGenerate = async () => {
+    if (!aiPrompt.trim()) return;
+
+    setIsAiGenerating(true);
+    try {
+      const res = await fetch("/api/ai/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: aiPrompt }),
+      });
+
+      const data = await res.json();
+
+      if (data.success && data.imageData) {
+        setAiGeneratedImage(data.imageData);
+        toast.success("Image generated!");
+      } else {
+        toast.error(data.error || "Failed to generate image");
+      }
+    } catch (err) {
+      console.error("[AI] Error:", err);
+      toast.error("Failed to generate image");
+    } finally {
+      setIsAiGenerating(false);
+    }
+  };
+
+  const handleApplyAiImage = () => {
+    if (!aiGeneratedImage) return;
+
+    // Add as a new image layer
+    const id = crypto.randomUUID();
+    const newLayer: DesignLayer = {
+      id,
+      type: "image",
+      content: aiGeneratedImage,
+      x: 0.5,
+      y: 0.5,
+      scale: 0.8,
+      rotation: 0,
+      visible: true,
+      imageAspect: 1,
+    };
+    setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
+    setSelectedLayerId(id);
+    toast.success("AI image applied to design!");
+  };
+
+  const handleSaveAiImage = () => {
+    if (!aiGeneratedImage) return;
+
+    const now = Date.now();
+    const newImage = {
+      id: `ai-${now}-${Math.random().toString(36).slice(2, 9)}`,
+      prompt: aiPrompt,
+      imageData: aiGeneratedImage,
+      createdAt: now,
+      expiresAt: now + 3 * 24 * 60 * 60 * 1000, // 3 days
+    };
+
+    const updated = [newImage, ...savedAiImages].slice(0, 20);
+    localStorage.setItem("ai_generated_images", JSON.stringify(updated));
+    setSavedAiImages(updated);
+    toast.success("Image saved! Expires in 3 days.");
+  };
+
+  const handleDeleteSavedAiImage = (id: string) => {
+    const filtered = savedAiImages.filter((img) => img.id !== id);
+    localStorage.setItem("ai_generated_images", JSON.stringify(filtered));
+    setSavedAiImages(filtered);
+    toast.success("Image deleted");
+  };
+
   const handleDownloadDielinePreview = () => {
     const url = dielineEdgesUrl || dielinePreviewUrl;
     if (!url) return;
@@ -2434,18 +2599,10 @@ export default function ProductCustomizer() {
               {/* Generate Button */}
               <Button
                 className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-500/20 hover:from-violet-700 hover:to-indigo-700"
-                onClick={() => {
-                  if (!aiPrompt) return;
-                  setIsGeneratingAI(true);
-                  // Mock generation
-                  setTimeout(() => {
-                    setIsGeneratingAI(false);
-                    toast.success("Design generated successfully!");
-                  }, 2000);
-                }}
-                disabled={isGeneratingAI || !aiPrompt}
+                onClick={handleAiGenerate}
+                disabled={isAiGenerating || !aiPrompt}
               >
-                {isGeneratingAI ? (
+                {isAiGenerating ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Generating...
@@ -2594,6 +2751,217 @@ export default function ProductCustomizer() {
                   </div>
                 )}
               </div>
+
+              {/* Layer Properties Panel */}
+              {selectedLayerId &&
+                layers.find((l) => l.id === selectedLayerId) && (
+                  <div className="border-border bg-secondary/10 mt-4 space-y-4 rounded-xl border p-4 shadow-sm">
+                    <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold">
+                        <SlidersHorizontal className="text-primary h-4 w-4" />
+                        Layer Properties
+                      </h3>
+                      <button
+                        onClick={() => setSelectedLayerId(null)}
+                        className="text-muted-foreground hover:text-foreground p-1"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    {(() => {
+                      const layer = layers.find(
+                        (l) => l.id === selectedLayerId,
+                      )!;
+                      return (
+                        <div className="space-y-4">
+                          {/* Common Transform Controls */}
+                          <div className="space-y-3">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Scale ({layer.scale?.toFixed(2)}x)
+                                </Label>
+                                <button
+                                  onClick={() =>
+                                    handleLayerUpdate(layer.id, { scale: 1 })
+                                  }
+                                  className="text-primary text-[10px] font-medium hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.scale || 1]}
+                                min={0.1}
+                                max={5}
+                                step={0.01}
+                                onValueChange={([val]) =>
+                                  handleLayerUpdate(layer.id, { scale: val })
+                                }
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Rotation ({layer.rotation || 0}°)
+                                </Label>
+                                <button
+                                  onClick={() =>
+                                    handleLayerUpdate(layer.id, { rotation: 0 })
+                                  }
+                                  className="text-primary text-[10px] font-medium hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.rotation || 0]}
+                                min={0}
+                                max={360}
+                                step={1}
+                                onValueChange={([val]) =>
+                                  handleLayerUpdate(layer.id, { rotation: val })
+                                }
+                              />
+                            </div>
+                          </div>
+
+                          {/* Text Specific Controls */}
+                          {layer.type === "text" && (
+                            <div className="space-y-3 border-t border-gray-100 pt-3">
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Text Content
+                                </Label>
+                                <Input
+                                  value={layer.content}
+                                  onChange={(e) =>
+                                    handleLayerUpdate(layer.id, {
+                                      content: e.target.value,
+                                    })
+                                  }
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Font Size ({layer.fontSize || 24}px)
+                                </Label>
+                                <Slider
+                                  value={[layer.fontSize || 24]}
+                                  min={8}
+                                  max={120}
+                                  step={1}
+                                  onValueChange={([val]) =>
+                                    handleLayerUpdate(layer.id, {
+                                      fontSize: val,
+                                    })
+                                  }
+                                />
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Font Family
+                                </Label>
+                                <select
+                                  value={
+                                    layer.fontFamily || "Poppins, sans-serif"
+                                  }
+                                  onChange={(e) =>
+                                    handleLayerUpdate(layer.id, {
+                                      fontFamily: e.target.value,
+                                    })
+                                  }
+                                  className="bg-background border-border h-8 w-full rounded-md border px-2 text-xs"
+                                >
+                                  {FONT_FAMILIES.map((font) => (
+                                    <option key={font} value={font}>
+                                      {font.split(",")[0]}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Text Color
+                                </Label>
+                                <AdvancedColorPicker
+                                  value={layer.color || "#000000"}
+                                  onChange={(c) =>
+                                    handleLayerUpdate(layer.id, { color: c })
+                                  }
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Fit to Model action */}
+                          <div className="border-t border-gray-100 pt-3">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 w-full text-[10px] font-semibold tracking-wider uppercase"
+                              onClick={() => fitLayerToUv(layer.id)}
+                            >
+                              <Move className="mr-2 h-3 w-3" />
+                              Center on Model
+                            </Button>
+                          </div>
+
+                          {/* Layer Order & Actions */}
+                          <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => moveLayer(layer.id, "up")}
+                                title="Move Up"
+                              >
+                                <ChevronUp className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => moveLayer(layer.id, "down")}
+                                title="Move Down"
+                              >
+                                <ChevronDown className="h-4 w-4" />
+                              </Button>
+                            </div>
+
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => duplicateLayer(layer.id)}
+                                title="Duplicate"
+                              >
+                                <Copy className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-600"
+                                onClick={() => removeLayer(layer.id)}
+                                title="Delete"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
             </div>
           )}
 
@@ -2612,14 +2980,70 @@ export default function ProductCustomizer() {
                   <Download className="mr-2 h-4 w-4" />
                   4K Image
                 </Button>
-                <Button
-                  onClick={handleExportVideo}
-                  variant="outline"
-                  className="h-10 w-full rounded-xl"
-                >
-                  <Video className="mr-2 h-4 w-4" />
-                  360° Video
-                </Button>
+
+                {/* Video Presets Section */}
+                <div className="border-border/50 mt-4 space-y-3 rounded-xl border p-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="flex items-center gap-2 text-xs font-semibold">
+                      <Video className="h-4 w-4 text-purple-500" />
+                      Video Animations
+                    </h4>
+                  </div>
+
+                  {/* Basic/Advanced Tabs */}
+                  <div className="flex gap-1 rounded-full bg-gray-100 p-1">
+                    <button
+                      onClick={() => setVideoPresetTab("basic")}
+                      className={`flex-1 rounded-full py-1.5 text-[10px] font-semibold transition-all ${videoPresetTab === "basic" ? "bg-purple-600 text-white shadow-sm" : "text-gray-600 hover:text-gray-900"}`}
+                    >
+                      Basic
+                    </button>
+                    <button
+                      onClick={() => setVideoPresetTab("advanced")}
+                      className={`flex-1 rounded-full py-1.5 text-[10px] font-semibold transition-all ${videoPresetTab === "advanced" ? "bg-purple-600 text-white shadow-sm" : "text-gray-600 hover:text-gray-900"}`}
+                    >
+                      Advanced
+                    </button>
+                  </div>
+
+                  {/* Preset Cards */}
+                  <div className="max-h-[280px] space-y-2 overflow-y-auto pr-1">
+                    {VIDEO_PRESETS[videoPresetTab].map((preset) => (
+                      <div
+                        key={preset.id}
+                        className="border-border/50 relative flex flex-col overflow-hidden rounded-xl border bg-gradient-to-br from-gray-50 to-gray-100/50"
+                      >
+                        {/* Duration Badge */}
+                        <div className="absolute top-2 left-2 z-10 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-semibold text-gray-600 shadow-sm backdrop-blur-sm">
+                          {preset.duration}s
+                        </div>
+
+                        {/* Preview Area */}
+                        <div className="relative flex aspect-square items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200/50">
+                          <div className="flex h-16 w-12 items-center justify-center rounded-lg bg-white text-[8px] text-gray-400 shadow-md">
+                            Preview
+                          </div>
+                        </div>
+
+                        {/* Footer Row */}
+                        <div className="flex items-center justify-between border-t border-gray-100 bg-white p-2">
+                          <span className="text-[10px] font-semibold text-gray-700">
+                            {preset.name}
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={handleExportVideo}
+                            title={`Export ${preset.name}`}
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
                 <Button
                   onClick={handleAddToCart}
                   disabled={isAddingToCart}
@@ -2759,6 +3183,7 @@ export default function ProductCustomizer() {
             onLayerSelect={setSelectedLayerId}
             onLayerRotate={handleRotateLayer}
             globalMaterialOverride={isGlobalMaterialOverrideActive}
+            activeTool={activeTool}
           />
         </Canvas>
 
@@ -2891,46 +3316,196 @@ export default function ProductCustomizer() {
               >
                 Export
               </TabsTrigger>
+              <TabsTrigger
+                value="ai"
+                className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
+              >
+                AI
+              </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="export" className="mt-4 space-y-6">
-              <div className="space-y-4">
-                <div className="border-border bg-secondary/20 rounded-xl border p-4">
-                  <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold">
-                    <Download className="text-primary h-4 w-4" />
-                    High-Resolution Render
-                  </h3>
-                  <p className="text-muted-foreground mb-4 text-xs">
-                    Generate a studio-quality 4K PNG of your current design with
-                    transparency.
-                  </p>
-                  <Button
-                    onClick={handleExportImage}
-                    className="w-full"
-                    variant="outline"
-                  >
-                    Export Studio Image
-                  </Button>
+            <TabsContent value="export" className="mt-4 space-y-4">
+              {/* Image Export Section */}
+              <div className="border-border bg-secondary/20 rounded-xl border p-3">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                  <Download className="text-primary h-4 w-4" />
+                  Image Export
+                </h3>
+
+                <div className="mb-3 grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-muted-foreground mb-1 block text-xs">
+                      Format
+                    </label>
+                    <select
+                      value={exportFormat}
+                      onChange={(e) =>
+                        setExportFormat(
+                          e.target.value as "png" | "jpg" | "webp",
+                        )
+                      }
+                      className="bg-background border-border w-full rounded-md border px-2 py-1.5 text-sm"
+                    >
+                      <option value="png">PNG (Lossless)</option>
+                      <option value="jpg">JPG (Smaller)</option>
+                      <option value="webp">WebP (Modern)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-muted-foreground mb-1 block text-xs">
+                      Quality{" "}
+                      {exportFormat !== "png" ? `(${exportQuality}%)` : "(N/A)"}
+                    </label>
+                    <input
+                      type="range"
+                      min="50"
+                      max="100"
+                      value={exportQuality}
+                      onChange={(e) => setExportQuality(Number(e.target.value))}
+                      disabled={exportFormat === "png"}
+                      className="w-full"
+                    />
+                  </div>
                 </div>
 
-                <div className="border-border bg-secondary/20 rounded-xl border p-4">
-                  <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold">
-                    <Video className="text-primary h-4 w-4" />
-                    360° Cinematic Video
-                  </h3>
-                  <p className="text-muted-foreground mb-4 text-xs">
-                    Create a smooth 360-degree rotation video of your customized
-                    product.
-                  </p>
-                  <Button
-                    onClick={handleExportVideo}
-                    className="w-full"
-                    variant="outline"
-                  >
-                    Generate Showcase Video
-                  </Button>
-                </div>
+                <Button
+                  onClick={handleExportImage}
+                  className="w-full"
+                  variant="outline"
+                  size="sm"
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Export {exportFormat.toUpperCase()}
+                </Button>
               </div>
+
+              {/* Video Export Section */}
+              <div className="border-border bg-secondary/20 rounded-xl border p-3">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                  <Video className="text-primary h-4 w-4" />
+                  Video Export
+                </h3>
+                <p className="text-muted-foreground mb-3 text-xs">
+                  Create a smooth 360° rotation video of your product.
+                </p>
+                <Button
+                  onClick={handleExportVideo}
+                  className="w-full"
+                  variant="outline"
+                  size="sm"
+                >
+                  <Video className="mr-2 h-4 w-4" />
+                  Generate Video
+                </Button>
+              </div>
+            </TabsContent>
+
+            {/* AI Image Generation Tab */}
+            <TabsContent value="ai" className="mt-4 space-y-4">
+              {/* Prompt Input */}
+              <div className="border-border bg-secondary/20 rounded-xl border p-3">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                  <Sparkles className="text-primary h-4 w-4" />
+                  AI Image Generator
+                </h3>
+                <textarea
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder="Describe the design you want to generate...
+
+Example: A modern minimalist pattern with geometric shapes in gold and navy blue"
+                  className="bg-background border-border mb-3 min-h-[80px] w-full resize-none rounded-md border p-2 text-sm"
+                />
+                <Button
+                  onClick={handleAiGenerate}
+                  disabled={isAiGenerating || !aiPrompt.trim()}
+                  className="w-full"
+                  size="sm"
+                >
+                  {isAiGenerating ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Generating...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="mr-2 h-4 w-4" />
+                      Generate Design
+                    </>
+                  )}
+                </Button>
+              </div>
+
+              {/* Generated Image Preview */}
+              {aiGeneratedImage && (
+                <div className="border-border bg-secondary/20 rounded-xl border p-3">
+                  <h3 className="mb-2 text-sm font-semibold">Preview</h3>
+                  <div className="mb-3 aspect-square overflow-hidden rounded-lg">
+                    <img
+                      src={aiGeneratedImage}
+                      alt="AI Generated"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <Button
+                      onClick={handleApplyAiImage}
+                      size="sm"
+                      variant="default"
+                    >
+                      Apply
+                    </Button>
+                    <Button
+                      onClick={handleSaveAiImage}
+                      size="sm"
+                      variant="outline"
+                    >
+                      Save
+                    </Button>
+                    <Button
+                      onClick={() => setAiGeneratedImage(null)}
+                      size="sm"
+                      variant="destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Saved Images Gallery */}
+              {savedAiImages.length > 0 && (
+                <div className="border-border bg-secondary/20 rounded-xl border p-3">
+                  <h3 className="mb-2 flex items-center justify-between text-sm font-semibold">
+                    <span>Saved Designs</span>
+                    <span className="text-muted-foreground text-xs font-normal">
+                      Expires in 3 days
+                    </span>
+                  </h3>
+                  <div className="grid grid-cols-3 gap-2">
+                    {savedAiImages.map((img) => (
+                      <div
+                        key={img.id}
+                        className="group relative aspect-square overflow-hidden rounded-lg"
+                      >
+                        <img
+                          src={img.imageData}
+                          alt={img.prompt}
+                          className="h-full w-full cursor-pointer object-cover transition-transform hover:scale-105"
+                          onClick={() => setAiGeneratedImage(img.imageData)}
+                          title={img.prompt}
+                        />
+                        <button
+                          onClick={() => handleDeleteSavedAiImage(img.id)}
+                          className="absolute top-1 right-1 rounded-full bg-red-500 p-1 opacity-0 transition-opacity group-hover:opacity-100"
+                        >
+                          <X className="h-3 w-3 text-white" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </TabsContent>
 
             <TabsContent value="models" className="mt-4 space-y-4">
@@ -3432,8 +4007,8 @@ export default function ProductCustomizer() {
                         uvOverlayUrl={uvOverlayUrl || undefined}
                         uvBounds={uvBounds}
                         showWatermarkOverlay={showWatermarkOverlay}
-                        watermarkText="Upload your images"
-                        watermarkOpacity={0.1}
+                        watermarkText="Dacdora"
+                        watermarkOpacity={0.25}
                       />
                     </div>
                   </div>

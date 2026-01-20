@@ -91,8 +91,8 @@ export const TextureEditor = forwardRef<
       onTextureUpdate,
       uvOverlayUrl,
       uvBounds,
-      watermarkText = "Upload your images",
-      watermarkOpacity = 0.4,
+      watermarkText = "Dacdora",
+      watermarkOpacity = 0.3,
       showWatermarkOverlay = false,
     },
     ref,
@@ -148,14 +148,17 @@ export const TextureEditor = forwardRef<
     );
 
     const watermarkItems = React.useMemo(() => {
-      const items: Array<{ x: number; y: number }> = [];
-      const stepX = 260;
-      const stepY = 220;
+      const items: Array<{ x: number; y: number; flipped: boolean }> = [];
+      const stepX = 200;
+      const stepY = 140;
+      let rowIndex = 0;
 
       for (let y = -height; y <= height * 2; y += stepY) {
         for (let x = -width; x <= width * 2; x += stepX) {
-          items.push({ x, y });
+          // Alternate flipped text (rotated 180deg) for visual variety
+          items.push({ x, y, flipped: rowIndex % 2 === 1 });
         }
+        rowIndex++;
       }
       return items;
     }, [width, height]);
@@ -357,11 +360,15 @@ export const TextureEditor = forwardRef<
                       text={watermarkText}
                       x={pos.x}
                       y={pos.y}
-                      fontSize={28}
+                      fontSize={22}
                       fontFamily="Poppins, sans-serif"
-                      fontStyle="bold"
-                      fill="#000000"
+                      fontStyle="600"
+                      fill="#FFFFFF"
                       align="left"
+                      rotation={pos.flipped ? 180 : 0}
+                      shadowColor="#000000"
+                      shadowBlur={2}
+                      shadowOpacity={0.3}
                     />
                   ))}
                 </KonvaGroup>
