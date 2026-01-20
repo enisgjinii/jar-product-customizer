@@ -213,16 +213,16 @@ export const TextureEditor = forwardRef<
             const watermarkLayer = watermarkLayerRef.current;
             if (uvLayer) uvLayer.visible(false);
             if (controlsLayer) controlsLayer.visible(false);
-            // if (watermarkLayer) watermarkLayer.visible(false); // Keep watermark visible for export
+            if (watermarkLayer) watermarkLayer.visible(false); // Hide watermark for export - should not appear in production
 
-            // Export the stage (now including controls)
+            // Export the stage (excluding watermark and controls)
             const canvas = stageRef.current.toCanvas({
               pixelRatio: 1,
               mimeType: "image/png",
             } as any);
             if (uvLayer) uvLayer.visible(true);
             if (controlsLayer) controlsLayer.visible(true);
-            // if (watermarkLayer) watermarkLayer.visible(true);
+            if (watermarkLayer) watermarkLayer.visible(true); // Restore watermark visibility for editor
             onUpdateRef.current(canvas);
           }
         });
