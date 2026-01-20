@@ -45,8 +45,11 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -108,6 +111,7 @@ interface DesignLayer {
   color?: string;
   fontSize?: number;
   fontFamily?: string;
+  visible?: boolean;
 }
 
 interface CustomizationState {
@@ -162,7 +166,7 @@ type TargetFoundData = {
 const createTextTexture = (
   text: string,
   color: string,
-  font: string = "Arial",
+  font: string = "Poppins, sans-serif",
 ) => {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
@@ -333,7 +337,7 @@ function Model({
 
     setMeshes(meshMap);
     onMeshesReady?.(meshInfos);
-  }, [normalizedScene, onMeshesReady]);
+  }, [normalizedScene, onMeshesReady, preserveAuthoredShading]);
 
   // Update colors and material properties when customization changes
   useEffect(() => {
@@ -1210,6 +1214,8 @@ function Scene({
         scale={10}
         blur={2.5}
         far={4}
+        resolution={512}
+        frames={1}
       />
 
       <Suspense
@@ -1396,7 +1402,7 @@ export default function ProductCustomizer() {
   // Models State
   const [modelCategories, setModelCategories] = useState<ModelCategory[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [modelCategoryFilter, setModelCategoryFilter] = useState("all");
+  const [modelCategoryFilter, setModelCategoryFilter] = useState("13 DRAM GLB");
   const [locale, setLocale] = useState("en-US");
   const [autoRotate, setAutoRotate] = useState(false);
   const [stepIndex, setStepIndex] = useState(0); // Current step index (0 = color, 1 = material, etc.)
@@ -1601,7 +1607,7 @@ export default function ProductCustomizer() {
   }, [modelCategories, searchQuery]);
 
   const availableCategoryFilters = useMemo(
-    () => ["all", ...modelCategories.map((category) => category.name)],
+    () => modelCategories.map((category) => category.name),
     [modelCategories],
   );
 
@@ -1617,25 +1623,34 @@ export default function ProductCustomizer() {
   );
 
   const displayModels = useMemo(() => {
-    if (modelCategoryFilter === "all") {
-      return allModelsWithCategory;
-    }
-
     return allModelsWithCategory.filter(
       (model) => model.categoryName === modelCategoryFilter,
     );
   }, [allModelsWithCategory, modelCategoryFilter]);
 
   useEffect(() => {
-    if (!availableCategoryFilters.includes(modelCategoryFilter)) {
-      setModelCategoryFilter("all");
-      return;
+    if (
+      availableCategoryFilters.length > 0 &&
+      !availableCategoryFilters.includes(modelCategoryFilter)
+    ) {
+      // Try to find a category with "13" in it, otherwise default to the first one
+      const defaultCat =
+        availableCategoryFilters.find((c) => c.includes("13")) ||
+        availableCategoryFilters[0];
+      setModelCategoryFilter(defaultCat);
     }
+  }, [availableCategoryFilters, modelCategoryFilter]);
 
-    if (modelCategoryFilter !== "all" && displayModels.length === 0) {
-      setModelCategoryFilter("all");
+  // Auto-select first model if none selected or current not in list
+  useEffect(() => {
+    if (displayModels.length > 0) {
+      const currentModelInList = displayModels.find((m) => m.path === modelUrl);
+      if (!currentModelInList) {
+        setModelUrl(displayModels[0].path);
+        setCurrentCategory(displayModels[0].categoryName);
+      }
     }
-  }, [availableCategoryFilters, modelCategoryFilter, displayModels.length]);
+  }, [displayModels, modelUrl]);
 
   useEffect(() => {
     setMeshList([]);
@@ -1829,7 +1844,7 @@ export default function ProductCustomizer() {
   }, [uvBounds, clampLayerPosition]);
 
   // Handlers for Layers
-  const addTextLayer = () => {
+  const addTextLayer = useCallback(() => {
     console.log(
       "[LAYER DEBUG] addTextLayer called, uvBounds:",
       uvBounds,
@@ -1847,12 +1862,63 @@ export default function ProductCustomizer() {
       rotation: 0, // No rotation needed - text will appear horizontally on the jar body
       fontSize: 60,
       color: "#000000",
-      fontFamily: "Arial",
+      fontFamily: "Poppins, sans-serif",
+      visible: true,
     };
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
     setSelectedLayerId(id);
     // setShowWatermarkOverlay(false);
-  };
+  }, [defaultLayerCenter, uvBounds, clampLayerPosition]);
+
+  const duplicateLayer = useCallback((id: string) => {
+    setLayers((prev) => {
+      const layerToDupe = prev.find((l) => l.id === id);
+      if (!layerToDupe) return prev;
+      const newLayer = {
+        ...layerToDupe,
+        id: Math.random().toString(36).substr(2, 9),
+        x: layerToDupe.x + 20,
+        y: layerToDupe.y + 20,
+      };
+      return [...prev, newLayer];
+    });
+  }, []);
+
+  const moveLayer = useCallback((id: string, direction: "up" | "down") => {
+    setLayers((prev) => {
+      const index = prev.findIndex((l) => l.id === id);
+      if (index === -1) return prev;
+      const newLayers = [...prev];
+      if (direction === "up" && index < newLayers.length - 1) {
+        [newLayers[index], newLayers[index + 1]] = [
+          newLayers[index + 1],
+          newLayers[index],
+        ];
+      } else if (direction === "down" && index > 0) {
+        [newLayers[index], newLayers[index - 1]] = [
+          newLayers[index - 1],
+          newLayers[index],
+        ];
+      }
+      return newLayers;
+    });
+  }, []);
+
+  const toggleLayerVisibility = useCallback((id: string) => {
+    setLayers((prev) =>
+      prev.map((l) =>
+        l.id === id ? { ...l, visible: l.visible !== false ? false : true } : l,
+      ),
+    );
+  }, []);
+
+  const removeLayer = useCallback(
+    (id: string) => {
+      setLayers((prev) => prev.filter((l) => l.id !== id));
+      if (selectedLayerId === id) setSelectedLayerId(null);
+    },
+    [selectedLayerId],
+  );
 
   const addImageLayer = (url: string) => {
     const id = Math.random().toString(36).substr(2, 9);
@@ -1921,25 +1987,6 @@ export default function ProductCustomizer() {
         return clampLayerPosition({ ...layer, ...updates });
       }),
     );
-  };
-
-  const removeLayer = (id: string) => {
-    setLayers((prev) => prev.filter((l) => l.id !== id));
-    if (selectedLayerId === id) setSelectedLayerId(null);
-  };
-
-  const duplicateLayer = (id: string) => {
-    const original = layers.find((l) => l.id === id);
-    if (!original) return;
-    const newId = Math.random().toString(36).substr(2, 9);
-    const cloned: DesignLayer = {
-      ...original,
-      id: newId,
-      x: original.x + 30,
-      y: original.y + 30,
-    };
-    setLayers((prev) => [...prev, clampLayerPosition(cloned)]);
-    setSelectedLayerId(newId);
   };
 
   const fitLayerToUv = useCallback(
@@ -2310,7 +2357,7 @@ export default function ProductCustomizer() {
                           : "hover:bg-muted text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      {category === "all" ? "All Categories" : category}
+                      {category}
                     </button>
                   ))}
                 </div>
@@ -2432,6 +2479,27 @@ export default function ProductCustomizer() {
                 </div>
               </div>
 
+              {/* Decor Actions */}
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="outline"
+                  onClick={addTextLayer}
+                  className="h-10 text-xs font-semibold"
+                >
+                  <Type className="mr-2 h-4 w-4" />
+                  Add Text
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setLayers([])}
+                  className="h-10 text-xs font-semibold text-red-500 hover:bg-red-50 hover:text-red-600"
+                  disabled={layers.length === 0}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Clear All
+                </Button>
+              </div>
+
               <div className="space-y-3">
                 <h3 className="text-xs font-semibold tracking-wider text-gray-400 uppercase">
                   Layers
@@ -2442,27 +2510,80 @@ export default function ProductCustomizer() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {layers.map((layer) => (
+                    {layers.map((layer, i) => (
                       <div
                         key={layer.id}
                         className="flex items-center gap-2 rounded-lg border border-gray-100 bg-white p-2 text-sm shadow-sm"
                       >
                         <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded bg-gray-100 text-xs">
                           {layer.type === "image" && (
+                            // eslint-disable-next-line @next/next/no-img-element
                             <img
                               src={layer.content}
+                              alt="Layer preview"
                               className="h-full w-full object-cover"
                             />
                           )}
                           {layer.type === "text" && "Aa"}
                         </div>
-                        <span className="flex-1 truncate">{layer.id}</span>
-                        <button
-                          onClick={() => removeLayer(layer.id)}
-                          className="text-red-400 hover:text-red-500"
+                        <span
+                          className={`flex-1 truncate ${layer.visible === false ? "opacity-50" : ""}`}
                         >
-                          ×
-                        </button>
+                          {layer.id}
+                        </span>
+
+                        <div className="flex items-center gap-1">
+                          {/* Toggle Visibility */}
+                          <button
+                            onClick={() => toggleLayerVisibility(layer.id)}
+                            className="p-1 hover:text-blue-500"
+                            title={layer.visible === false ? "Show" : "Hide"}
+                          >
+                            {layer.visible === false ? (
+                              <EyeOff className="h-3.5 w-3.5" />
+                            ) : (
+                              <Eye className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+
+                          {/* Move Up */}
+                          <button
+                            onClick={() => moveLayer(layer.id, "up")}
+                            className="p-1 hover:text-blue-500"
+                            disabled={i === 0}
+                            title="Move Up"
+                          >
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          </button>
+
+                          {/* Move Down */}
+                          <button
+                            onClick={() => moveLayer(layer.id, "down")}
+                            className="p-1 hover:text-blue-500"
+                            disabled={i === layers.length - 1}
+                            title="Move Down"
+                          >
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          </button>
+
+                          {/* Duplicate */}
+                          <button
+                            onClick={() => duplicateLayer(layer.id)}
+                            className="p-1 hover:text-blue-500"
+                            title="Duplicate"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+
+                          {/* Delete */}
+                          <button
+                            onClick={() => removeLayer(layer.id)}
+                            className="ml-1 text-red-400 hover:text-red-500"
+                            title="Remove"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -2591,6 +2712,7 @@ export default function ProductCustomizer() {
             powerPreference: "high-performance",
             antialias: true,
           }}
+          dpr={[1, 2]}
           frameloop="demand"
           onCreated={({ gl, scene }) => {
             // Use filmic tone mapping + sRGB output to better match DCC previews

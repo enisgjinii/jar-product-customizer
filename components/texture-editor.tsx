@@ -34,6 +34,7 @@ interface DesignLayer {
   color?: string;
   fontSize?: number;
   fontFamily?: string;
+  visible?: boolean;
 }
 
 interface TextureEditorProps {
@@ -91,7 +92,7 @@ export const TextureEditor = forwardRef<
       uvOverlayUrl,
       uvBounds,
       watermarkText = "Upload your images",
-      watermarkOpacity = 0.12,
+      watermarkOpacity = 0.4,
       showWatermarkOverlay = false,
     },
     ref,
@@ -213,16 +214,15 @@ export const TextureEditor = forwardRef<
             const watermarkLayer = watermarkLayerRef.current;
             if (uvLayer) uvLayer.visible(false);
             if (controlsLayer) controlsLayer.visible(false);
-            if (watermarkLayer) watermarkLayer.visible(false); // Hide watermark for export - should not appear in production
+            // Watemark should be visible in 3D model if active
 
-            // Export the stage (excluding watermark and controls)
+            // Export the stage (excluding controls)
             const canvas = stageRef.current.toCanvas({
               pixelRatio: 1,
               mimeType: "image/png",
             } as any);
             if (uvLayer) uvLayer.visible(true);
             if (controlsLayer) controlsLayer.visible(true);
-            if (watermarkLayer) watermarkLayer.visible(true); // Restore watermark visibility for editor
             onUpdateRef.current(canvas);
           }
         });
@@ -279,6 +279,7 @@ export const TextureEditor = forwardRef<
             scaleY={height / 1024}
           >
             {layers.map((layer, i) => {
+              if (layer.visible === false) return null;
               const isSelected = layer.id === selectedLayerId;
 
               // Layer props - NO draggable, we use 3D drag only
@@ -319,7 +320,7 @@ export const TextureEditor = forwardRef<
                     key={layer.id}
                     text={layer.content}
                     fontSize={layer.fontSize || 24}
-                    fontFamily={layer.fontFamily || "Arial"}
+                    fontFamily={layer.fontFamily || "Poppins, sans-serif"}
                     fontStyle="bold"
                     fill={layer.color || "black"}
                     align="center"
@@ -357,7 +358,7 @@ export const TextureEditor = forwardRef<
                       x={pos.x}
                       y={pos.y}
                       fontSize={28}
-                      fontFamily="Arial"
+                      fontFamily="Poppins, sans-serif"
                       fontStyle="bold"
                       fill="#000000"
                       align="left"
@@ -374,7 +375,7 @@ export const TextureEditor = forwardRef<
                   y={textLayout.y - textLayout.fontSizeMain * 0.6} // Offset to center vertically
                   offsetX={textLayout.width / 2} // Center align horizontally
                   width={textLayout.width}
-                  fontFamily="Arial"
+                  fontFamily="Poppins, sans-serif"
                   fontSize={textLayout.fontSizeMain}
                   fontStyle="bold"
                   align="center"
@@ -386,7 +387,7 @@ export const TextureEditor = forwardRef<
                   y={textLayout.y + textLayout.fontSizeMain * 0.6}
                   offsetX={textLayout.width / 2}
                   width={textLayout.width}
-                  fontFamily="Arial"
+                  fontFamily="Poppins, sans-serif"
                   fontSize={textLayout.fontSizeSub}
                   fontStyle="bold"
                   align="center"
