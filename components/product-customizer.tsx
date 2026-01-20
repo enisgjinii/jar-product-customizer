@@ -2231,7 +2231,6 @@ export default function ProductCustomizer() {
             <h2 className="text-lg font-bold tracking-tight text-gray-900">
               {currentStep.label}
             </h2>
-            <div className="h-1 w-6 rounded-full bg-purple-500" />
           </div>
 
           {/* COLOR STEP */}
@@ -2434,10 +2433,12 @@ export default function ProductCustomizer() {
                 {/* Dieline Preview Trigger */}
                 <button
                   type="button"
-                  onClick={() => setIsDielinePreviewOpen(true)}
-                  className="border-border/60 bg-muted/20 hover:bg-muted/35 hover:border-primary/40 flex w-full items-center gap-3 rounded-xl border px-3 py-3 transition-all"
+                  onClick={() => setIsDielinePreviewOpen(!isDielinePreviewOpen)}
+                  className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 transition-all ${isDielinePreviewOpen ? "bg-primary/10 border-primary/50 ring-primary/20 ring-1" : "border-border/60 bg-muted/20 hover:bg-muted/35 hover:border-primary/40"}`}
                 >
-                  <div className="bg-primary/10 text-primary flex h-8 w-8 items-center justify-center rounded-lg">
+                  <div
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg ${isDielinePreviewOpen ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary"}`}
+                  >
                     <Layers className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1 text-left">
@@ -2446,8 +2447,57 @@ export default function ProductCustomizer() {
                       View trim/bleed lines
                     </p>
                   </div>
-                  <ChevronRight className="text-muted-foreground h-4 w-4" />
+                  <ChevronRight
+                    className={`text-muted-foreground h-4 w-4 transition-transform ${isDielinePreviewOpen ? "rotate-90" : ""}`}
+                  />
                 </button>
+
+                {/* Inline Dieline Preview */}
+                {isDielinePreviewOpen && (
+                  <div className="border-border/50 bg-secondary/20 animate-in fade-in slide-in-from-top-2 mt-2 space-y-3 rounded-xl border p-3 duration-200">
+                    <div className="flex items-center justify-between">
+                      <p className="text-muted-foreground text-[10px] font-bold tracking-wider uppercase">
+                        Preview
+                      </p>
+                      <div className="flex gap-2">
+                        <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[9px]">
+                          {modelDims
+                            ? `${modelDims.x.toFixed(1)}×${modelDims.y.toFixed(1)}`
+                            : "—"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="border-border relative aspect-square w-full overflow-hidden rounded-lg border bg-white">
+                      {dielinePreviewUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={dielinePreviewUrl}
+                          alt="Dieline preview"
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <div className="flex h-full flex-col items-center justify-center p-4 text-center">
+                          <Loader2 className="text-muted-foreground mb-2 h-4 w-4 animate-spin" />
+                          <p className="text-muted-foreground text-[10px]">
+                            Generating...
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleDownloadDielinePreview}
+                      disabled={!dielinePreviewUrl}
+                      className="h-8 w-full text-xs"
+                    >
+                      <Download className="mr-2 h-3 w-3" />
+                      Download PNG
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -3362,191 +3412,6 @@ export default function ProductCustomizer() {
           </Card>
         </div>
       </div>
-
-      {/* Dieline Preview Panel */}
-      {isDielinePreviewOpen && (
-        <>
-          {/* Backdrop */}
-          <button
-            type="button"
-            aria-label="Close dieline preview"
-            onClick={() => setIsDielinePreviewOpen(false)}
-            className="fixed inset-0 z-[70] bg-black/40 backdrop-blur-[2px]"
-          />
-
-          {/* Desktop: right sidebar */}
-          <div className="fixed top-0 right-0 z-[80] hidden h-full w-[420px] max-w-[92vw] flex-col border-l border-white/10 bg-white/95 shadow-2xl backdrop-blur-xl md:flex dark:border-white/10 dark:bg-zinc-900/95">
-            <div className="flex items-center justify-between border-b border-black/10 p-4 dark:border-white/10">
-              <div>
-                <p className="text-sm font-semibold">Dieline Preview</p>
-                <p className="text-muted-foreground text-xs">
-                  Trim / Bleed / Safe
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsDielinePreviewOpen(false)}
-                className="hover:bg-muted flex h-9 w-9 items-center justify-center rounded-full"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4">
-              <div className="border-border/60 bg-muted/15 mb-4 rounded-2xl border p-4">
-                <p className="text-xs font-semibold">
-                  Dimensions (from 3D model)
-                </p>
-                <p className="text-muted-foreground mt-1 text-[11px]">
-                  Units are the model&apos;s native units.
-                </p>
-                <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
-                  <div className="bg-muted/20 rounded-xl p-3">
-                    <p className="text-muted-foreground text-[10px] font-semibold uppercase">
-                      Model (W×H×D)
-                    </p>
-                    <p className="mt-1 font-mono">
-                      {modelDims
-                        ? `${modelDims.x.toFixed(3)} × ${modelDims.y.toFixed(3)} × ${modelDims.z.toFixed(3)}`
-                        : "—"}
-                    </p>
-                  </div>
-                  <div className="bg-muted/20 rounded-xl p-3">
-                    <p className="text-muted-foreground text-[10px] font-semibold uppercase">
-                      Label Mesh (W×H×D)
-                    </p>
-                    <p className="mt-1 font-mono">
-                      {targetDims
-                        ? `${targetDims.size.x.toFixed(3)} × ${targetDims.size.y.toFixed(3)} × ${targetDims.size.z.toFixed(3)}`
-                        : "—"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-border/60 bg-muted/20 overflow-hidden rounded-2xl border">
-                <div className="aspect-square w-full bg-white">
-                  {dielinePreviewUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={dielinePreviewUrl}
-                      alt="Dieline preview"
-                      className="h-full w-full object-contain"
-                    />
-                  ) : (
-                    <div className="text-muted-foreground flex h-full items-center justify-center p-6 text-center text-sm">
-                      Add a layer or wait for the label texture to generate.
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                <Button
-                  variant="outline"
-                  onClick={handleDownloadDielinePreview}
-                  disabled={!dielinePreviewUrl}
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  Download PNG
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => setIsDielinePreviewOpen(false)}
-                >
-                  Close
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          {/* Mobile: bottom drawer */}
-          <div className="fixed right-0 bottom-0 left-0 z-[80] flex max-h-[82vh] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-xl md:hidden dark:border-white/10 dark:bg-zinc-900/95">
-            <div className="flex items-center justify-between border-b border-black/10 p-4 dark:border-white/10">
-              <div>
-                <p className="text-sm font-semibold">Dieline Preview</p>
-                <p className="text-muted-foreground text-xs">
-                  Trim / Bleed / Safe
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsDielinePreviewOpen(false)}
-                className="hover:bg-muted flex h-9 w-9 items-center justify-center rounded-full"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4">
-              <div className="border-border/60 bg-muted/15 mb-4 rounded-2xl border p-4">
-                <p className="text-xs font-semibold">
-                  Dimensions (from 3D model)
-                </p>
-                <p className="text-muted-foreground mt-1 text-[11px]">
-                  Units are the model&apos;s native units.
-                </p>
-                <div className="mt-3 grid grid-cols-1 gap-3 text-xs">
-                  <div className="bg-muted/20 rounded-xl p-3">
-                    <p className="text-muted-foreground text-[10px] font-semibold uppercase">
-                      Model (W×H×D)
-                    </p>
-                    <p className="mt-1 font-mono">
-                      {modelDims
-                        ? `${modelDims.x.toFixed(3)} × ${modelDims.y.toFixed(3)} × ${modelDims.z.toFixed(3)}`
-                        : "—"}
-                    </p>
-                  </div>
-                  <div className="bg-muted/20 rounded-xl p-3">
-                    <p className="text-muted-foreground text-[10px] font-semibold uppercase">
-                      Label Mesh (W×H×D)
-                    </p>
-                    <p className="mt-1 font-mono">
-                      {targetDims
-                        ? `${targetDims.size.x.toFixed(3)} × ${targetDims.size.y.toFixed(3)} × ${targetDims.size.z.toFixed(3)}`
-                        : "—"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-border/60 bg-muted/20 overflow-hidden rounded-2xl border">
-                <div className="aspect-square w-full bg-white">
-                  {dielinePreviewUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={dielinePreviewUrl}
-                      alt="Dieline preview"
-                      className="h-full w-full object-contain"
-                    />
-                  ) : (
-                    <div className="text-muted-foreground flex h-full items-center justify-center p-6 text-center text-sm">
-                      Add a layer or wait for the label texture to generate.
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 gap-3">
-                <Button
-                  variant="outline"
-                  onClick={handleDownloadDielinePreview}
-                  disabled={!dielinePreviewUrl}
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  Download PNG
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => setIsDielinePreviewOpen(false)}
-                >
-                  Close
-                </Button>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
 
       {/* Hidden Texture Editor for generating canvas */}
       <div className="pointer-events-none absolute top-0 left-0 h-0 w-0 overflow-hidden opacity-0">
