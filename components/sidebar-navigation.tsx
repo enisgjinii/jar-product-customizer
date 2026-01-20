@@ -26,7 +26,7 @@ export function SidebarNavigation({
   onStepChange,
 }: SidebarNavigationProps) {
   return (
-    <aside className="fixed top-0 left-0 z-40 flex h-full w-20 flex-col items-center border-r border-gray-100 bg-white py-8 shadow-sm">
+    <aside className="fixed top-6 left-4 z-40 flex h-auto w-20 flex-col items-center rounded-2xl border border-gray-100 bg-white/95 py-6 shadow-xl backdrop-blur-sm">
       <div className="flex flex-col gap-6">
         {sidebarItems.map((item) => {
           const Icon = item.icon;
@@ -45,11 +45,7 @@ export function SidebarNavigation({
               <div className="relative">
                 <Icon
                   className={`h-6 w-6 transition-transform duration-300 ${isActive ? "scale-110" : "group-hover:scale-110"}`}
-                  strokeWidth={1.5}
                 />
-                {isActive && (
-                  <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-purple-600 ring-2 ring-white" />
-                )}
               </div>
               <span
                 className={`text-[10px] font-medium transition-colors ${isActive ? "text-purple-700" : "text-gray-400 group-hover:text-gray-600"}`}

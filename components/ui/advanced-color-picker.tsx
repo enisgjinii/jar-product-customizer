@@ -195,7 +195,7 @@ export function AdvancedColorPicker({
   const [colorHistory, setColorHistory] = useState<string[]>([]);
   const [savedColors, setSavedColors] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
-  const [mode, setMode] = useState<"picker" | "palettes" | "saved">("picker");
+  const [mode, setMode] = useState<"picker" | "presets" | "saved">("picker");
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const rgb = useMemo(() => hexToRgb(value), [value]);
@@ -329,216 +329,138 @@ export function AdvancedColorPicker({
   };
 
   return (
-    <div className="from-background to-secondary/30 border-border/50 space-y-6 rounded-xl border bg-gradient-to-br p-4">
-      {/* Header */}
-      <div className="space-y-2">
-        <Label className="flex items-center gap-2 text-base font-bold">
-          <div
-            className="border-border/50 h-8 w-8 rounded-lg border-2"
-            style={{ backgroundColor: value }}
-          />
-          {label}
-          <span className="bg-muted rounded px-2 py-0.5 font-mono text-xs">
-            {value}
-          </span>
-        </Label>
-        <p className="text-muted-foreground text-xs">{getColorName(value)}</p>
-      </div>
-
-      {/* Mode Selector */}
-      <div className="flex flex-wrap gap-2">
-        {["picker", "palettes", "saved"].map((m) => (
-          <Button
+    <div className="space-y-4">
+      {/* Compact Mode Tabs */}
+      <div className="bg-muted/50 flex rounded-xl p-1">
+        {["picker", "presets", "saved"].map((m) => (
+          <button
             key={m}
-            variant={mode === m ? "default" : "outline"}
-            size="sm"
-            onClick={() => setMode(m as typeof mode)}
-            className="text-xs"
+            onClick={() => setMode(m as any)}
+            className={`flex-1 rounded-lg py-1.5 text-xs font-medium transition-all ${
+              mode === m
+                ? "text-primary bg-white shadow-sm ring-1 ring-black/5"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
           >
             {m.charAt(0).toUpperCase() + m.slice(1)}
-          </Button>
+          </button>
         ))}
       </div>
 
-      {/* Color Picker Mode */}
+      {/* Picker Mode */}
       {mode === "picker" && (
         <div className="space-y-4">
-          {/* Native Color Input */}
-          <div>
-            <Label className="mb-2 block text-xs font-medium">
-              Color Picker
-            </Label>
-            <input
-              type="color"
-              value={value}
-              onChange={(e) => onChange(e.target.value)}
-              className="border-border h-12 w-full cursor-pointer rounded-lg border"
-            />
-          </div>
-
-          {/* Hex Input */}
-          <div>
-            <Label
-              htmlFor="hex-input"
-              className="mb-2 block text-xs font-medium"
-            >
-              Hex Value
-            </Label>
-            <div className="flex gap-2">
-              <Input
-                id="hex-input"
-                type="text"
-                value={value}
-                onChange={(e) => {
-                  const hex = e.target.value;
-                  if (/^#[0-9A-F]{6}$/i.test(hex)) {
-                    onChange(hex);
-                  }
-                }}
-                className="font-mono text-sm"
-                placeholder="#000000"
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleCopyColor}
-                className="px-3"
+          <div className="flex items-start gap-4">
+            {/* Main Color Trigger */}
+            <div className="group relative shrink-0">
+              <div
+                className="ring-border h-14 w-14 overflow-hidden rounded-full border-4 border-white shadow-md ring-1 transition-transform group-hover:scale-105"
+                style={{ backgroundColor: value }}
               >
-                {copied ? (
-                  <Check className="h-4 w-4 text-green-500" />
-                ) : (
-                  <Copy className="h-4 w-4" />
-                )}
-              </Button>
+                <input
+                  type="color"
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+              </div>
+            </div>
+
+            {/* Color Info & Actions */}
+            <div className="flex-1 space-y-2">
+              <div>
+                <p className="text-foreground text-xs font-semibold">
+                  {getColorName(value)}
+                </p>
+                <p className="text-muted-foreground text-[10px]">
+                  Selected Color
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Input
+                    value={value.toUpperCase()}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (/^#[0-9A-F]*$/i.test(v)) onChange(v);
+                    }}
+                    className="h-8 pr-8 font-mono text-xs uppercase"
+                    maxLength={7}
+                  />
+                  <div
+                    className="absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 rounded-full border border-black/10"
+                    style={{ backgroundColor: value }}
+                  />
+                </div>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  className="h-8 w-8 shrink-0"
+                  onClick={handleCopyColor}
+                >
+                  {copied ? (
+                    <Check className="h-3 w-3 text-green-500" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                </Button>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  className={`h-8 w-8 shrink-0 ${savedColors.includes(value) ? "bg-red-50 text-red-500 hover:text-red-600" : ""}`}
+                  onClick={handleSaveColor}
+                >
+                  <Heart
+                    className={`h-3 w-3 ${savedColors.includes(value) ? "fill-current" : ""}`}
+                  />
+                </Button>
+              </div>
             </div>
           </div>
 
-          {/* RGB Sliders */}
-          <div className="space-y-3 border-t pt-4">
-            <button
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              className="text-primary text-xs font-medium hover:underline"
-            >
-              {showAdvanced ? "Hide" : "Show"} RGB/HSL
-            </button>
-
-            {showAdvanced && (
-              <div className="space-y-3">
-                {/* RGB */}
-                <div className="grid grid-cols-3 gap-3">
-                  {(["r", "g", "b"] as const).map((channel) => (
-                    <div key={channel}>
-                      <div className="mb-1 flex items-center justify-between">
-                        <Label className="text-xs font-medium uppercase">
-                          {channel}
-                        </Label>
-                        <span className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">
-                          {rgb[channel]}
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min="0"
-                        max="255"
-                        value={rgb[channel]}
-                        onChange={(e) =>
-                          handleRgbChange(channel, parseInt(e.target.value))
-                        }
-                        className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-gradient-to-r from-black to-white"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                {/* HSL */}
-                <div className="grid grid-cols-3 gap-3 border-t pt-3">
-                  {(["h", "s", "l"] as const).map((channel) => (
-                    <div key={channel}>
-                      <div className="mb-1 flex items-center justify-between">
-                        <Label className="text-xs font-medium uppercase">
-                          {channel}
-                        </Label>
-                        <span className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">
-                          {hsl[channel]}°
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min="0"
-                        max={channel === "h" ? 360 : 100}
-                        value={hsl[channel]}
-                        onChange={(e) =>
-                          handleHslChange(channel, parseInt(e.target.value))
-                        }
-                        className="h-2 w-full cursor-pointer appearance-none rounded-lg"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Color Harmony */}
-          <div className="space-y-2 border-t pt-4">
-            <p className="text-xs font-medium">Color Harmony</p>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                onClick={() => onChange(value)}
-                title="Primary"
-                className="border-border hover:border-primary h-10 rounded-lg border transition"
-                style={{ backgroundColor: value }}
-              />
+          {/* Compact Harmony */}
+          <div className="pt-2">
+            <p className="text-muted-foreground mb-2 text-center text-[10px] font-medium tracking-widest uppercase">
+              Harmonies
+            </p>
+            <div className="flex justify-center gap-1.5">
               <button
                 onClick={() => onChange(complementary)}
-                title="Complementary"
-                className="border-border hover:border-primary h-10 rounded-lg border transition"
+                className="h-6 w-6 rounded-full border border-black/5 shadow-sm transition hover:scale-110 disabled:opacity-50"
                 style={{ backgroundColor: complementary }}
+                title="Complementary"
               />
-              {analogous.map((color, idx) => (
+              {analogous.map((c, i) => (
                 <button
-                  key={idx}
-                  onClick={() => onChange(color)}
+                  key={i}
+                  onClick={() => onChange(c)}
+                  className="h-6 w-6 rounded-full border border-black/5 shadow-sm transition hover:scale-110"
+                  style={{ backgroundColor: c }}
                   title="Analogous"
-                  className="border-border hover:border-primary h-10 rounded-lg border transition"
-                  style={{ backgroundColor: color }}
                 />
               ))}
             </div>
           </div>
-
-          {/* Save Color */}
-          <Button
-            onClick={handleSaveColor}
-            variant="outline"
-            className="w-full text-xs"
-          >
-            <Heart className="mr-2 h-3 w-3" />
-            Save Color
-          </Button>
         </div>
       )}
 
-      {/* Palettes Mode */}
-      {mode === "palettes" && (
-        <div className="space-y-4">
-          {Object.entries(colorPresets).map(([paletteName, colors]) => (
-            <div key={paletteName}>
-              <p className="text-muted-foreground mb-2 text-xs font-medium capitalize">
-                {paletteName}
+      {/* Presets Mode */}
+      {mode === "presets" && (
+        <div className="max-h-[300px] space-y-4 overflow-y-auto pr-1">
+          {Object.entries(colorPresets).map(([name, colors]) => (
+            <div key={name}>
+              <p className="text-muted-foreground mb-2 text-[10px] font-bold tracking-wider uppercase">
+                {name}
               </p>
-              <div className="grid grid-cols-4 gap-2">
-                {colors.map((color, idx) => (
+              <div className="grid grid-cols-5 gap-2">
+                {colors.map((c) => (
                   <button
-                    key={`${paletteName}-${color}-${idx}`}
-                    onClick={() => onChange(color)}
-                    className={`h-10 rounded-lg border-2 transition-all ${
-                      value === color
-                        ? "border-primary ring-primary/50 ring-2"
-                        : "border-border hover:border-primary/50"
-                    }`}
-                    style={{ backgroundColor: color }}
-                    title={color}
+                    key={c}
+                    onClick={() => onChange(c)}
+                    className="focus:ring-primary aspect-square rounded-lg border border-black/5 shadow-sm transition hover:scale-110 hover:shadow-md focus:ring-2 focus:ring-offset-1 focus:outline-hidden"
+                    style={{ backgroundColor: c }}
+                    title={c}
                   />
                 ))}
               </div>
@@ -547,57 +469,73 @@ export function AdvancedColorPicker({
         </div>
       )}
 
-      {/* Saved Colors Mode */}
+      {/* Saved & Recent Mode */}
       {mode === "saved" && (
         <div className="space-y-4">
-          {savedColors.length > 0 ? (
-            <div className="grid grid-cols-4 gap-2">
-              {savedColors.map((color) => (
-                <div key={color} className="group relative">
-                  <button
-                    onClick={() => onChange(color)}
-                    className={`h-10 w-full rounded-lg border-2 transition-all ${
-                      value === color
-                        ? "border-primary ring-primary/50 ring-2"
-                        : "border-border hover:border-primary/50"
-                    }`}
-                    style={{ backgroundColor: color }}
-                    title={color}
-                  />
-                  <button
-                    onClick={() => handleRemoveSavedColor(color)}
-                    className="bg-destructive absolute -top-2 -right-2 rounded-full p-1 text-white opacity-0 transition group-hover:opacity-100"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-              ))}
+          {savedColors.length > 0 && (
+            <div>
+              <p className="text-muted-foreground mb-2 text-[10px] font-bold tracking-wider uppercase">
+                Saved
+              </p>
+              <div className="grid grid-cols-5 gap-2">
+                {savedColors.map((c) => (
+                  <div key={c} className="group relative">
+                    <button
+                      onClick={() => onChange(c)}
+                      className="aspect-square w-full rounded-lg border border-black/5 shadow-sm transition hover:scale-105"
+                      style={{ backgroundColor: c }}
+                    />
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRemoveSavedColor(c);
+                      }}
+                      className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-white opacity-0 shadow-sm transition group-hover:opacity-100 hover:bg-red-600"
+                    >
+                      <Trash2 className="h-2 w-2" />
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
-          ) : (
-            <p className="text-muted-foreground py-8 text-center text-xs">
-              No saved colors yet. Save colors from the picker to see them here.
-            </p>
           )}
-        </div>
-      )}
 
-      {/* Color History */}
-      {colorHistory.length > 0 && (
-        <div className="space-y-2 border-t pt-4">
-          <p className="text-muted-foreground text-xs font-medium">
-            Recent Colors
-          </p>
-          <div className="flex flex-wrap gap-1">
-            {colorHistory.slice(0, 6).map((color) => (
-              <button
-                key={color}
-                onClick={() => onChange(color)}
-                className="border-border ring-primary h-6 w-6 rounded border transition hover:ring-2"
-                style={{ backgroundColor: color }}
-                title={color}
-              />
-            ))}
-          </div>
+          {colorHistory.length > 0 && (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-muted-foreground text-[10px] font-bold tracking-wider uppercase">
+                  Recent
+                </p>
+                <button
+                  onClick={() => {
+                    setColorHistory([]);
+                    localStorage.removeItem("colorHistory");
+                  }}
+                  className="text-muted-foreground flex items-center gap-1 text-[9px] hover:text-red-500"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="grid grid-cols-6 gap-1.5">
+                {colorHistory.slice(0, 12).map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => onChange(c)}
+                    className="aspect-square rounded-md border border-black/5 shadow-xs transition hover:scale-110"
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {savedColors.length === 0 && colorHistory.length === 0 && (
+            <div className="py-8 text-center">
+              <p className="text-muted-foreground text-xs">
+                No saved or recent colors.
+              </p>
+            </div>
+          )}
         </div>
       )}
     </div>

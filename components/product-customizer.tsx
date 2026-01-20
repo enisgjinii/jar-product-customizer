@@ -2241,9 +2241,6 @@ export default function ProductCustomizer() {
                 value={customization.color}
                 onChange={(color) => updateCustomization({ color })}
               />
-              <ColorHistory
-                onColorSelect={(color) => updateCustomization({ color })}
-              />
             </div>
           )}
 
