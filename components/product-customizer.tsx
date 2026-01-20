@@ -82,12 +82,13 @@ import { ColorRecommender } from "@/components/ui/color-recommender";
 import { GradientPicker } from "@/components/ui/gradient-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ModeToggle } from "@/components/ui/mode-toggle";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { MockupLayout } from "@/components/mockup-layout";
 import { TextureEditor } from "@/components/texture-editor";
+import { UploadSettingsPanel } from "@/components/upload-settings-panel";
 
 import { formatPrice, getCurrencyData } from "@/lib/currency";
 import { applyDielineOverlay } from "@/lib/dieline";
@@ -119,8 +120,8 @@ interface CustomizationState {
 }
 
 type CustomizationUpdater =
-  | CustomizationState
-  | ((prev: CustomizationState) => CustomizationState);
+  | Partial<CustomizationState>
+  | ((prev: CustomizationState) => Partial<CustomizationState>);
 
 interface MeshInfo {
   id: string;
@@ -1365,13 +1366,25 @@ export default function ProductCustomizer() {
       setIsGlobalMaterialOverrideActive(true);
     }
 
-    setCustomization((prev) =>
-      typeof updater === "function"
-        ? (updater as (prevState: CustomizationState) => CustomizationState)(
-            prev,
-          )
-        : updater,
-    );
+    setCustomization((prev) => {
+      const updates =
+        typeof updater === "function"
+          ? (
+              updater as (
+                prevState: CustomizationState,
+              ) => Partial<CustomizationState>
+            )(prev)
+          : updater;
+      return { ...prev, ...updates } as CustomizationState;
+    });
+  };
+
+  const PRESET_COLORS = COLOR_OPTIONS.map((c) => c.hex);
+
+  const addToPalette = (color: string) => {
+    const newPalette = [...customPalette, { name: "Custom", hex: color }];
+    setCustomPalette(newPalette);
+    localStorage.setItem("customColorPalette", JSON.stringify(newPalette));
   };
 
   // Layers State
@@ -1384,18 +1397,6 @@ export default function ProductCustomizer() {
   const [locale, setLocale] = useState("en-US");
   const [autoRotate, setAutoRotate] = useState(false);
   const [stepIndex, setStepIndex] = useState(0); // Current step index (0 = color, 1 = material, etc.)
-  const [showMenu, setShowMenu] = useState(false);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-
-  const scrollModels = (direction: "left" | "right") => {
-    if (scrollContainerRef.current) {
-      const scrollAmount = 300;
-      scrollContainerRef.current.scrollBy({
-        left: direction === "left" ? -scrollAmount : scrollAmount,
-        behavior: "smooth",
-      });
-    }
-  };
 
   const STEPS = [
     { id: "color", label: "Color" },
@@ -1406,8 +1407,6 @@ export default function ProductCustomizer() {
   ];
 
   const currentStep = STEPS[stepIndex];
-  const nextStep = () => setStepIndex((i) => Math.min(i + 1, STEPS.length - 1));
-  const prevStep = () => setStepIndex((i) => Math.max(i - 1, 0));
   const [customPalette, setCustomPalette] = useState<
     Array<{ name: string; hex: string; isFavorite?: boolean }>
   >([]);
@@ -1415,32 +1414,6 @@ export default function ProductCustomizer() {
   const [liveRates, setLiveRates] = useState<
     Record<string, string | undefined>
   >({});
-
-  useEffect(() => {
-    if (showMenu) {
-      const currencies = [
-        "EUR",
-        "GBP",
-        "JPY",
-        "CAD",
-        "AUD",
-        "CHF",
-        "CNY",
-        "INR",
-        "SGD",
-        "KRW",
-      ];
-      Promise.all(currencies.map((c) => getLiveCurrencyRate(1, c))).then(
-        (results) => {
-          const newRates: Record<string, string | undefined> = {};
-          currencies.forEach((c, i) => {
-            newRates[c] = results[i] || undefined;
-          });
-          setLiveRates(newRates);
-        },
-      );
-    }
-  }, [showMenu, basePrice]);
 
   // Auto-Save Effect
   useEffect(() => {
@@ -2246,32 +2219,246 @@ export default function ProductCustomizer() {
   };
 
   return (
-    <div className="bg-background flex min-h-[100svh] min-w-[100svw] flex-col overflow-hidden">
-      <div className="absolute top-[calc(0.75rem+env(safe-area-inset-top))] left-[calc(0.75rem+env(safe-area-inset-left))] z-50 flex items-center gap-2">
-        <div className="bg-card/50 border-border/50 flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border shadow-sm backdrop-blur-md transition-transform duration-300 hover:scale-105 sm:h-10 sm:w-10">
-          <NextImage
-            src="/icon.png"
-            alt="Logo"
-            width={32}
-            height={32}
-            className="h-8 w-auto min-w-8 object-contain"
-            priority
-          />
+    <MockupLayout
+      activeStep={currentStep.id}
+      onStepChange={(id) => {
+        const idx = STEPS.findIndex((s) => s.id === id);
+        if (idx !== -1) setStepIndex(idx);
+      }}
+      leftPanel={
+        <div className="space-y-6">
+          <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+            <h2 className="text-lg font-bold tracking-tight text-gray-900">
+              {currentStep.label}
+            </h2>
+            <div className="h-1 w-6 rounded-full bg-purple-500" />
+          </div>
+
+          {/* COLOR STEP */}
+          {currentStep.id === "color" && (
+            <div className="space-y-6">
+              <AdvancedColorPicker
+                value={customization.color}
+                onChange={(color) => updateCustomization({ color })}
+              />
+              <ColorHistory
+                onColorSelect={(color) => updateCustomization({ color })}
+              />
+            </div>
+          )}
+
+          {/* MATERIAL STEP */}
+          {currentStep.id === "material" && (
+            <div className="grid grid-cols-2 gap-3">
+              {MATERIALS.map((mat) => (
+                <button
+                  key={mat.id}
+                  onClick={() => updateCustomization({ material: mat.id })}
+                  className={`group relative flex flex-col items-center gap-3 rounded-xl border-2 p-3 transition-all ${
+                    customization.material === mat.id
+                      ? "border-purple-600 bg-purple-50"
+                      : "border-gray-100 bg-white hover:border-purple-200"
+                  }`}
+                >
+                  <div
+                    className="h-10 w-10 rounded-full shadow-sm ring-1 ring-black/5"
+                    style={{
+                      background:
+                        mat.metalness > 0.5
+                          ? "linear-gradient(135deg, #eee 0%, #999 50%, #eee 100%)"
+                          : mat.roughness > 0.5
+                            ? "#e5e5e5"
+                            : "#fff",
+                    }}
+                  />
+                  <span
+                    className={`text-[10px] font-medium ${
+                      customization.material === mat.id
+                        ? "text-purple-700"
+                        : "text-gray-600"
+                    }`}
+                  >
+                    {mat.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* MODELS STEP */}
+          {currentStep.id === "models" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {availableCategoryFilters.map((category) => (
+                  <button
+                    key={category}
+                    onClick={() => setModelCategoryFilter(category)}
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                      modelCategoryFilter === category
+                        ? "bg-purple-100 text-purple-700"
+                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    }`}
+                  >
+                    {category === "all" ? "All" : category}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {displayModels.map((m) => (
+                  <button
+                    key={m.path}
+                    onClick={() => {
+                      setModelUrl(m.path);
+                      setCurrentCategory(m.categoryName);
+                    }}
+                    className={`group relative flex flex-col items-center gap-2 rounded-xl border-2 p-3 transition-all ${
+                      modelUrl === m.path
+                        ? "border-purple-600 bg-purple-50"
+                        : "border-gray-100 bg-white hover:border-purple-200"
+                    }`}
+                  >
+                    <div className="rounded-full bg-purple-100/50 p-2 text-purple-600">
+                      <Box className="h-5 w-5" />
+                    </div>
+                    <span
+                      className={`text-[10px] font-medium ${
+                        modelUrl === m.path
+                          ? "text-purple-700"
+                          : "text-gray-600"
+                      }`}
+                    >
+                      {m.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* DECOR / UPLOAD STEP */}
+          {currentStep.id === "decor" && (
+            <div className="space-y-6">
+              <div className="group relative overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-8 text-center transition-all hover:border-purple-400 hover:bg-purple-50/10">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                  id="image-upload-sidebar"
+                />
+                <div className="flex flex-col items-center gap-3">
+                  <div className="rounded-full bg-white p-3 shadow-sm ring-1 ring-gray-100 transition-transform group-hover:scale-110">
+                    <Upload className="h-6 w-6 text-purple-600" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-gray-900">
+                      Upload Image
+                    </p>
+                    <p className="text-xs text-gray-500">PNG, JPG supported</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="text-xs font-semibold tracking-wider text-gray-400 uppercase">
+                  Layers
+                </h3>
+                {layers.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-gray-200 p-4 text-center text-xs text-gray-400">
+                    No layers added yet
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {layers.map((layer) => (
+                      <div
+                        key={layer.id}
+                        className="flex items-center gap-2 rounded-lg border border-gray-100 bg-white p-2 text-sm shadow-sm"
+                      >
+                        <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded bg-gray-100 text-xs">
+                          {layer.type === "image" && (
+                            <img
+                              src={layer.content}
+                              className="h-full w-full object-cover"
+                            />
+                          )}
+                          {layer.type === "text" && "Aa"}
+                        </div>
+                        <span className="flex-1 truncate">{layer.id}</span>
+                        <button
+                          onClick={() => removeLayer(layer.id)}
+                          className="text-red-400 hover:text-red-500"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* EXPORT STEP */}
+          {currentStep.id === "export" && (
+            <div className="space-y-3">
+              <p className="text-muted-foreground text-center text-xs">
+                Export your finished design
+              </p>
+              <div className="space-y-3">
+                <Button
+                  onClick={handleExportImage}
+                  variant="outline"
+                  className="h-10 w-full rounded-xl"
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  4K Image
+                </Button>
+                <Button
+                  onClick={handleExportVideo}
+                  variant="outline"
+                  className="h-10 w-full rounded-xl"
+                >
+                  <Video className="mr-2 h-4 w-4" />
+                  360° Video
+                </Button>
+                <Button
+                  onClick={handleAddToCart}
+                  disabled={isAddingToCart}
+                  className="h-12 w-full rounded-xl bg-purple-600 text-white shadow-lg shadow-purple-200 hover:bg-purple-700"
+                >
+                  {isAddingToCart ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <ShoppingCart className="mr-2 h-4 w-4" />
+                  )}
+                  Add to Cart
+                </Button>
+
+                {/* Dieline Preview Trigger */}
+                <button
+                  type="button"
+                  onClick={() => setIsDielinePreviewOpen(true)}
+                  className="border-border/60 bg-muted/20 hover:bg-muted/35 hover:border-primary/40 flex w-full items-center gap-3 rounded-xl border px-3 py-3 transition-all"
+                >
+                  <div className="bg-primary/10 text-primary flex h-8 w-8 items-center justify-center rounded-lg">
+                    <Layers className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1 text-left">
+                    <p className="text-xs font-semibold">Dieline Preview</p>
+                    <p className="text-muted-foreground truncate text-[10px]">
+                      View trim/bleed lines
+                    </p>
+                  </div>
+                  <ChevronRight className="text-muted-foreground h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-        <ModeToggle />
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={handleShare}
-          className="bg-background/80 hover:bg-background/90 border-border/50 h-9 w-9 rounded-full shadow-md backdrop-blur-sm sm:h-10 sm:w-10"
-        >
-          <Share2 className="h-[1.2rem] w-[1.2rem]" />
-          <span className="sr-only">Share Design</span>
-        </Button>
-      </div>
-      {/* 3D Viewer - Full Screen */}
-      <div className="from-muted/50 to-muted relative h-full min-h-0 flex-1 basis-0 bg-gradient-to-b pb-[calc(8rem+env(safe-area-inset-bottom))] sm:pb-32">
-        <div className="from-background/50 via-background/20 pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] to-transparent" />
+      }
+    >
+      {/* 3D Viewer Area with Floating Controls */}
+      <div className="relative h-full w-full">
         <Canvas
           className="absolute inset-0 h-full w-full"
           shadows
@@ -3179,599 +3366,6 @@ export default function ProductCustomizer() {
         </div>
       </div>
 
-      {/* Floating Wizard Navigation */}
-      <div className="bg-card/95 border-border/50 fixed right-2 bottom-2 left-2 z-40 overflow-hidden rounded-2xl border pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-xl sm:right-4 sm:bottom-4 sm:left-4 md:right-8 md:left-8 lg:right-16 lg:left-16">
-        {/* Step Content Row */}
-        <div className="border-border/20 border-b px-3 py-3 sm:px-4 sm:py-4 md:px-6">
-          {/* COLOR STEP */}
-          {currentStep.id === "color" && (
-            <div className="space-y-3">
-              <p className="text-muted-foreground text-center text-xs">
-                Select a color for your product
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2 md:gap-3">
-                {COLOR_OPTIONS.map((c) => (
-                  <button
-                    key={c.hex}
-                    onClick={() =>
-                      updateCustomization(
-                        (p) => ({ ...p, color: c.hex, useGradient: false }),
-                        { activateOverride: true },
-                      )
-                    }
-                    className={`h-8 w-8 shrink-0 rounded-full border-2 transition-all hover:scale-110 md:h-10 md:w-10 ${customization.color === c.hex ? "border-foreground ring-foreground/20 scale-110 ring-2" : "border-border/30"}`}
-                    style={{ backgroundColor: c.hex }}
-                    title={c.name}
-                  />
-                ))}
-              </div>
-              <p className="text-center text-xs font-medium">
-                {COLOR_OPTIONS.find((c) => c.hex === customization.color)
-                  ?.name || "Custom"}
-              </p>
-            </div>
-          )}
-
-          {/* MATERIAL STEP */}
-          {currentStep.id === "material" && (
-            <div className="space-y-3">
-              <p className="text-muted-foreground text-center text-xs">
-                Select a finish
-              </p>
-              <div className="scrollbar-hide mx-auto flex max-w-full snap-x items-center justify-center gap-2 overflow-x-auto px-1 pb-2">
-                {MATERIALS.map((mat) => (
-                  <button
-                    key={mat.id}
-                    onClick={() =>
-                      updateCustomization(
-                        (p) => ({
-                          ...p,
-                          material: mat.id,
-                          roughness: mat.roughness,
-                          metalness: mat.metalness,
-                        }),
-                        { activateOverride: true },
-                      )
-                    }
-                    className={`flex min-w-[80px] shrink-0 snap-start flex-col items-center gap-2 rounded-2xl border-2 px-4 py-3 transition-all ${
-                      customization.material === mat.id
-                        ? "border-primary bg-primary/5 scale-105 shadow-sm"
-                        : "hover:bg-muted/50 border-transparent"
-                    }`}
-                  >
-                    <div
-                      className={`h-8 w-8 rounded-full border shadow-sm ${
-                        customization.material === mat.id
-                          ? "ring-primary ring-2 ring-offset-2"
-                          : ""
-                      }`}
-                      style={{
-                        background:
-                          mat.metalness > 0.5
-                            ? `linear-gradient(135deg, #eee 0%, #999 50%, #eee 100%)`
-                            : mat.roughness > 0.5
-                              ? "#e5e5e5"
-                              : `linear-gradient(135deg, #fff 0%, #f0f0f0 100%)`,
-                        filter:
-                          mat.roughness > 0.5
-                            ? "contrast(0.9)"
-                            : "contrast(1.1)",
-                      }}
-                    />
-                    <span
-                      className={`text-[10px] whitespace-nowrap ${customization.material === mat.id ? "font-bold" : "text-muted-foreground"}`}
-                    >
-                      {mat.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* MODELS STEP */}
-          {currentStep.id === "models" && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between px-2">
-                <p className="text-muted-foreground text-xs font-medium">
-                  Choose a model
-                </p>
-                <span className="bg-secondary text-secondary-foreground rounded-full px-2 py-1 text-[10px] font-bold">
-                  {displayModels.length} Models
-                </span>
-              </div>
-
-              <div className="scrollbar-hide -mx-2 flex max-w-full items-center gap-2 overflow-x-auto px-2 pb-1">
-                {availableCategoryFilters.map((category) => {
-                  const label = category === "all" ? "All" : category;
-                  const count =
-                    category === "all"
-                      ? allModelsWithCategory.length
-                      : (filteredCategories.find((c) => c.name === category)
-                          ?.models.length ?? 0);
-
-                  return (
-                    <button
-                      key={category}
-                      onClick={() => {
-                        setModelCategoryFilter(category);
-                        scrollContainerRef.current?.scrollTo({
-                          left: 0,
-                          behavior: "smooth",
-                        });
-                      }}
-                      className={`flex items-center gap-1 rounded-full border px-3 py-1 text-[10px] font-semibold tracking-wide uppercase transition-all ${
-                        modelCategoryFilter === category
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-border/60 text-muted-foreground hover:bg-muted/40"
-                      }`}
-                    >
-                      <span>{label}</span>
-                      <span className="text-[9px] opacity-70">{count}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="group/scroller relative">
-                {/* Left Scroll Button */}
-                <button
-                  onClick={() => scrollModels("left")}
-                  className="bg-background/80 border-border absolute top-1/2 left-0 z-10 -ml-3 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-opacity group-hover/scroller:opacity-100 disabled:opacity-0 md:-ml-4"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-
-                <div
-                  ref={scrollContainerRef}
-                  className="scrollbar-hide -mx-2 mx-auto flex max-w-full snap-x snap-mandatory items-center justify-center gap-2 overflow-x-auto scroll-smooth px-2 py-2 md:gap-3"
-                >
-                  {modelCategories.length === 0
-                    ? Array.from({ length: 6 }).map((_, i) => (
-                        <div
-                          key={i}
-                          className="flex min-w-[80px] shrink-0 snap-start flex-col items-center gap-2 px-3 py-3 md:min-w-[100px]"
-                        >
-                          <Skeleton className="h-10 w-10 rounded-full md:h-12 md:w-12" />
-                          <Skeleton className="h-2 w-16 rounded-full" />
-                        </div>
-                      ))
-                    : displayModels.map((m) => (
-                        <button
-                          key={m.path}
-                          onClick={() => {
-                            setModelUrl(m.path);
-                            setCurrentCategory(m.categoryName);
-                          }}
-                          className={`group flex min-w-[80px] shrink-0 snap-start flex-col items-center gap-2 rounded-2xl border-2 px-3 py-3 transition-all md:min-w-[100px] ${modelUrl === m.path ? "border-primary bg-primary/5 scale-105 shadow-sm" : "hover:bg-muted/50 border-transparent"}`}
-                        >
-                          <div
-                            className={`rounded-full p-2 ${modelUrl === m.path ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground group-hover:text-foreground"}`}
-                          >
-                            <Box className="h-5 w-5 md:h-6 md:w-6" />
-                          </div>
-                          <span
-                            className={`text-[9px] whitespace-nowrap md:text-[10px] ${modelUrl === m.path ? "text-foreground font-bold" : "text-muted-foreground"}`}
-                          >
-                            {m.name}
-                          </span>
-                        </button>
-                      ))}
-                </div>
-
-                {/* Right Scroll Button */}
-                <button
-                  onClick={() => scrollModels("right")}
-                  className="bg-background/80 border-border absolute top-1/2 right-0 z-10 -mr-3 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-opacity group-hover/scroller:opacity-100 md:-mr-4"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* DECOR STEP */}
-          {currentStep.id === "decor" && (
-            <div className="space-y-3">
-              {/* Layer Selection / Add New */}
-              {!selectedLayerId ? (
-                <div className="space-y-3">
-                  <p className="text-muted-foreground text-center text-xs">
-                    Add text or images to your design
-                  </p>
-                  <div className="flex items-center justify-center gap-2 md:gap-3">
-                    <Button
-                      onClick={addTextLayer}
-                      variant="outline"
-                      size="sm"
-                      className="h-8 rounded-full px-4 text-xs"
-                    >
-                      <Type className="mr-1.5 h-3 w-3" />
-                      Text
-                    </Button>
-                    <Label htmlFor="img-wizard">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-8 rounded-full px-4 text-xs"
-                        asChild
-                      >
-                        <span>
-                          <ImageIcon className="mr-1.5 h-3 w-3" />
-                          Image
-                        </span>
-                      </Button>
-                    </Label>
-                    <input
-                      id="img-wizard"
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={handleImageUpload}
-                    />
-                  </div>
-                  {layers.length > 0 && (
-                    <div className="scrollbar-hide flex max-w-full justify-center gap-1.5 overflow-x-auto pb-1">
-                      {layers.map((l, i) => (
-                        <button
-                          key={l.id}
-                          onClick={() => setSelectedLayerId(l.id)}
-                          className="border-border/50 bg-muted/20 hover:bg-muted hover:border-primary/50 text-muted-foreground hover:text-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-all"
-                        >
-                          {l.type === "image" ? (
-                            <ImageIcon className="h-4 w-4" />
-                          ) : (
-                            <Type className="h-4 w-4" />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                /* Compact Layer Editor - Popover Style */
-                (() => {
-                  const layer = layers.find((l) => l.id === selectedLayerId);
-                  if (!layer) return null;
-                  return (
-                    <div className="bg-card/95 border-border/50 animate-in fade-in slide-in-from-bottom-2 space-y-2.5 rounded-xl border p-3 shadow-lg backdrop-blur-xl">
-                      {/* Header */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <div className="bg-primary/10 flex h-6 w-6 items-center justify-center rounded-md">
-                            {layer.type === "image" ? (
-                              <ImageIcon className="text-primary h-3 w-3" />
-                            ) : (
-                              <Type className="text-primary h-3 w-3" />
-                            )}
-                          </div>
-                          <span className="text-[11px] font-semibold tracking-wide uppercase">
-                            {layer.type}
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => setSelectedLayerId(null)}
-                          className="hover:bg-muted flex h-6 w-6 items-center justify-center rounded-md transition-colors"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-
-                      {/* Text Controls - Compact */}
-                      {layer.type === "text" && (
-                        <div className="space-y-2">
-                          <input
-                            value={layer.content}
-                            onChange={(e) =>
-                              handleLayerUpdate(layer.id, {
-                                content: e.target.value,
-                              })
-                            }
-                            className="border-border/50 bg-background/50 focus:ring-primary/50 h-8 w-full rounded-lg border px-2.5 text-xs focus:ring-1 focus:outline-none"
-                            placeholder="Enter text..."
-                          />
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="color"
-                              value={layer.color || "#000000"}
-                              onChange={(e) =>
-                                handleLayerUpdate(layer.id, {
-                                  color: e.target.value,
-                                })
-                              }
-                              className="h-7 w-7 cursor-pointer rounded-md border-0 p-0"
-                            />
-                            <select
-                              className="border-border/50 bg-background/50 h-7 flex-1 rounded-md border px-2 text-[11px]"
-                              value={layer.fontFamily || "Arial"}
-                              onChange={(e) =>
-                                handleLayerUpdate(layer.id, {
-                                  fontFamily: e.target.value,
-                                })
-                              }
-                            >
-                              {[
-                                "Arial",
-                                "Impact",
-                                "Georgia",
-                                "Courier New",
-                                "Verdana",
-                              ].map((f) => (
-                                <option key={f} value={f}>
-                                  {f}
-                                </option>
-                              ))}
-                            </select>
-                            <div className="bg-muted/30 flex h-7 min-w-[80px] items-center gap-1 rounded-md px-2">
-                              <span className="text-muted-foreground w-5 text-[10px]">
-                                {layer.fontSize || 40}
-                              </span>
-                              <Slider
-                                min={16}
-                                max={100}
-                                step={4}
-                                value={[layer.fontSize || 40]}
-                                onValueChange={([v]) =>
-                                  handleLayerUpdate(layer.id, { fontSize: v })
-                                }
-                                className="w-12"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Transform Row - Inline */}
-                      <div className="border-border/30 flex items-center gap-3 border-t pt-1">
-                        <div className="flex flex-1 items-center gap-1.5">
-                          <span className="text-muted-foreground w-8 text-[9px] uppercase">
-                            Scale
-                          </span>
-                          <Slider
-                            min={0.2}
-                            max={2.5}
-                            step={0.1}
-                            value={[layer.scale]}
-                            onValueChange={([v]) =>
-                              handleLayerUpdate(layer.id, { scale: v })
-                            }
-                            className="flex-1"
-                          />
-                          <span className="w-6 text-right font-mono text-[10px]">
-                            {layer.scale.toFixed(1)}
-                          </span>
-                        </div>
-                        <div className="flex flex-1 items-center gap-1.5">
-                          <span className="text-muted-foreground w-6 text-[9px] uppercase">
-                            Rot
-                          </span>
-                          <Slider
-                            min={0}
-                            max={360}
-                            step={5}
-                            value={[layer.rotation]}
-                            onValueChange={([v]) =>
-                              handleLayerUpdate(layer.id, { rotation: v })
-                            }
-                            className="flex-1"
-                          />
-                          <span className="w-7 text-right font-mono text-[10px]">
-                            {Math.round(layer.rotation)}°
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Delete Button - Compact */}
-                      <button
-                        onClick={() => {
-                          removeLayer(layer.id);
-                          setSelectedLayerId(null);
-                        }}
-                        className="bg-destructive/10 hover:bg-destructive/20 text-destructive flex h-7 w-full items-center justify-center gap-1.5 rounded-md text-[11px] font-medium transition-colors"
-                      >
-                        <Trash2 className="h-3 w-3" /> Remove
-                      </button>
-                    </div>
-                  );
-                })()
-              )}
-            </div>
-          )}
-
-          {/* EXPORT STEP */}
-          {currentStep.id === "export" && (
-            <div className="space-y-3">
-              <p className="text-muted-foreground text-center text-xs">
-                Export your finished design
-              </p>
-              <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center sm:gap-4">
-                <Button
-                  onClick={handleExportImage}
-                  variant="outline"
-                  className="h-10 w-full rounded-full px-4 sm:w-auto md:px-6"
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  4K Image
-                </Button>
-                <Button
-                  onClick={handleExportVideo}
-                  variant="outline"
-                  className="h-10 w-full rounded-full px-4 sm:w-auto md:px-6"
-                >
-                  <Video className="mr-2 h-4 w-4" />
-                  360° Video
-                </Button>
-                <Button
-                  onClick={handleAddToCart}
-                  disabled={isAddingToCart}
-                  className="h-10 w-full rounded-full px-4 sm:w-auto md:px-6"
-                >
-                  {isAddingToCart ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <ShoppingCart className="mr-2 h-4 w-4" />
-                  )}
-                  Add to Cart
-                </Button>
-              </div>
-
-              {/* Dieline Preview entry (opens sidebar/drawer) */}
-              <div className="flex items-center justify-center">
-                <button
-                  type="button"
-                  onClick={() => setIsDielinePreviewOpen(true)}
-                  className="border-border/60 bg-muted/20 hover:bg-muted/35 hover:border-primary/40 flex w-full max-w-[520px] items-center gap-3 rounded-2xl border px-4 py-3 transition-all"
-                >
-                  <div className="bg-primary/10 text-primary flex h-10 w-10 items-center justify-center rounded-xl">
-                    <Layers className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1 text-left">
-                    <p className="text-sm font-semibold">Dieline Preview</p>
-                    <p className="text-muted-foreground truncate text-[11px]">
-                      View label trim/bleed/safe lines for your current design
-                    </p>
-                  </div>
-                  <ChevronRight className="text-muted-foreground h-5 w-5" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Navigation Bar */}
-        <div className="bg-muted/30 relative flex items-center justify-between px-3 py-2 md:px-6 md:py-3">
-          {/* Left: Step Indicator Pills or Collapse */}
-          <div className="z-10 flex flex-1 items-center justify-start">
-            <div className="hidden items-center gap-1 sm:flex">
-              {STEPS.map((step, i) => (
-                <button
-                  key={step.id}
-                  onClick={() => setStepIndex(i)}
-                  className={`rounded-full px-2 py-1 text-[10px] transition-all ${stepIndex === i ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground"}`}
-                >
-                  {step.label}
-                </button>
-              ))}
-            </div>
-            <button className="hover:bg-muted flex h-8 w-8 items-center justify-center rounded-full sm:hidden">
-              <ChevronDown className="h-5 w-5" />
-            </button>
-          </div>
-
-          {/* Center: Step Navigation (Absolute Centered) */}
-          <div className="absolute top-1/2 left-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 md:gap-6">
-            <button
-              onClick={prevStep}
-              disabled={stepIndex === 0}
-              className={`border-border/50 hover:bg-muted flex h-8 w-8 items-center justify-center rounded-full border transition-all md:h-9 md:w-9 ${stepIndex === 0 ? "cursor-not-allowed opacity-30" : ""}`}
-            >
-              <ChevronLeft className="h-4 w-4 md:h-5 md:w-5" />
-            </button>
-            <div className="min-w-[80px] text-center md:min-w-[100px]">
-              <p className="text-xs font-medium md:text-sm">
-                {currentStep.label}
-              </p>
-              <p className="text-muted-foreground text-[9px] md:text-[10px]">
-                {stepIndex + 1} of {STEPS.length}
-              </p>
-            </div>
-            <button
-              onClick={nextStep}
-              disabled={stepIndex === STEPS.length - 1}
-              className={`border-border/50 hover:bg-muted flex h-8 w-8 items-center justify-center rounded-full border transition-all md:h-9 md:w-9 ${stepIndex === STEPS.length - 1 ? "cursor-not-allowed opacity-30" : ""}`}
-            >
-              <ChevronRight className="h-4 w-4 md:h-5 md:w-5" />
-            </button>
-          </div>
-
-          {/* Right: Menu Button */}
-          <div className="z-10 flex flex-1 items-center justify-end">
-            <button
-              onClick={() => setShowMenu(!showMenu)}
-              className="hover:bg-muted border-border/50 flex items-center gap-1 rounded-full border px-2 py-1.5 md:px-3 md:py-2"
-            >
-              <Menu className="h-4 w-4" />
-              <span className="hidden text-xs sm:inline md:text-sm">Menu</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Compact Menu Popover (Fixed Position) */}
-      {showMenu && (
-        <div className="bg-card/95 border-border/50 animate-in slide-in-from-bottom-2 fade-in fixed right-3 bottom-44 left-3 z-[60] w-auto overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl sm:right-4 sm:bottom-48 sm:left-auto sm:w-72 md:right-8 lg:right-16">
-          <div className="space-y-1 p-2">
-            {STEPS.map((step, i) => (
-              <button
-                key={step.id}
-                onClick={() => {
-                  setStepIndex(i);
-                  setShowMenu(false);
-                }}
-                className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition-colors ${stepIndex === i ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted text-muted-foreground"}`}
-              >
-                <span className="text-sm">{step.label}</span>
-                {stepIndex === i && (
-                  <div className="bg-primary h-1.5 w-1.5 rounded-full" />
-                )}
-              </button>
-            ))}
-          </div>
-
-          <div className="border-border/10 border-t px-3 py-2">
-            <p className="text-muted-foreground mb-2 text-[10px] font-semibold tracking-wider uppercase">
-              Live Rates (1 USD)
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                "EUR",
-                "GBP",
-                "JPY",
-                "CAD",
-                "AUD",
-                "CHF",
-                "CNY",
-                "INR",
-                "SGD",
-                "KRW",
-              ].map((c) => (
-                <div
-                  key={c}
-                  className="bg-muted/30 flex items-center justify-between rounded px-2 py-1.5"
-                >
-                  <span className="text-muted-foreground text-[10px] font-bold">
-                    {c}
-                  </span>
-                  {liveRates[c] ? (
-                    <span className="text-xs font-medium tabular-nums">
-                      {liveRates[c]}
-                    </span>
-                  ) : (
-                    <Skeleton className="bg-muted-foreground/20 h-3 w-12 rounded-sm" />
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="border-border/10 bg-muted/20 border-t p-2">
-            <Button
-              onClick={handleAddToCart}
-              disabled={isAddingToCart}
-              size="sm"
-              className="h-10 w-full rounded-xl font-medium"
-            >
-              {isAddingToCart ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <ShoppingCart className="mr-2 h-4 w-4" />
-              )}
-              Checkout • {formatPrice(basePrice, locale)}
-            </Button>
-          </div>
-        </div>
-      )}
-
       {/* Dieline Preview Panel */}
       {isDielinePreviewOpen && (
         <>
@@ -3972,7 +3566,9 @@ export default function ProductCustomizer() {
           uvBounds={uvBounds}
         />
       </div>
-    </div>
+
+      {/* Floating Zoom Controls removed */}
+    </MockupLayout>
   );
 }
 
