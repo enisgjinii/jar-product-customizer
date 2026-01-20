@@ -370,7 +370,7 @@ export const TextureEditor = forwardRef<
               {/* Central Placeholder Info (Constrained to UV Bounds) */}
               <KonvaGroup>
                 <KonvaText
-                  text="Upload your images"
+                  text="Upload your image"
                   x={textLayout.x}
                   y={textLayout.y - textLayout.fontSizeMain * 0.6} // Offset to center vertically
                   offsetX={textLayout.width / 2} // Center align horizontally

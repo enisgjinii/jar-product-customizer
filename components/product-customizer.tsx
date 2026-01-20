@@ -50,13 +50,16 @@ import {
   Download,
   Eye,
   EyeOff,
+  Hand,
   Image as ImageIcon,
   Layers,
   Loader2,
   Menu,
+  MousePointer2,
   Move,
   Palette,
   Plus,
+  Redo2,
   RotateCw,
   Search,
   Share2,
@@ -64,6 +67,7 @@ import {
   Sparkles,
   Trash2,
   Type,
+  Undo2,
   Upload,
   Video,
   Wand2,
@@ -1405,6 +1409,7 @@ export default function ProductCustomizer() {
   const [modelCategoryFilter, setModelCategoryFilter] = useState("13 DRAM GLB");
   const [locale, setLocale] = useState("en-US");
   const [autoRotate, setAutoRotate] = useState(false);
+  const [activeTool, setActiveTool] = useState<"select" | "hand">("select");
   const [stepIndex, setStepIndex] = useState(0); // Current step index (0 = color, 1 = material, etc.)
 
   const STEPS = [
@@ -2762,6 +2767,56 @@ export default function ProductCustomizer() {
             <Loader2 className="text-primary h-8 w-8 animate-spin" />
           </div>
         )}
+
+        {/* Floating Tool Panel - Top Right */}
+        <div className="absolute top-4 right-4 z-20 flex flex-col rounded-2xl bg-white p-2 shadow-lg">
+          {/* Select Tool */}
+          <button
+            onClick={() => setActiveTool("select")}
+            className={`rounded-xl p-3 transition-colors ${
+              activeTool === "select"
+                ? "bg-gray-100 text-gray-900"
+                : "text-gray-500 hover:bg-gray-50 hover:text-gray-700"
+            }`}
+            title="Select Tool (V)"
+          >
+            <MousePointer2 className="h-5 w-5" />
+          </button>
+
+          {/* Hand Tool */}
+          <button
+            onClick={() => setActiveTool("hand")}
+            className={`rounded-xl p-3 transition-colors ${
+              activeTool === "hand"
+                ? "bg-gray-100 text-gray-900"
+                : "text-gray-500 hover:bg-gray-50 hover:text-gray-700"
+            }`}
+            title="Hand Tool (H)"
+          >
+            <Hand className="h-5 w-5" />
+          </button>
+
+          {/* Divider */}
+          <div className="mx-2 my-1 border-t border-gray-200" />
+
+          {/* Undo */}
+          <button
+            onClick={() => toast("Undo coming soon!")}
+            className="rounded-xl p-3 text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-600"
+            title="Undo (Cmd+Z)"
+          >
+            <Undo2 className="h-5 w-5" />
+          </button>
+
+          {/* Redo */}
+          <button
+            onClick={() => toast("Redo coming soon!")}
+            className="rounded-xl p-3 text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-600"
+            title="Redo (Cmd+Shift+Z)"
+          >
+            <Redo2 className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       {/* Control Panel - HIDDEN (Wizard-only UI) */}
