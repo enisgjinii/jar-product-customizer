@@ -14,25 +14,12 @@ const _geist = Geist({ subsets: ["latin"] });
 const _geistMono = Geist_Mono({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Enterprise 3D Product Customizer | Precision Visualizer",
+  title: "Jar 3D Customizer",
   description:
     "Advanced 3D product customization platform with high-fidelity rendering, real-time localization, and seamless e-commerce integration.",
   generator: "v0.app",
   icons: {
-    icon: [
-      {
-        url: "/icon-light-32x32.png",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/icon-dark-32x32.png",
-        media: "(prefers-color-scheme: dark)",
-      },
-      {
-        url: "/icon.svg",
-        type: "image/svg+xml",
-      },
-    ],
+    icon: "/favicon-new.png",
     apple: "/apple-icon.png",
   },
 };

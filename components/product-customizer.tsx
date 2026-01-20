@@ -40,6 +40,7 @@ import {
   useThree,
 } from "@react-three/fiber";
 import {
+  Bot,
   Box,
   ChevronDown,
   ChevronLeft,
@@ -57,10 +58,12 @@ import {
   Search,
   Share2,
   ShoppingCart,
+  Sparkles,
   Trash2,
   Type,
   Upload,
   Video,
+  Wand2,
   X,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
@@ -1404,6 +1407,7 @@ export default function ProductCustomizer() {
     { id: "models", label: "Models" },
     { id: "decor", label: "Decor" },
     { id: "export", label: "Export" },
+    { id: "ai_design", label: "AI Design" },
   ];
 
   const currentStep = STEPS[stepIndex];
@@ -1674,6 +1678,8 @@ export default function ProductCustomizer() {
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
   // Layers state moved to top
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(
     null,
   );
@@ -2283,56 +2289,122 @@ export default function ProductCustomizer() {
 
           {/* MODELS STEP */}
           {currentStep.id === "models" && (
-            <div className="space-y-4">
-              {/* Category Filter Pills */}
-              <div className="bg-muted/40 flex flex-wrap gap-1.5 rounded-xl p-1">
-                {availableCategoryFilters.map((category) => (
-                  <button
-                    key={category}
-                    onClick={() => setModelCategoryFilter(category)}
-                    className={`flex-1 rounded-lg px-2 py-1.5 text-[10px] font-bold tracking-wider uppercase transition-all ${
-                      modelCategoryFilter === category
-                        ? "text-primary bg-white shadow-sm ring-1 ring-black/5"
-                        : "text-muted-foreground hover:text-foreground hover:bg-white/50"
-                    }`}
-                  >
-                    {category === "all" ? "All" : category}
-                  </button>
-                ))}
+            <div className="flex h-full flex-col">
+              <div className="mb-3">
+                <h3 className="text-sm font-bold">Select Model</h3>
+                <p className="text-muted-foreground text-[10px]">
+                  Choose a base model for your design.
+                </p>
               </div>
 
-              {/* Compact Grid */}
-              <div className="grid grid-cols-3 gap-2">
-                {displayModels.map((m) => (
-                  <button
-                    key={m.path}
-                    onClick={() => {
-                      setModelUrl(m.path);
-                      setCurrentCategory(m.categoryName);
-                    }}
-                    className={`group relative flex aspect-square flex-col items-center justify-center gap-1.5 rounded-lg border p-2 transition-all ${
-                      modelUrl === m.path
-                        ? "border-primary bg-primary/5 ring-primary/20 ring-1"
-                        : "border-border/60 hover:border-primary/40 bg-white hover:bg-slate-50"
-                    }`}
-                  >
-                    <div
-                      className={`rounded-full p-2 transition-colors ${modelUrl === m.path ? "text-primary bg-white shadow-sm" : "bg-muted/30 text-muted-foreground group-hover:text-foreground group-hover:bg-white"}`}
-                    >
-                      <Box className="h-4 w-4" />
-                    </div>
-                    <span
-                      className={`line-clamp-2 text-center text-[9px] leading-tight font-semibold ${
-                        modelUrl === m.path
-                          ? "text-primary"
-                          : "text-muted-foreground group-hover:text-foreground"
+              <div className="flex min-h-0 flex-1 gap-3">
+                {/* Categories - Left Pane */}
+                <div className="flex w-1/3 flex-col gap-1 overflow-y-auto pr-1">
+                  {availableCategoryFilters.map((category) => (
+                    <button
+                      key={category}
+                      onClick={() => setModelCategoryFilter(category)}
+                      className={`rounded-lg px-2 py-2 text-left text-[10px] font-medium transition-colors ${
+                        modelCategoryFilter === category
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "hover:bg-muted text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      {m.name}
-                    </span>
-                  </button>
-                ))}
+                      {category === "all" ? "All Categories" : category}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Models Grid - Right Pane */}
+                <div className="flex-1 overflow-y-auto">
+                  <div className="grid grid-cols-2 gap-2">
+                    {displayModels.map((m) => (
+                      <button
+                        key={m.path}
+                        onClick={() => {
+                          setModelUrl(m.path);
+                          setCurrentCategory(m.categoryName);
+                        }}
+                        className={`group relative flex flex-col items-center rounded-xl border p-2 transition-all ${
+                          modelUrl === m.path
+                            ? "border-primary bg-primary/5 ring-primary/20 ring-1"
+                            : "border-border/60 hover:border-primary/30 bg-white hover:shadow-sm"
+                        }`}
+                      >
+                        <div
+                          className={`mb-1.5 rounded-full p-1.5 transition-colors ${modelUrl === m.path ? "text-primary bg-white shadow-sm" : "bg-muted/50 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary"}`}
+                        >
+                          <Box className="h-3.5 w-3.5" />
+                        </div>
+                        <span
+                          className={`line-clamp-2 text-center text-[9px] leading-tight font-medium ${modelUrl === m.path ? "text-primary" : "text-muted-foreground group-hover:text-foreground"}`}
+                        >
+                          {m.name}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
+            </div>
+          )}
+
+          {/* AI DESIGN STEP */}
+          {currentStep.id === "ai_design" && (
+            <div className="space-y-4">
+              {/* AI Header */}
+              <div className="rounded-xl border border-violet-500/20 bg-gradient-to-r from-violet-500/10 to-indigo-500/10 p-4">
+                <div className="mb-2 flex items-center gap-2">
+                  <div className="rounded-md bg-violet-500 p-1 text-white">
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </div>
+                  <span className="text-xs font-bold text-violet-700">
+                    AI Design Studio
+                  </span>
+                </div>
+                <p className="text-muted-foreground text-[10px] leading-relaxed">
+                  Generate unique textures and patterns powered by Gemini.
+                  describe what you want to see.
+                </p>
+              </div>
+
+              {/* Prompt Input */}
+              <div className="space-y-2">
+                <Label className="text-xs font-medium">Prompt</Label>
+                <textarea
+                  className="border-input placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[80px] w-full resize-none rounded-xl border bg-transparent px-3 py-2 text-xs shadow-sm focus-visible:ring-1 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  placeholder="e.g. A futuristic geometric pattern with neon blue lines on a dark matte background..."
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                />
+              </div>
+
+              {/* Generate Button */}
+              <Button
+                className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-500/20 hover:from-violet-700 hover:to-indigo-700"
+                onClick={() => {
+                  if (!aiPrompt) return;
+                  setIsGeneratingAI(true);
+                  // Mock generation
+                  setTimeout(() => {
+                    setIsGeneratingAI(false);
+                    toast.success("Design generated successfully!");
+                  }, 2000);
+                }}
+                disabled={isGeneratingAI || !aiPrompt}
+              >
+                {isGeneratingAI ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    <Wand2 className="mr-2 h-4 w-4" />
+                    Generate with Gemini
+                  </>
+                )}
+              </Button>
             </div>
           )}
 

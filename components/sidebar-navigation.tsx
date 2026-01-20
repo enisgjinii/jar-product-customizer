@@ -1,6 +1,14 @@
 "use client";
 
-import { Box, Download, Layers, Palette, Sparkles, Upload } from "lucide-react";
+import {
+  Bot,
+  Box,
+  Download,
+  Layers,
+  Palette,
+  Sparkles,
+  Upload,
+} from "lucide-react";
 
 interface SidebarItem {
   id: string;
@@ -14,6 +22,7 @@ const sidebarItems: SidebarItem[] = [
   { id: "models", icon: Box, label: "Models" },
   { id: "decor", icon: Sparkles, label: "Decor" },
   { id: "export", icon: Download, label: "Export" },
+  { id: "ai_design", icon: Bot, label: "AI" },
 ];
 
 interface SidebarNavigationProps {
