@@ -338,8 +338,8 @@ export function AdvancedColorPicker({
             onClick={() => setMode(m as any)}
             className={`flex-1 rounded-lg py-1.5 text-xs font-medium transition-all ${
               mode === m
-                ? "text-primary bg-white shadow-sm ring-1 ring-black/5"
-                : "text-muted-foreground hover:text-foreground"
+                ? "text-primary bg-white shadow-sm ring-1 ring-black/10"
+                : "text-muted-foreground hover:text-foreground hover:bg-white/50"
             }`}
           >
             {m.charAt(0).toUpperCase() + m.slice(1)}
@@ -354,7 +354,7 @@ export function AdvancedColorPicker({
             {/* Main Color Trigger */}
             <div className="group relative shrink-0">
               <div
-                className="ring-border h-14 w-14 overflow-hidden rounded-full border-4 border-white shadow-md ring-1 transition-transform group-hover:scale-105"
+                className="ring-border h-14 w-14 overflow-hidden rounded-full border-4 border-white shadow-lg ring-1 transition-transform group-hover:scale-105"
                 style={{ backgroundColor: value }}
               >
                 <input
@@ -427,7 +427,7 @@ export function AdvancedColorPicker({
             <div className="flex justify-center gap-1.5">
               <button
                 onClick={() => onChange(complementary)}
-                className="h-6 w-6 rounded-full border border-black/5 shadow-sm transition hover:scale-110 disabled:opacity-50"
+                className="h-8 w-8 rounded-full border border-black/10 shadow-sm transition hover:scale-110 disabled:opacity-50"
                 style={{ backgroundColor: complementary }}
                 title="Complementary"
               />
@@ -435,7 +435,7 @@ export function AdvancedColorPicker({
                 <button
                   key={i}
                   onClick={() => onChange(c)}
-                  className="h-6 w-6 rounded-full border border-black/5 shadow-sm transition hover:scale-110"
+                  className="h-8 w-8 rounded-full border border-black/10 shadow-sm transition hover:scale-110"
                   style={{ backgroundColor: c }}
                   title="Analogous"
                 />
@@ -458,7 +458,7 @@ export function AdvancedColorPicker({
                   <button
                     key={c}
                     onClick={() => onChange(c)}
-                    className="focus:ring-primary aspect-square rounded-lg border border-black/5 shadow-sm transition hover:scale-110 hover:shadow-md focus:ring-2 focus:ring-offset-1 focus:outline-hidden"
+                    className="focus:ring-primary aspect-square rounded-full border border-black/10 shadow-sm transition hover:scale-110 hover:shadow-md focus:ring-2 focus:ring-offset-1 focus:outline-hidden"
                     style={{ backgroundColor: c }}
                     title={c}
                   />

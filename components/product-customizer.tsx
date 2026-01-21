@@ -2643,8 +2643,9 @@ export default function ProductCustomizer() {
                 {/* COLOR TAB */}
                 <TabsContent value="color" className="mt-4 space-y-4">
                   <div className="space-y-3">
-                    <Label className="text-xs font-semibold">Solid Color</Label>
+                    {/* Solid Color Label Removed as it is redundant with picker header */}
                     <AdvancedColorPicker
+                      label="Solid Color"
                       value={
                         backgroundSettings.type === "solid"
                           ? backgroundSettings.value
@@ -2655,11 +2656,11 @@ export default function ProductCustomizer() {
                       }
                     />
                   </div>
-                  <div className="space-y-3">
+                  <div className="space-y-3 pt-2">
                     <Label className="text-xs font-semibold">
                       Preset Gradients
                     </Label>
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-4 gap-3">
                       {[
                         "radial-gradient(circle at center, #ffffff 0%, #f3f4f6 100%)",
                         "linear-gradient(to top, #e6b980 0%, #eacda3 100%)",
@@ -2672,7 +2673,7 @@ export default function ProductCustomizer() {
                       ].map((grad, i) => (
                         <button
                           key={i}
-                          className="h-8 w-full rounded-md border shadow-sm transition-transform hover:scale-105"
+                          className="aspect-square w-full rounded-full border border-black/5 shadow-sm transition-transform hover:scale-110 hover:shadow-md"
                           style={{ background: grad }}
                           onClick={() =>
                             setBackgroundSettings({

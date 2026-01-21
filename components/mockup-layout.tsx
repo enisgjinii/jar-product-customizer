@@ -27,8 +27,7 @@ export function MockupLayout({
   const getBackgroundStyle = () => {
     if (!backgroundSettings)
       return {
-        background:
-          "radial-gradient(circle at center, #ffffff 0%, #f9fafb 50%, #e5e7eb 100%)",
+        background: "linear-gradient(to bottom, #ffffff 0%, #e5e7eb 100%)",
       };
 
     switch (backgroundSettings.type) {
@@ -44,8 +43,7 @@ export function MockupLayout({
         };
       default:
         return {
-          background:
-            "radial-gradient(circle at center, #ffffff 0%, #f9fafb 50%, #e5e7eb 100%)",
+          background: "linear-gradient(to bottom, #ffffff 0%, #e5e7eb 100%)",
         };
     }
   };
