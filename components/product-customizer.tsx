@@ -1511,6 +1511,31 @@ export default function ProductCustomizer() {
 
     const duration = getPresetDuration(presetId);
 
+    // Determine MIME type based on selection and browser support
+    let mimeType = "video/webm;codecs=vp9";
+    let extension = "webm";
+
+    if (videoFormat === "mp4") {
+      if (MediaRecorder.isTypeSupported("video/mp4")) {
+        mimeType = "video/mp4";
+        extension = "mp4";
+      } else {
+        toast("MP4 not supported by this browser, falling back to WebM", {
+          icon: "ℹ️",
+        });
+      }
+    } else if (videoFormat === "avi" || videoFormat === "gif") {
+      toast(`${videoFormat.toUpperCase()} not supported directly, using WebM`, {
+        icon: "ℹ️",
+      });
+    }
+
+    // Final fallback check
+    if (!MediaRecorder.isTypeSupported(mimeType)) {
+      mimeType = "video/webm"; // Standard fallback
+      extension = "webm";
+    }
+
     setActiveAnimation(preset);
     setIsRecording(true);
     toast.loading(`Recording ${preset} animation...`, { id: "video-export" });
@@ -1518,7 +1543,7 @@ export default function ProductCustomizer() {
     try {
       const stream = canvas.captureStream(60);
       const mediaRecorder = new MediaRecorder(stream, {
-        mimeType: "video/webm;codecs=vp9",
+        mimeType,
         videoBitsPerSecond: 8000000, // 8 Mbps
       });
       const chunks: Blob[] = [];
@@ -1528,11 +1553,11 @@ export default function ProductCustomizer() {
       };
 
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunks, { type: "video/webm" });
+        const blob = new Blob(chunks, { type: mimeType });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `packthc-export-${preset}-${Date.now()}.webm`;
+        a.download = `packthc-export-${preset}-${Date.now()}.${extension}`;
         a.click();
         URL.revokeObjectURL(url);
 
@@ -3698,36 +3723,56 @@ export default function ProductCustomizer() {
         </Canvas>
 
         {/* Zoom Controls */}
-        <div className="absolute bottom-8 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-gray-200 bg-white/90 p-1 shadow-sm backdrop-blur-sm">
+        {/* Bottom Controls Container */}
+        <div className="absolute bottom-8 left-1/2 flex -translate-x-1/2 items-center gap-4">
+          {/* Zoom Controls */}
+          <div className="flex items-center gap-1 rounded-full border border-gray-200 bg-white/90 p-1 shadow-sm backdrop-blur-sm">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-full hover:bg-gray-100"
+              onClick={() =>
+                setZoomAction({ type: "out", timestamp: Date.now() })
+              }
+            >
+              <Minus className="h-4 w-4 text-gray-700" />
+            </Button>
+            <div className="mx-1 h-4 w-px bg-gray-200" />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-full hover:bg-gray-100"
+              onClick={() =>
+                setZoomAction({ type: "reset", timestamp: Date.now() })
+              }
+            >
+              <RefreshCw className="h-3.5 w-3.5 text-gray-700" />
+            </Button>
+            <div className="mx-1 h-4 w-px bg-gray-200" />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-full hover:bg-gray-100"
+              onClick={() =>
+                setZoomAction({ type: "in", timestamp: Date.now() })
+              }
+            >
+              <Plus className="h-4 w-4 text-gray-700" />
+            </Button>
+          </div>
+
+          {/* Floating Add to Cart Button */}
           <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full hover:bg-gray-100"
-            onClick={() =>
-              setZoomAction({ type: "out", timestamp: Date.now() })
-            }
+            onClick={handleAddToCart}
+            disabled={isAddingToCart}
+            className="h-10 rounded-full bg-purple-600 px-6 text-sm font-semibold text-white shadow-lg shadow-purple-200 transition-all hover:scale-105 hover:bg-purple-700"
           >
-            <Minus className="h-4 w-4 text-gray-700" />
-          </Button>
-          <div className="mx-1 h-4 w-px bg-gray-200" />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full hover:bg-gray-100"
-            onClick={() =>
-              setZoomAction({ type: "reset", timestamp: Date.now() })
-            }
-          >
-            <RefreshCw className="h-3.5 w-3.5 text-gray-700" />
-          </Button>
-          <div className="mx-1 h-4 w-px bg-gray-200" />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-full hover:bg-gray-100"
-            onClick={() => setZoomAction({ type: "in", timestamp: Date.now() })}
-          >
-            <Plus className="h-4 w-4 text-gray-700" />
+            {isAddingToCart ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <ShoppingCart className="mr-2 h-4 w-4" />
+            )}
+            Add to Cart
           </Button>
         </div>
 

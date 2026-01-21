@@ -90,11 +90,19 @@ export function AnimationController({
   }, [isPlaying, activeAnimation, modelGroup]);
 
   // Reset on stop
+  // Reset on stop with smooth transition check (instant reset for now as animations should loop)
   useEffect(() => {
     if (!isPlaying && initialStateRef.current && modelGroup.current) {
+      // Restore initial state to prevent any drift
+      const initial = initialStateRef.current;
+      modelGroup.current.position.copy(initial.position);
+      modelGroup.current.rotation.copy(initial.rotation);
+      modelGroup.current.scale.copy(initial.scale);
+      invalidate();
+
       initialStateRef.current = null;
     }
-  }, [isPlaying, modelGroup]);
+  }, [isPlaying, modelGroup, invalidate]);
 
   useFrame(() => {
     if (!isPlaying || !modelGroup.current || activeAnimation === "none") return;
