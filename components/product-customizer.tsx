@@ -55,11 +55,14 @@ import {
   Layers,
   Loader2,
   Menu,
+  Minus,
   MousePointer2,
   Move,
   Palette,
+  Play,
   Plus,
   Redo2,
+  RefreshCw,
   RotateCw,
   Search,
   Share2,
@@ -121,21 +124,19 @@ const FONT_FAMILIES = [
 ];
 
 // Video Export Animation Presets
-const VIDEO_PRESETS = {
-  basic: [
-    { id: "rotation", name: "Rotation", duration: 4 },
-    { id: "rotation2", name: "Rotation2", duration: 4 },
-    { id: "drop", name: "Drop", duration: 3 },
-    { id: "scale", name: "Scale", duration: 4 },
-  ],
-  advanced: [
-    { id: "emphasis", name: "Emphasis", duration: 8 },
-    { id: "emphasis2", name: "Emphasis2", duration: 3 },
-    { id: "entrance", name: "Entrance", duration: 3 },
-    { id: "entrance2", name: "Entrance2", duration: 5 },
-    { id: "entrance3", name: "Entrance3", duration: 4 },
-  ],
-};
+const VIDEO_PRESETS = [
+  { id: "rotation", name: "360° Rotation", duration: 4 },
+  { id: "rotation2", name: "Multi-Axis Spin", duration: 4 },
+  { id: "float", name: "Gentle Float", duration: 3 },
+  { id: "heartbeat", name: "Heartbeat Pulse", duration: 2 },
+  { id: "scale", name: "Zoom In / Scale", duration: 2 },
+  { id: "drop", name: "Drop In", duration: 2 },
+  { id: "entrance", name: "Side Entrance", duration: 2 },
+  { id: "shake", name: "Shake", duration: 1 },
+  { id: "swing", name: "Swing", duration: 2 },
+  { id: "wobble", name: "Wobble", duration: 1 },
+  { id: "emphasis", name: "Emphasis", duration: 1 },
+];
 
 interface DesignLayer {
   id: string;
@@ -1200,6 +1201,7 @@ function Scene({
   activeTool,
   activeAnimation,
   isRecording,
+  zoomAction,
 }: {
   modelUrl: string;
   customization: CustomizationState;
@@ -1228,11 +1230,33 @@ function Scene({
   activeTool: "select" | "hand";
   activeAnimation: AnimationType;
   isRecording: boolean;
+  zoomAction: { type: "in" | "out" | "reset"; timestamp: number } | null;
 }) {
   const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default;
   const controlsRef = useRef<any>(null);
   const animationGroupRef = useRef<THREE.Group>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  // Handle Zoom Actions
+  useEffect(() => {
+    if (controlsRef.current && zoomAction) {
+      const controls = controlsRef.current;
+      switch (zoomAction.type) {
+        case "in":
+          controls.dollyIn(1.2);
+          controls.update();
+          break;
+        case "out":
+          controls.dollyOut(1.2);
+          controls.update();
+          break;
+        case "reset":
+          controls.reset();
+          controls.update();
+          break;
+      }
+    }
+  }, [zoomAction]);
 
   // Disable controls when dragging
   useEffect(() => {
@@ -1444,8 +1468,30 @@ export default function ProductCustomizer() {
     useState(false);
   const [activeAnimation, setActiveAnimation] = useState<AnimationType>("none");
   const [isRecording, setIsRecording] = useState(false);
+  const [zoomAction, setZoomAction] = useState<{
+    type: "in" | "out" | "reset";
+    timestamp: number;
+  } | null>(null);
 
   // Video Export Logic
+  const getPresetDuration = (id: string) => {
+    const preset = VIDEO_PRESETS.find((p) => p.id === id);
+    return (preset?.duration || 4) * 1000;
+  };
+
+  const handlePreviewVideo = (presetId: string) => {
+    const preset = presetId as AnimationType;
+    setActiveAnimation(preset);
+    setIsRecording(true); // Triggers animation
+
+    const duration = getPresetDuration(presetId);
+
+    setTimeout(() => {
+      setActiveAnimation("none");
+      setIsRecording(false);
+    }, duration + 100);
+  };
+
   const handleExportVideo = async (presetId: string) => {
     const preset = presetId as AnimationType;
     const canvas = document.querySelector("canvas");
@@ -1453,6 +1499,8 @@ export default function ProductCustomizer() {
       toast.error("Could not find canvas to record");
       return;
     }
+
+    const duration = getPresetDuration(presetId);
 
     setActiveAnimation(preset);
     setIsRecording(true);
@@ -1462,6 +1510,7 @@ export default function ProductCustomizer() {
       const stream = canvas.captureStream(60);
       const mediaRecorder = new MediaRecorder(stream, {
         mimeType: "video/webm;codecs=vp9",
+        videoBitsPerSecond: 8000000, // 8 Mbps
       });
       const chunks: Blob[] = [];
 
@@ -1484,12 +1533,6 @@ export default function ProductCustomizer() {
       };
 
       mediaRecorder.start();
-
-      // Duration mapping based on AnimationController
-      let duration = 4000;
-      if (preset === "emphasis") duration = 1000;
-      if (preset === "scale") duration = 1500;
-      if (preset === "drop" || preset === "entrance") duration = 2000;
 
       // Allow slight buffer
       setTimeout(() => {
@@ -1551,6 +1594,12 @@ export default function ProductCustomizer() {
   const [exportFormat, setExportFormat] = useState<"png" | "jpg" | "webp">(
     "png",
   );
+  const [exportResolution, setExportResolution] = useState<"1k" | "2k" | "4k">(
+    "4k",
+  );
+  const [videoFormat, setVideoFormat] = useState<
+    "webm" | "mp4" | "gif" | "avi"
+  >("webm");
   const [exportQuality, setExportQuality] = useState(90);
   const [videoPresetTab, setVideoPresetTab] = useState<"basic" | "advanced">(
     "basic",
@@ -2398,8 +2447,18 @@ export default function ProductCustomizer() {
     await nextFrame();
 
     const link = document.createElement("a");
-    link.download = `custom-design-${Date.now()}.png`;
-    link.href = canvas.toDataURL("image/png", 1.0);
+    link.download = `custom-design-${Date.now()}.${exportFormat}`;
+    const mimeType =
+      exportFormat === "jpg"
+        ? "image/jpeg"
+        : exportFormat === "webp"
+          ? "image/webp"
+          : "image/png";
+    // Map resolution to quality roughly if applicable, but mostly just standard
+    link.href = canvas.toDataURL(
+      mimeType,
+      exportFormat === "png" ? undefined : 0.95,
+    );
     link.click();
 
     // Restore
@@ -3348,166 +3407,209 @@ export default function ProductCustomizer() {
           )}
 
           {/* EXPORT STEP */}
+          {/* EXPORT STEP */}
           {currentStep.id === "export" && (
-            <div className="space-y-3">
-              <p className="text-muted-foreground text-center text-xs">
-                Export your finished design
-              </p>
-              <div className="space-y-3">
-                <Button
-                  onClick={handleExportImage}
-                  variant="outline"
-                  className="h-10 w-full rounded-xl"
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  4K Image
-                </Button>
+            <div className="space-y-6">
+              <div className="text-center">
+                <h3 className="text-sm font-semibold text-gray-900">
+                  Export & Share
+                </h3>
+                <p className="text-muted-foreground text-xs">
+                  High-quality renders and animations
+                </p>
+              </div>
 
-                {/* Video Presets Section */}
-                <div className="border-border/50 mt-4 space-y-3 rounded-xl border p-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="flex items-center gap-2 text-xs font-semibold">
-                      <Video className="h-4 w-4 text-purple-500" />
-                      Video Animations
-                    </h4>
-                  </div>
+              {/* Image Export */}
+              <div className="space-y-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+                <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
+                  <ImageIcon className="h-4 w-4 text-purple-600" />
+                  <span className="text-xs font-semibold text-gray-900">
+                    Static Image
+                  </span>
+                </div>
 
-                  {/* Basic/Advanced Tabs */}
-                  <div className="flex gap-1 rounded-full bg-gray-100 p-1">
-                    <button
-                      onClick={() => setVideoPresetTab("basic")}
-                      className={`flex-1 rounded-full py-1.5 text-[10px] font-semibold transition-all ${videoPresetTab === "basic" ? "bg-purple-600 text-white shadow-sm" : "text-gray-600 hover:text-gray-900"}`}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-medium text-gray-500">
+                      Format
+                    </label>
+                    <select
+                      value={exportFormat}
+                      onChange={(e) => setExportFormat(e.target.value as any)}
+                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-purple-500"
                     >
-                      Basic
-                    </button>
-                    <button
-                      onClick={() => setVideoPresetTab("advanced")}
-                      className={`flex-1 rounded-full py-1.5 text-[10px] font-semibold transition-all ${videoPresetTab === "advanced" ? "bg-purple-600 text-white shadow-sm" : "text-gray-600 hover:text-gray-900"}`}
-                    >
-                      Advanced
-                    </button>
+                      <option value="png">PNG (Lossless)</option>
+                      <option value="jpg">JPG (Small)</option>
+                      <option value="webp">WebP (Modern)</option>
+                    </select>
                   </div>
-
-                  {/* Preset Cards */}
-                  <div className="max-h-[280px] space-y-2 overflow-y-auto pr-1">
-                    {VIDEO_PRESETS[videoPresetTab].map((preset) => (
-                      <div
-                        key={preset.id}
-                        className="border-border/50 relative flex flex-col overflow-hidden rounded-xl border bg-gradient-to-br from-gray-50 to-gray-100/50"
-                      >
-                        {/* Duration Badge */}
-                        <div className="absolute top-2 left-2 z-10 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-semibold text-gray-600 shadow-sm backdrop-blur-sm">
-                          {preset.duration}s
-                        </div>
-
-                        {/* Preview Area */}
-                        <div className="relative flex aspect-square items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200/50">
-                          <div className="flex h-16 w-12 items-center justify-center rounded-lg bg-white text-[8px] text-gray-400 shadow-md">
-                            Preview
-                          </div>
-                        </div>
-
-                        {/* Footer Row */}
-                        <div className="flex items-center justify-between border-t border-gray-100 bg-white p-2">
-                          <span className="text-[10px] font-semibold text-gray-700">
-                            {preset.name}
-                          </span>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7"
-                            onClick={() => handleExportVideo(preset.id)}
-                            title={`Export ${preset.name}`}
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-medium text-gray-500">
+                      Quality
+                    </label>
+                    <select
+                      value={exportResolution}
+                      onChange={(e) =>
+                        setExportResolution(e.target.value as any)
+                      }
+                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-purple-500"
+                    >
+                      <option value="1k">1K (Standard)</option>
+                      <option value="2k">2K (High)</option>
+                      <option value="4k">4K (Ultra)</option>
+                    </select>
                   </div>
                 </div>
+
                 <Button
-                  onClick={handleAddToCart}
-                  disabled={isAddingToCart}
-                  className="h-12 w-full rounded-xl bg-purple-600 text-white shadow-lg shadow-purple-200 hover:bg-purple-700"
+                  onClick={handleExportImage}
+                  className="w-full rounded-lg bg-gray-900 text-xs font-medium text-white hover:bg-gray-800"
                 >
-                  {isAddingToCart ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <ShoppingCart className="mr-2 h-4 w-4" />
-                  )}
-                  Add to Cart
+                  <Download className="mr-2 h-3.5 w-3.5" />
+                  Download Image
                 </Button>
+              </div>
 
-                {/* Dieline Preview Trigger */}
-                <button
-                  type="button"
-                  onClick={() => setIsDielinePreviewOpen(!isDielinePreviewOpen)}
-                  className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 transition-all ${isDielinePreviewOpen ? "bg-primary/10 border-primary/50 ring-primary/20 ring-1" : "border-border/60 bg-muted/20 hover:bg-muted/35 hover:border-primary/40"}`}
-                >
-                  <div
-                    className={`flex h-8 w-8 items-center justify-center rounded-lg ${isDielinePreviewOpen ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary"}`}
+              {/* Video Export */}
+              <div className="space-y-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+                <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+                  <div className="flex items-center gap-2">
+                    <Video className="h-4 w-4 text-purple-600" />
+                    <span className="text-xs font-semibold text-gray-900">
+                      Animations
+                    </span>
+                  </div>
+                  <select
+                    value={videoFormat}
+                    onChange={(e) => setVideoFormat(e.target.value as any)}
+                    className="rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-[10px] text-gray-700 outline-none focus:border-purple-500"
                   >
-                    <Layers className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1 text-left">
-                    <p className="text-xs font-semibold">Dieline Preview</p>
-                    <p className="text-muted-foreground truncate text-[10px]">
-                      View trim/bleed lines
-                    </p>
-                  </div>
-                  <ChevronRight
-                    className={`text-muted-foreground h-4 w-4 transition-transform ${isDielinePreviewOpen ? "rotate-90" : ""}`}
-                  />
-                </button>
+                    <option value="webm">WebM</option>
+                    <option value="mp4">MP4</option>
+                    <option value="avi">AVI</option>
+                    <option value="gif">GIF</option>
+                  </select>
+                </div>
 
-                {/* Inline Dieline Preview */}
-                {isDielinePreviewOpen && (
-                  <div className="border-border/50 bg-secondary/20 animate-in fade-in slide-in-from-top-2 mt-2 space-y-3 rounded-xl border p-3 duration-200">
-                    <div className="flex items-center justify-between">
-                      <p className="text-muted-foreground text-[10px] font-bold tracking-wider uppercase">
-                        Preview
-                      </p>
-                      <div className="flex gap-2">
-                        <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[9px]">
-                          {modelDims
-                            ? `${modelDims.x.toFixed(1)}×${modelDims.y.toFixed(1)}`
-                            : "—"}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="border-border relative aspect-square w-full overflow-hidden rounded-lg border bg-white">
-                      {dielinePreviewUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={dielinePreviewUrl}
-                          alt="Dieline preview"
-                          className="h-full w-full object-contain"
-                        />
-                      ) : (
-                        <div className="flex h-full flex-col items-center justify-center p-4 text-center">
-                          <Loader2 className="text-muted-foreground mb-2 h-4 w-4 animate-spin" />
+                <div className="max-h-[300px] space-y-1 overflow-y-auto pr-1">
+                  {VIDEO_PRESETS.map((preset) => (
+                    <div
+                      key={preset.id}
+                      className="group flex items-center justify-between rounded-lg border border-transparent bg-gray-50 px-3 py-2 transition-all hover:border-purple-200 hover:bg-purple-50 hover:shadow-sm"
+                    >
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => handlePreviewVideo(preset.id)}
+                          className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm transition-colors group-hover:block hover:bg-purple-600 hover:text-white"
+                          title="Preview"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                        </button>
+                        <div>
+                          <p className="text-xs font-medium text-gray-700 group-hover:text-purple-700">
+                            {preset.name}
+                          </p>
                           <p className="text-muted-foreground text-[10px]">
-                            Generating...
+                            {preset.duration}s • {videoFormat.toUpperCase()}
                           </p>
                         </div>
-                      )}
-                    </div>
+                      </div>
 
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={handleDownloadDielinePreview}
-                      disabled={!dielinePreviewUrl}
-                      className="h-8 w-full text-xs"
-                    >
-                      <Download className="mr-2 h-3 w-3" />
-                      Download PNG
-                    </Button>
-                  </div>
-                )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 rounded-full p-0 text-gray-400 hover:bg-white hover:text-purple-600 hover:shadow-sm"
+                        onClick={() => handleExportVideo(preset.id)}
+                        title="Download"
+                      >
+                        <Download className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
               </div>
+
+              <Button
+                onClick={handleAddToCart}
+                disabled={isAddingToCart}
+                className="h-12 w-full rounded-xl bg-purple-600 text-sm font-semibold text-white shadow-lg shadow-purple-200 transition-all hover:scale-[1.02] hover:bg-purple-700"
+              >
+                {isAddingToCart ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <ShoppingCart className="mr-2 h-4 w-4" />
+                )}
+                Add to Cart
+              </Button>
+
+              {/* Dieline Preview Trigger */}
+              <button
+                type="button"
+                onClick={() => setIsDielinePreviewOpen(!isDielinePreviewOpen)}
+                className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 transition-all ${isDielinePreviewOpen ? "bg-primary/10 border-primary/50 ring-primary/20 ring-1" : "border-border/60 bg-muted/20 hover:bg-muted/35 hover:border-primary/40"}`}
+              >
+                <div
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg ${isDielinePreviewOpen ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary"}`}
+                >
+                  <Layers className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1 text-left">
+                  <p className="text-xs font-semibold">Dieline Preview</p>
+                  <p className="text-muted-foreground truncate text-[10px]">
+                    View trim/bleed lines
+                  </p>
+                </div>
+                <ChevronRight
+                  className={`text-muted-foreground h-4 w-4 transition-transform ${isDielinePreviewOpen ? "rotate-90" : ""}`}
+                />
+              </button>
+
+              {/* Inline Dieline Preview */}
+              {isDielinePreviewOpen && (
+                <div className="border-border/50 bg-secondary/20 animate-in fade-in slide-in-from-top-2 mt-2 space-y-3 rounded-xl border p-3 duration-200">
+                  <div className="flex items-center justify-between">
+                    <p className="text-muted-foreground text-[10px] font-bold tracking-wider uppercase">
+                      Preview
+                    </p>
+                    <div className="flex gap-2">
+                      <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[9px]">
+                        {modelDims
+                          ? `${modelDims.x.toFixed(1)}×${modelDims.y.toFixed(1)}`
+                          : "—"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="border-border relative aspect-square w-full overflow-hidden rounded-lg border bg-white">
+                    {dielinePreviewUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={dielinePreviewUrl}
+                        alt="Dieline preview"
+                        className="h-full w-full object-contain"
+                      />
+                    ) : (
+                      <div className="flex h-full flex-col items-center justify-center p-4 text-center">
+                        <Loader2 className="text-muted-foreground mb-2 h-4 w-4 animate-spin" />
+                        <p className="text-muted-foreground text-[10px]">
+                          Generating...
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleDownloadDielinePreview}
+                    disabled={!dielinePreviewUrl}
+                    className="h-8 w-full text-xs"
+                  >
+                    <Download className="mr-2 h-3 w-3" />
+                    Download PNG
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -3568,8 +3670,43 @@ export default function ProductCustomizer() {
             activeTool={activeTool}
             activeAnimation={activeAnimation}
             isRecording={isRecording}
+            zoomAction={zoomAction}
           />
         </Canvas>
+
+        {/* Zoom Controls */}
+        <div className="absolute bottom-8 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-gray-200 bg-white/90 p-1 shadow-sm backdrop-blur-sm">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-full hover:bg-gray-100"
+            onClick={() =>
+              setZoomAction({ type: "out", timestamp: Date.now() })
+            }
+          >
+            <Minus className="h-4 w-4 text-gray-700" />
+          </Button>
+          <div className="mx-1 h-4 w-px bg-gray-200" />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-full hover:bg-gray-100"
+            onClick={() =>
+              setZoomAction({ type: "reset", timestamp: Date.now() })
+            }
+          >
+            <RefreshCw className="h-3.5 w-3.5 text-gray-700" />
+          </Button>
+          <div className="mx-1 h-4 w-px bg-gray-200" />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 rounded-full hover:bg-gray-100"
+            onClick={() => setZoomAction({ type: "in", timestamp: Date.now() })}
+          >
+            <Plus className="h-4 w-4 text-gray-700" />
+          </Button>
+        </div>
 
         {isUploading && (
           <div className="bg-background/80 absolute inset-0 flex items-center justify-center">
@@ -3713,7 +3850,7 @@ export default function ProductCustomizer() {
                 {/* Image Export Section */}
                 <div className="border-border bg-secondary/20 rounded-xl border p-3">
                   <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                    <Download className="text-primary h-4 w-4" />
+                    <ImageIcon className="text-primary h-4 w-4" />
                     Image Export
                   </h3>
 
@@ -3729,31 +3866,28 @@ export default function ProductCustomizer() {
                             e.target.value as "png" | "jpg" | "webp",
                           )
                         }
-                        className="bg-background border-border w-full rounded-md border px-2 py-1.5 text-sm"
+                        className="bg-background border-border w-full rounded-md border px-2 py-1.5 text-xs"
                       >
                         <option value="png">PNG (Lossless)</option>
-                        <option value="jpg">JPG (Smaller)</option>
+                        <option value="jpg">JPG (Small)</option>
                         <option value="webp">WebP (Modern)</option>
                       </select>
                     </div>
                     <div>
                       <label className="text-muted-foreground mb-1 block text-xs">
-                        Quality{" "}
-                        {exportFormat !== "png"
-                          ? `(${exportQuality}%)`
-                          : "(N/A)"}
+                        Quality
                       </label>
-                      <input
-                        type="range"
-                        min="50"
-                        max="100"
-                        value={exportQuality}
+                      <select
+                        value={exportResolution}
                         onChange={(e) =>
-                          setExportQuality(Number(e.target.value))
+                          setExportResolution(e.target.value as any)
                         }
-                        disabled={exportFormat === "png"}
-                        className="w-full"
-                      />
+                        className="bg-background border-border w-full rounded-md border px-2 py-1.5 text-xs"
+                      >
+                        <option value="1k">1K (Standard)</option>
+                        <option value="2k">2K (High)</option>
+                        <option value="4k">4K (Ultra)</option>
+                      </select>
                     </div>
                   </div>
 
@@ -3764,28 +3898,65 @@ export default function ProductCustomizer() {
                     size="sm"
                   >
                     <Download className="mr-2 h-4 w-4" />
-                    Export {exportFormat.toUpperCase()}
+                    Download Image
                   </Button>
                 </div>
 
                 {/* Video Export Section */}
                 <div className="border-border bg-secondary/20 rounded-xl border p-3">
-                  <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                    <Video className="text-primary h-4 w-4" />
-                    Video Export
-                  </h3>
-                  <p className="text-muted-foreground mb-3 text-xs">
-                    Create a smooth 360° rotation video of your product.
-                  </p>
-                  <Button
-                    onClick={() => handleExportVideo("rotation")}
-                    className="w-full"
-                    variant="outline"
-                    size="sm"
-                  >
-                    <Video className="mr-2 h-4 w-4" />
-                    Generate Video
-                  </Button>
+                  <div className="mb-3 flex items-center justify-between">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold">
+                      <Video className="text-primary h-4 w-4" />
+                      Video Export
+                    </h3>
+                    <select
+                      value={videoFormat}
+                      onChange={(e) => setVideoFormat(e.target.value as any)}
+                      className="bg-background border-border rounded-md border px-2 py-1 text-[10px]"
+                    >
+                      <option value="webm">WebM</option>
+                      <option value="mp4">MP4</option>
+                      <option value="avi">AVI</option>
+                      <option value="gif">GIF</option>
+                    </select>
+                  </div>
+
+                  <div className="max-h-[300px] space-y-1 overflow-y-auto pr-1">
+                    {VIDEO_PRESETS.map((preset) => (
+                      <div
+                        key={preset.id}
+                        className="group flex items-center justify-between rounded-lg border border-transparent bg-white/50 px-3 py-2 transition-all hover:bg-white hover:shadow-sm"
+                      >
+                        <div className="flex items-center gap-3">
+                          <button
+                            onClick={() => handlePreviewVideo(preset.id)}
+                            className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm transition-colors hover:bg-purple-600 hover:text-white"
+                            title="Preview"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                          </button>
+                          <div>
+                            <p className="text-xs font-medium text-gray-700">
+                              {preset.name}
+                            </p>
+                            <p className="text-muted-foreground text-[10px]">
+                              {preset.duration}s
+                            </p>
+                          </div>
+                        </div>
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 w-8 rounded-full p-0 text-gray-400 hover:bg-white hover:text-purple-600 hover:shadow-sm"
+                          onClick={() => handleExportVideo(preset.id)}
+                          title="Download"
+                        >
+                          <Download className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </TabsContent>
 

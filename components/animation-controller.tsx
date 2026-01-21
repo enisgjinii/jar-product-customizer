@@ -12,6 +12,11 @@ export type AnimationType =
   | "scale"
   | "emphasis"
   | "entrance"
+  | "float"
+  | "shake"
+  | "swing"
+  | "heartbeat"
+  | "wobble"
   | "none";
 
 interface AnimationControllerProps {
@@ -45,9 +50,15 @@ export function AnimationController({
       case "entrance":
         return 2;
       case "scale":
+      case "float":
+      case "heartbeat":
         return 1.5;
       case "emphasis":
+      case "shake":
+      case "wobble":
         return 1;
+      case "swing":
+        return 2;
       default:
         return 2;
     }
@@ -81,10 +92,6 @@ export function AnimationController({
   // Reset on stop
   useEffect(() => {
     if (!isPlaying && initialStateRef.current && modelGroup.current) {
-      // Optionally reset to initial state
-      // modelGroup.current.position.copy(initialStateRef.current.position);
-      // modelGroup.current.rotation.copy(initialStateRef.current.rotation);
-      // modelGroup.current.scale.copy(initialStateRef.current.scale);
       initialStateRef.current = null;
     }
   }, [isPlaying, modelGroup]);
@@ -160,6 +167,45 @@ export function AnimationController({
       case "entrance":
         const slideX = -5 * (1 - easeOutExpo(progress));
         modelGroup.current.position.x = initial.position.x + slideX + 5;
+        break;
+
+      case "float":
+        // Gentle up and down
+        modelGroup.current.position.y =
+          initial.position.y + Math.sin(progress * Math.PI * 2) * 0.5;
+        break;
+
+      case "shake":
+        // Rapid left-right
+        const shake = Math.sin(progress * Math.PI * 16) * 0.1 * (1 - progress);
+        modelGroup.current.position.x = initial.position.x + shake;
+        break;
+
+      case "swing":
+        // Pendulum
+        const swing = Math.sin(progress * Math.PI * 2) * 0.2;
+        modelGroup.current.rotation.z = initial.rotation.z + swing;
+        break;
+
+      case "heartbeat":
+        // Double pulse
+        const hb =
+          1 +
+          (Math.sin(progress * Math.PI * 4 - Math.PI / 2) * 0.1 + 0.1) *
+            (1 - progress);
+        modelGroup.current.scale.set(
+          initial.scale.x * hb,
+          initial.scale.y * hb,
+          initial.scale.z * hb,
+        );
+        break;
+
+      case "wobble":
+        // Complex rotation
+        modelGroup.current.rotation.z =
+          initial.rotation.z + Math.sin(progress * Math.PI * 4) * 0.1;
+        modelGroup.current.rotation.x =
+          initial.rotation.x + Math.cos(progress * Math.PI * 4) * 0.1;
         break;
     }
 
