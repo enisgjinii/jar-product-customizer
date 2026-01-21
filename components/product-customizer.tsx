@@ -98,6 +98,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import {
+  AnimationController,
+  type AnimationType,
+} from "@/components/animation-controller";
 import { MockupLayout } from "@/components/mockup-layout";
 import { TextureEditor } from "@/components/texture-editor";
 import { UploadSettingsPanel } from "@/components/upload-settings-panel";
@@ -157,6 +161,11 @@ interface CustomizationState {
   gradient?: {
     stops: Array<{ color: string; position: number }>;
     angle: number;
+  };
+  labelFinish: {
+    finishes: string[];
+    extraFinishes: string[];
+    stickerMaterial: string;
   };
 }
 
@@ -246,7 +255,10 @@ function Model({
   onLayerDelete,
   onLayerDuplicate,
   onLayerSelect,
+
   globalMaterialOverride,
+  activeAnimation,
+  isRecording,
 }: {
   modelUrl: string;
   customization: CustomizationState;
@@ -270,6 +282,8 @@ function Model({
   onLayerDuplicate: (id: string) => void;
   onLayerSelect: (id: string | null) => void;
   globalMaterialOverride: boolean;
+  activeAnimation: AnimationType;
+  isRecording: boolean;
 }) {
   const { scene } = useGLTF(modelUrl, true, true, (loader) => {
     const dracoLoader = new DRACOLoader();
@@ -280,6 +294,7 @@ function Model({
   });
   const { camera, raycaster, pointer, controls, invalidate } = useThree();
   const groupRef = useRef<THREE.Group>(null);
+  const controlsRef = useRef<any>(controls);
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({});
   const textureRef = useRef<THREE.CanvasTexture | null>(null);
   const preserveAuthoredShading = useMemo(
@@ -1183,6 +1198,8 @@ function Scene({
   onLayerRotate,
   globalMaterialOverride,
   activeTool,
+  activeAnimation,
+  isRecording,
 }: {
   modelUrl: string;
   customization: CustomizationState;
@@ -1209,9 +1226,12 @@ function Scene({
   onLayerRotate: (id: string) => void;
   globalMaterialOverride: boolean;
   activeTool: "select" | "hand";
+  activeAnimation: AnimationType;
+  isRecording: boolean;
 }) {
   const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default;
   const controlsRef = useRef<any>(null);
+  const animationGroupRef = useRef<THREE.Group>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   // Disable controls when dragging
@@ -1273,28 +1293,37 @@ function Scene({
           </Html>
         }
       >
-        <Bounds key={modelUrl} clip margin={1.6}>
-          <FitOnMount />
-          <Center>
-            <Model
-              modelUrl={modelUrl}
-              customization={customization}
-              textureCanvas={textureCanvas}
-              onTargetFound={onTargetFound}
-              meshColorOverrides={meshColorOverrides}
-              onMeshSelect={onMeshSelect}
-              onMeshesReady={onMeshesReady}
-              layers={layers}
-              selectedLayerId={selectedLayerId}
-              onLayerUpdate={onLayerUpdate}
-              onDragStateChange={setIsDragging}
-              onLayerDelete={onLayerDelete}
-              onLayerDuplicate={onLayerDuplicate}
-              onLayerSelect={onLayerSelect}
-              globalMaterialOverride={globalMaterialOverride}
-            />
-          </Center>
-        </Bounds>
+        <group ref={animationGroupRef}>
+          <AnimationController
+            activeAnimation={activeAnimation}
+            modelGroup={animationGroupRef}
+            isPlaying={isRecording}
+          />
+          <Bounds key={modelUrl} clip margin={1.6}>
+            <FitOnMount />
+            <Center>
+              <Model
+                modelUrl={modelUrl}
+                customization={customization}
+                textureCanvas={textureCanvas}
+                onTargetFound={onTargetFound}
+                meshColorOverrides={meshColorOverrides}
+                onMeshSelect={onMeshSelect}
+                onMeshesReady={onMeshesReady}
+                layers={layers}
+                selectedLayerId={selectedLayerId}
+                onLayerUpdate={onLayerUpdate}
+                onDragStateChange={setIsDragging}
+                onLayerDelete={onLayerDelete}
+                onLayerDuplicate={onLayerDuplicate}
+                onLayerSelect={onLayerSelect}
+                globalMaterialOverride={globalMaterialOverride}
+                activeAnimation={activeAnimation}
+                isRecording={isRecording}
+              />
+            </Center>
+          </Bounds>
+        </group>
         {/* Bounds handles camera framing now, CameraController removed for Enterprise automation */}
       </Suspense>
     </>
@@ -1398,6 +1427,11 @@ export default function ProductCustomizer() {
       ],
       angle: 90,
     },
+    labelFinish: {
+      finishes: [],
+      extraFinishes: [],
+      stickerMaterial: "White",
+    },
   });
 
   const [meshList, setMeshList] = useState<MeshInfo[]>([]);
@@ -1405,8 +1439,73 @@ export default function ProductCustomizer() {
   const [meshColorOverrides, setMeshColorOverrides] = useState<
     Record<string, string>
   >({});
+
   const [isGlobalMaterialOverrideActive, setIsGlobalMaterialOverrideActive] =
     useState(false);
+  const [activeAnimation, setActiveAnimation] = useState<AnimationType>("none");
+  const [isRecording, setIsRecording] = useState(false);
+
+  // Video Export Logic
+  const handleExportVideo = async (presetId: string) => {
+    const preset = presetId as AnimationType;
+    const canvas = document.querySelector("canvas");
+    if (!canvas) {
+      toast.error("Could not find canvas to record");
+      return;
+    }
+
+    setActiveAnimation(preset);
+    setIsRecording(true);
+    toast.loading(`Recording ${preset} animation...`, { id: "video-export" });
+
+    try {
+      const stream = canvas.captureStream(60);
+      const mediaRecorder = new MediaRecorder(stream, {
+        mimeType: "video/webm;codecs=vp9",
+      });
+      const chunks: Blob[] = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(chunks, { type: "video/webm" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `packthc-export-${preset}-${Date.now()}.webm`;
+        a.click();
+        URL.revokeObjectURL(url);
+
+        setActiveAnimation("none");
+        setIsRecording(false);
+        toast.success("Video export complete!", { id: "video-export" });
+      };
+
+      mediaRecorder.start();
+
+      // Duration mapping based on AnimationController
+      let duration = 4000;
+      if (preset === "emphasis") duration = 1000;
+      if (preset === "scale") duration = 1500;
+      if (preset === "drop" || preset === "entrance") duration = 2000;
+
+      // Allow slight buffer
+      setTimeout(() => {
+        if (mediaRecorder.state === "recording") {
+          mediaRecorder.stop();
+        }
+      }, duration + 100);
+    } catch (err) {
+      console.error("Video export failed:", err);
+      toast.error("Video export failed. Browser may not support it.", {
+        id: "video-export",
+      });
+      setActiveAnimation("none");
+      setIsRecording(false);
+    }
+  };
 
   const updateCustomization = (
     updater: CustomizationUpdater,
@@ -1456,10 +1555,6 @@ export default function ProductCustomizer() {
   const [videoPresetTab, setVideoPresetTab] = useState<"basic" | "advanced">(
     "basic",
   );
-  const [isRecording, setIsRecording] = useState(false);
-  const [currentAnimationType, setCurrentAnimationType] = useState<
-    string | null
-  >(null);
 
   // Background State
   const [backgroundSettings, setBackgroundSettings] =
@@ -1532,6 +1627,7 @@ export default function ProductCustomizer() {
   const STEPS = [
     { id: "color", label: "Color" },
     { id: "material", label: "Material" },
+    { id: "finish", label: "Finish" },
     { id: "models", label: "Models" },
     { id: "background", label: "Background" },
     { id: "decor", label: "Decor" },
@@ -2311,71 +2407,6 @@ export default function ProductCustomizer() {
     toast.success("4K Image Exported");
   };
 
-  const handleExportVideo = async () => {
-    const canvas = document.querySelector("canvas");
-    if (!canvas) return;
-
-    const toastId = toast.loading("Recording 360 rotation...");
-
-    // Clear selection & apply dieline overlay for the whole recording
-    const prevSelected = selectedLayerId;
-    setSelectedLayerId(null);
-
-    const prevTexture = textureCanvas;
-    const dielineTexture = prevTexture
-      ? await (dielineEdgesUrl
-          ? composeTextureWithEdges(prevTexture, dielineEdgesUrl)
-          : applyDielineOverlay(prevTexture, uvBounds, undefined, {
-              modelSize: modelDims,
-              targetSize: targetDims?.size ?? null,
-            }))
-      : null;
-    if (dielineTexture) setTextureCanvas(dielineTexture);
-
-    const nextFrame = () =>
-      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    await nextFrame();
-
-    setAutoRotate(true);
-
-    const stream = canvas.captureStream(30);
-    const mimeType = MediaRecorder.isTypeSupported("video/mp4")
-      ? "video/mp4"
-      : "video/webm";
-    const mediaRecorder = new MediaRecorder(stream, { mimeType });
-    const chunks: Blob[] = [];
-
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) {
-        chunks.push(e.data);
-      }
-    };
-
-    mediaRecorder.onstop = () => {
-      setAutoRotate(false);
-
-      // Restore original label texture + selection
-      if (dielineTexture) setTextureCanvas(prevTexture);
-      if (prevSelected) setSelectedLayerId(prevSelected);
-
-      const blob = new Blob(chunks, { type: mimeType });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `custom-rotation-${Date.now()}.${mimeType === "video/mp4" ? "mp4" : "webm"}`;
-      link.click();
-
-      toast.success("Video Exported", { id: toastId });
-    };
-
-    mediaRecorder.start();
-
-    // Rotate for one full cycle (assuming 4 speed, it takes about 5-6 seconds for 360)
-    setTimeout(() => {
-      mediaRecorder.stop();
-    }, 6000);
-  };
-
   // AI Image Generation Handlers
   const loadSavedAiImages = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -2568,6 +2599,174 @@ export default function ProductCustomizer() {
             </div>
           )}
 
+          {/* FINISH STEP */}
+          {currentStep.id === "finish" && (
+            <div className="space-y-4">
+              {/* Finishes */}
+              <div>
+                <h4 className="mb-2 text-xs font-semibold text-gray-700">
+                  Finishes
+                </h4>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    "Gloss UV",
+                    "Gloss Laminated",
+                    "Drip Off",
+                    "Softouch Lamination",
+                    "Matte Lamination",
+                    "Spot Gloss",
+                    "Gloss",
+                  ].map((finish) => (
+                    <label
+                      key={finish}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2 transition-all ${
+                        customization.labelFinish.finishes.includes(finish)
+                          ? "border-black bg-gray-50"
+                          : "border-gray-200 hover:border-gray-300"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={customization.labelFinish.finishes.includes(
+                          finish,
+                        )}
+                        onChange={(e) => {
+                          const newFinishes = e.target.checked
+                            ? [...customization.labelFinish.finishes, finish]
+                            : customization.labelFinish.finishes.filter(
+                                (f) => f !== finish,
+                              );
+                          updateCustomization({
+                            labelFinish: {
+                              ...customization.labelFinish,
+                              finishes: newFinishes,
+                            },
+                          });
+                        }}
+                        className="h-4 w-4 rounded border-gray-300 text-black focus:ring-black"
+                      />
+                      <span className="text-[10px] font-medium text-gray-700">
+                        {finish}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Extra Finishes */}
+              <div>
+                <h4 className="mb-2 text-xs font-semibold text-gray-700">
+                  Extra Finishes
+                </h4>
+                <div className="grid grid-cols-2 gap-2">
+                  {["3D Raised UV", "Spot Foil"].map((finish) => (
+                    <label
+                      key={finish}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2 transition-all ${
+                        customization.labelFinish.extraFinishes.includes(finish)
+                          ? "border-purple-600 bg-purple-50"
+                          : "border-gray-200 hover:border-gray-300"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={customization.labelFinish.extraFinishes.includes(
+                          finish,
+                        )}
+                        onChange={(e) => {
+                          const newExtra = e.target.checked
+                            ? [
+                                ...customization.labelFinish.extraFinishes,
+                                finish,
+                              ]
+                            : customization.labelFinish.extraFinishes.filter(
+                                (f) => f !== finish,
+                              );
+                          updateCustomization({
+                            labelFinish: {
+                              ...customization.labelFinish,
+                              extraFinishes: newExtra,
+                            },
+                          });
+                        }}
+                        className="h-4 w-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500"
+                      />
+                      <span className="text-[10px] font-medium text-gray-700">
+                        {finish}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Sticker Material */}
+              <div>
+                <h4 className="mb-2 text-xs font-semibold text-gray-700">
+                  Sticker Material
+                </h4>
+                <div className="grid grid-cols-3 gap-2">
+                  {["Holographic", "Silver", "White", "Vinyl", "Clear"].map(
+                    (material) => (
+                      <label
+                        key={material}
+                        className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2 transition-all ${
+                          customization.labelFinish.stickerMaterial === material
+                            ? "border-blue-600 bg-blue-50"
+                            : "border-gray-200 hover:border-gray-300"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="stickerMaterial"
+                          checked={
+                            customization.labelFinish.stickerMaterial ===
+                            material
+                          }
+                          onChange={() => {
+                            updateCustomization({
+                              labelFinish: {
+                                ...customization.labelFinish,
+                                stickerMaterial: material,
+                              },
+                            });
+                          }}
+                          className="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500"
+                        />
+                        <span className="text-[10px] font-medium text-gray-700">
+                          {material}
+                        </span>
+                      </label>
+                    ),
+                  )}
+                </div>
+              </div>
+
+              {/* Summary */}
+              <div className="mt-4 rounded-lg bg-gray-50 p-3">
+                <h4 className="mb-2 text-xs font-semibold text-gray-700">
+                  Selected Options
+                </h4>
+                <div className="space-y-1 text-[10px] text-gray-600">
+                  {customization.labelFinish.finishes.length > 0 && (
+                    <p>
+                      <span className="font-medium">Finishes:</span>{" "}
+                      {customization.labelFinish.finishes.join(", ")}
+                    </p>
+                  )}
+                  {customization.labelFinish.extraFinishes.length > 0 && (
+                    <p>
+                      <span className="font-medium">Extra:</span>{" "}
+                      {customization.labelFinish.extraFinishes.join(", ")}
+                    </p>
+                  )}
+                  <p>
+                    <span className="font-medium">Material:</span>{" "}
+                    {customization.labelFinish.stickerMaterial}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
           {/* MODELS STEP */}
           {currentStep.id === "models" && (
             <div className="flex h-full flex-col">
@@ -3227,7 +3426,7 @@ export default function ProductCustomizer() {
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7"
-                            onClick={handleExportVideo}
+                            onClick={() => handleExportVideo(preset.id)}
                             title={`Export ${preset.name}`}
                           >
                             <Download className="h-3.5 w-3.5" />
@@ -3377,6 +3576,8 @@ export default function ProductCustomizer() {
             onLayerRotate={handleRotateLayer}
             globalMaterialOverride={isGlobalMaterialOverrideActive}
             activeTool={activeTool}
+            activeAnimation={activeAnimation}
+            isRecording={isRecording}
           />
         </Canvas>
 
@@ -3587,7 +3788,7 @@ export default function ProductCustomizer() {
                     Create a smooth 360° rotation video of your product.
                   </p>
                   <Button
-                    onClick={handleExportVideo}
+                    onClick={() => handleExportVideo("rotation")}
                     className="w-full"
                     variant="outline"
                     size="sm"
@@ -4215,7 +4416,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                           uvOverlayUrl={uvOverlayUrl || undefined}
                           uvBounds={uvBounds}
                           showWatermarkOverlay={showWatermarkOverlay}
-                          watermarkText="Dacdora"
+                          watermarkUrl="/PackTHC Logo.webp"
                           watermarkOpacity={0.25}
                         />
                       </div>
