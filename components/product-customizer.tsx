@@ -23,6 +23,7 @@ import {
   Bounds,
   Bvh,
   Center,
+  ContactShadows,
   Decal,
   Environment,
   Html,
@@ -335,9 +336,12 @@ function Model({
   const TEXTURE_SIZE = 1024;
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
 
-  // Refs to prevent stale closures in useFrame
+  // Refs to prevent stale closures during drag
   const selectedLayerIdRef = useRef(selectedLayerId);
   const onLayerUpdateRef = useRef(onLayerUpdate);
+  const pointerCaptureTargetRef = useRef<EventTarget | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const dragLayerIdRef = useRef<string | null>(null);
 
   // Keep refs in sync with props
   useEffect(() => {
@@ -908,9 +912,16 @@ function Model({
       };
       onLayerSelect(layerId);
       isDraggingRef.current = true;
+      dragLayerIdRef.current = layerId;
       onDragStateChange(true);
       if (controls) (controls as any).enabled = false;
       document.body.style.cursor = "grabbing";
+      const target = (e.target || e.nativeEvent?.target) as Element | null;
+      if (target?.setPointerCapture) {
+        target.setPointerCapture(e.pointerId);
+        pointerCaptureTargetRef.current = target;
+        pointerIdRef.current = e.pointerId;
+      }
       invalidate();
     } else {
       onLayerSelect(null);
@@ -922,8 +933,8 @@ function Model({
     const isDecalHit =
       e.object?.name === "DecalShell" || e.object === targetMesh;
     if (!isDecalHit) return;
-    if (isDraggingRef.current || !layers || layers.length === 0 || !e.uv)
-      return;
+    if (!layers || layers.length === 0 || !e.uv) return;
+    if (isDraggingRef.current) return;
     const layerId = getLayerAtPoint(e.uv);
     if (!layerId) {
       document.body.style.cursor = "default";
@@ -969,14 +980,13 @@ function Model({
 
   // Drag update: update position directly for instant response
   useFrame(() => {
-    const currentSelectedId = selectedLayerIdRef.current;
-    if (!isDraggingRef.current || !currentSelectedId || !targetMesh) return;
+    const draggingLayerId = dragLayerIdRef.current;
+    if (!isDraggingRef.current || !draggingLayerId || !targetMesh) return;
 
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObject(targetMesh, true)[0];
     if (!hit?.uv || !dragStartRef.current) return;
 
-    // Calculate delta from initial mouse position and apply to initial layer position
     const currentMouseX = hit.uv.x * TEXTURE_SIZE;
     const currentMouseY = hit.uv.y * TEXTURE_SIZE;
     const deltaX = currentMouseX - dragStartRef.current.initialMouseX;
@@ -984,20 +994,28 @@ function Model({
     const newX = dragStartRef.current.initialLayerX + deltaX;
     const newY = dragStartRef.current.initialLayerY + deltaY;
 
-    // Use ref to get current callback - batch update for smoother interaction
-    onLayerUpdateRef.current(currentSelectedId, { x: newX, y: newY });
+    onLayerUpdateRef.current(draggingLayerId, { x: newX, y: newY });
+    invalidate();
   });
 
   // Handle pointer up globally
   useEffect(() => {
-    const handlePointerUp = () => {
+    const handlePointerUp = (event?: PointerEvent) => {
       if (isDraggingRef.current) {
         isDraggingRef.current = false;
         dragStartRef.current = null;
+        dragLayerIdRef.current = null;
         onDragStateChange(false);
         if (controls) (controls as any).enabled = true;
         document.body.style.cursor = "default";
       }
+      const target = pointerCaptureTargetRef.current as Element | null;
+      const pointerId = pointerIdRef.current ?? event?.pointerId;
+      if (target?.releasePointerCapture && pointerId !== null) {
+        target.releasePointerCapture(pointerId);
+      }
+      pointerCaptureTargetRef.current = null;
+      pointerIdRef.current = null;
     };
 
     window.addEventListener("pointerup", handlePointerUp);
@@ -1076,6 +1094,7 @@ function Model({
       document.body.style.cursor = "default";
       if (isDraggingRef.current) {
         isDraggingRef.current = false;
+        dragLayerIdRef.current = null;
         onDragStateChange(false);
         if (controls) (controls as any).enabled = true;
       }
@@ -1329,6 +1348,13 @@ function Scene({
         files="https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr"
         background={false}
         blur={0.1}
+      />
+      <ContactShadows
+        position={[0, -1.15, 0]}
+        opacity={0.35}
+        scale={4}
+        blur={2.6}
+        far={6}
       />
 
       {/* 3D Layer Controls Overlay */}
