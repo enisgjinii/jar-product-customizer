@@ -114,6 +114,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import {
@@ -121,6 +122,7 @@ import {
   type AnimationType,
 } from "@/components/animation-controller";
 import { MockupLayout } from "@/components/mockup-layout";
+import { ViewerSkeleton } from "@/components/skeleton-loaders";
 import { TextureEditor } from "@/components/texture-editor";
 import { UploadSettingsPanel } from "@/components/upload-settings-panel";
 
@@ -128,6 +130,9 @@ import { formatPrice, getCurrencyData } from "@/lib/currency";
 import { applyDielineOverlay } from "@/lib/dieline";
 
 import { type BackgroundSettings } from "./mockup-layout";
+
+// Preload the default model for better performance
+useGLTF.preload("/models/jar_30ml.glb");
 
 const FONT_FAMILIES = [
   "Poppins, sans-serif",
@@ -140,17 +145,17 @@ const FONT_FAMILIES = [
 
 // Video Export Animation Presets
 const VIDEO_PRESETS = [
-  { id: "rotation", name: "360° Rotation", duration: 4 },
-  { id: "rotation2", name: "Multi-Axis Spin", duration: 4 },
-  { id: "float", name: "Gentle Float", duration: 3 },
-  { id: "heartbeat", name: "Heartbeat Pulse", duration: 2 },
-  { id: "scale", name: "Zoom In / Scale", duration: 2 },
-  { id: "drop", name: "Drop In", duration: 2 },
-  { id: "entrance", name: "Side Entrance", duration: 2 },
-  { id: "shake", name: "Shake", duration: 1 },
-  { id: "swing", name: "Swing", duration: 2 },
-  { id: "wobble", name: "Wobble", duration: 1 },
-  { id: "emphasis", name: "Emphasis", duration: 1 },
+  { id: "rotation", name: "360° Rotation", duration: 8 },
+  { id: "rotation2", name: "Multi-Axis Spin", duration: 10 },
+  { id: "float", name: "Gentle Float", duration: 8 },
+  { id: "heartbeat", name: "Heartbeat Pulse", duration: 7 },
+  { id: "scale", name: "Zoom In / Scale", duration: 7 },
+  { id: "drop", name: "Drop In", duration: 7 },
+  { id: "entrance", name: "Side Entrance", duration: 7 },
+  { id: "shake", name: "Shake", duration: 7 },
+  { id: "swing", name: "Swing", duration: 8 },
+  { id: "wobble", name: "Wobble", duration: 7 },
+  { id: "emphasis", name: "Emphasis", duration: 7 },
 ];
 
 interface DesignLayer {
@@ -1331,22 +1336,19 @@ function Scene({
 
       <ContactShadows
         position={[0, -1.4, 0]}
-        opacity={0.7}
-        scale={10}
-        blur={2.5}
-        far={4}
-        resolution={512}
-        frames={1}
+        opacity={0.3}
+        scale={20}
+        blur={3}
+        far={4.5}
+        resolution={256}
+        color="#000000"
       />
 
       <Suspense
         fallback={
-          <Html center>
-            <div className="flex flex-col items-center gap-2">
-              <Loader2 className="text-foreground h-8 w-8 animate-spin" />
-              <span className="text-muted-foreground text-xs font-medium">
-                Loading 3D Model...
-              </span>
+          <Html fullscreen style={{ pointerEvents: "none" }}>
+            <div className="flex h-full w-full items-center justify-center bg-gray-50/50 backdrop-blur-sm">
+              <ViewerSkeleton />
             </div>
           </Html>
         }
@@ -4034,7 +4036,7 @@ export default function ProductCustomizer() {
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => handlePreviewVideo(preset.id)}
-                          className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm transition-colors group-hover:block hover:bg-purple-600 hover:text-white"
+                          className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm transition-all hover:scale-110 hover:bg-purple-600 hover:text-white"
                           title="Preview"
                         >
                           <Play className="h-3.5 w-3.5 fill-current" />

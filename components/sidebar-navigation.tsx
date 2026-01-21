@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import {
   Bot,
   Box,
@@ -42,9 +44,11 @@ export function SidebarNavigation({
     <div className="fixed top-6 left-4 z-40 hidden flex-col items-center gap-3 md:flex">
       {/* Logo positioned above sidebar */}
       <div className="flex flex-col items-center">
-        <img
+        <Image
           src="/PackTHC Logo (1).png"
           alt="PackTHC Logo"
+          width={56}
+          height={56}
           className="h-14 w-auto object-contain"
         />
       </div>

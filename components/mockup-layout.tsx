@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import Image from "next/image";
+
 import { ChevronUp, X } from "lucide-react";
 
 import { MobileBottomNav } from "./mobile-bottom-nav";
@@ -82,9 +84,11 @@ export function MockupLayout({
       <div className="relative flex flex-1 flex-col">
         {/* Mobile Header - Logo centered */}
         <div className="flex h-12 items-center justify-center border-b border-gray-100 bg-white md:hidden">
-          <img
+          <Image
             src="/PackTHC Logo (1).png"
             alt="PackTHC"
+            width={24}
+            height={24}
             className="h-6 w-auto object-contain"
           />
         </div>

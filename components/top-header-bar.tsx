@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import { Menu, Share2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -12,9 +14,11 @@ export function TopHeaderBar() {
           <Menu className="h-5 w-5 text-gray-700" />
         </button>
         <div className="flex items-center gap-2">
-          <img
+          <Image
             src="/PackTHC Logo (1).png"
             alt="PackTHC Logo"
+            width={32}
+            height={32}
             className="h-8 w-auto object-contain"
           />
           <span className="text-sm font-semibold text-gray-900">
