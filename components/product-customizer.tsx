@@ -2319,6 +2319,7 @@ export default function ProductCustomizer() {
         meshColorOverrides,
         // meshColors required by interface, map overrides to it
         meshColors: meshColorOverrides,
+        labelFinish: customization.labelFinish,
         totalPrice: basePrice,
         currency: getCurrencyData(locale).code,
         exports: {
@@ -2601,13 +2602,13 @@ export default function ProductCustomizer() {
 
           {/* FINISH STEP */}
           {currentStep.id === "finish" && (
-            <div className="space-y-4">
+            <div className="space-y-6">
               {/* Finishes */}
-              <div>
-                <h4 className="mb-2 text-xs font-semibold text-gray-700">
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold tracking-wider text-gray-900 uppercase">
                   Finishes
                 </h4>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   {[
                     "Gloss UV",
                     "Gloss Laminated",
@@ -2619,10 +2620,10 @@ export default function ProductCustomizer() {
                   ].map((finish) => (
                     <label
                       key={finish}
-                      className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2 transition-all ${
+                      className={`group flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-all duration-200 ${
                         customization.labelFinish.finishes.includes(finish)
-                          ? "border-black bg-gray-50"
-                          : "border-gray-200 hover:border-gray-300"
+                          ? "border-black bg-gray-50 shadow-sm"
+                          : "border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm"
                       }`}
                     >
                       <input
@@ -2643,9 +2644,9 @@ export default function ProductCustomizer() {
                             },
                           });
                         }}
-                        className="h-4 w-4 rounded border-gray-300 text-black focus:ring-black"
+                        className="mt-0.5 h-4 w-4 rounded border-gray-300 text-black accent-black focus:ring-black"
                       />
-                      <span className="text-[10px] font-medium text-gray-700">
+                      <span className="flex-1 text-[11px] leading-tight font-medium text-gray-700">
                         {finish}
                       </span>
                     </label>
@@ -2654,18 +2655,18 @@ export default function ProductCustomizer() {
               </div>
 
               {/* Extra Finishes */}
-              <div>
-                <h4 className="mb-2 text-xs font-semibold text-gray-700">
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold tracking-wider text-gray-900 uppercase">
                   Extra Finishes
                 </h4>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   {["3D Raised UV", "Spot Foil"].map((finish) => (
                     <label
                       key={finish}
-                      className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2 transition-all ${
+                      className={`group flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-all duration-200 ${
                         customization.labelFinish.extraFinishes.includes(finish)
-                          ? "border-purple-600 bg-purple-50"
-                          : "border-gray-200 hover:border-gray-300"
+                          ? "border-purple-600 bg-purple-50 shadow-sm"
+                          : "border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm"
                       }`}
                     >
                       <input
@@ -2689,9 +2690,9 @@ export default function ProductCustomizer() {
                             },
                           });
                         }}
-                        className="h-4 w-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500"
+                        className="mt-0.5 h-4 w-4 rounded border-gray-300 text-purple-600 accent-purple-600 focus:ring-purple-600"
                       />
-                      <span className="text-[10px] font-medium text-gray-700">
+                      <span className="flex-1 text-[11px] leading-tight font-medium text-gray-700">
                         {finish}
                       </span>
                     </label>
@@ -2700,19 +2701,19 @@ export default function ProductCustomizer() {
               </div>
 
               {/* Sticker Material */}
-              <div>
-                <h4 className="mb-2 text-xs font-semibold text-gray-700">
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold tracking-wider text-gray-900 uppercase">
                   Sticker Material
                 </h4>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   {["Holographic", "Silver", "White", "Vinyl", "Clear"].map(
                     (material) => (
                       <label
                         key={material}
-                        className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2 transition-all ${
+                        className={`group flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-all duration-200 ${
                           customization.labelFinish.stickerMaterial === material
-                            ? "border-blue-600 bg-blue-50"
-                            : "border-gray-200 hover:border-gray-300"
+                            ? "border-blue-600 bg-blue-50 shadow-sm"
+                            : "border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm"
                         }`}
                       >
                         <input
@@ -2730,9 +2731,9 @@ export default function ProductCustomizer() {
                               },
                             });
                           }}
-                          className="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500"
+                          className="mt-0.5 h-4 w-4 border-gray-300 text-blue-600 accent-blue-600 focus:ring-blue-600"
                         />
-                        <span className="text-[10px] font-medium text-gray-700">
+                        <span className="flex-1 text-[11px] leading-tight font-medium text-gray-700">
                           {material}
                         </span>
                       </label>
@@ -2742,29 +2743,18 @@ export default function ProductCustomizer() {
               </div>
 
               {/* Summary */}
-              <div className="mt-4 rounded-lg bg-gray-50 p-3">
-                <h4 className="mb-2 text-xs font-semibold text-gray-700">
-                  Selected Options
-                </h4>
+              {/* <div className="mt-4 rounded-lg bg-gray-50 p-3">
+                <h4 className="mb-2 text-xs font-semibold text-gray-700">Selected Options</h4>
                 <div className="space-y-1 text-[10px] text-gray-600">
                   {customization.labelFinish.finishes.length > 0 && (
-                    <p>
-                      <span className="font-medium">Finishes:</span>{" "}
-                      {customization.labelFinish.finishes.join(", ")}
-                    </p>
+                    <p><span className="font-medium">Finishes:</span> {customization.labelFinish.finishes.join(", ")}</p>
                   )}
                   {customization.labelFinish.extraFinishes.length > 0 && (
-                    <p>
-                      <span className="font-medium">Extra:</span>{" "}
-                      {customization.labelFinish.extraFinishes.join(", ")}
-                    </p>
+                    <p><span className="font-medium">Extra:</span> {customization.labelFinish.extraFinishes.join(", ")}</p>
                   )}
-                  <p>
-                    <span className="font-medium">Material:</span>{" "}
-                    {customization.labelFinish.stickerMaterial}
-                  </p>
+                  <p><span className="font-medium">Material:</span> {customization.labelFinish.stickerMaterial}</p>
                 </div>
-              </div>
+              </div> */}
             </div>
           )}
           {/* MODELS STEP */}

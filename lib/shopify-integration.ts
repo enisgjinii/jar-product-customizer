@@ -30,6 +30,12 @@ export interface CustomizationData {
     videoUrl?: string;
     timestamp: number;
   };
+
+  labelFinish?: {
+    finishes: string[];
+    extraFinishes: string[];
+    stickerMaterial: string;
+  };
 }
 
 export interface CartItemData {
@@ -85,6 +91,28 @@ export function formatCustomizationForShopify(
       attributes.push({
         key: "preview_video_url",
         value: data.exports.videoUrl,
+      });
+    }
+  }
+
+  // Add label finish options
+  if (data.labelFinish) {
+    if (data.labelFinish.finishes.length > 0) {
+      attributes.push({
+        key: "label_finishes",
+        value: data.labelFinish.finishes.join(", "),
+      });
+    }
+    if (data.labelFinish.extraFinishes.length > 0) {
+      attributes.push({
+        key: "label_extra_finishes",
+        value: data.labelFinish.extraFinishes.join(", "),
+      });
+    }
+    if (data.labelFinish.stickerMaterial) {
+      attributes.push({
+        key: "sticker_material",
+        value: data.labelFinish.stickerMaterial,
       });
     }
   }

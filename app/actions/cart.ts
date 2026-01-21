@@ -32,6 +32,11 @@ interface CustomizationData {
     videoUrl?: string;
     timestamp: number;
   };
+  labelFinish?: {
+    finishes: string[];
+    extraFinishes: string[];
+    stickerMaterial: string;
+  };
 }
 
 type CartResult =
