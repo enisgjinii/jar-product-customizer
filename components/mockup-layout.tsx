@@ -65,7 +65,7 @@ export function MockupLayout({
 
           {/* Floating Left Panel */}
           {leftPanel && (
-            <div className="pointer-events-none absolute top-6 left-24 z-20 flex h-auto max-h-[calc(100vh-5rem)] w-72 flex-col">
+            <div className="pointer-events-none absolute top-[5.75rem] left-24 z-20 flex h-auto max-h-[calc(100vh-6rem)] w-72 flex-col">
               <div className="animate-in slide-in-from-left-2 fade-in-20 pointer-events-auto h-fit overflow-y-auto rounded-xl border border-black/5 bg-white/95 p-4 shadow-xl shadow-black/5 backdrop-blur-sm transition-all duration-300">
                 {leftPanel}
               </div>
