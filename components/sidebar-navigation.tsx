@@ -43,9 +43,9 @@ export function SidebarNavigation({
       {/* Logo positioned above sidebar */}
       <div className="flex flex-col items-center">
         <img
-          src="/PackTHC Logo.webp"
+          src="/PackTHC Logo (1).png"
           alt="PackTHC Logo"
-          className="h-8 w-auto object-contain"
+          className="h-14 w-auto object-contain"
         />
       </div>
 

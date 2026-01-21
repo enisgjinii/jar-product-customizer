@@ -4829,7 +4829,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                           uvOverlayUrl={uvOverlayUrl || undefined}
                           uvBounds={uvBounds}
                           showWatermarkOverlay={showWatermarkOverlay}
-                          watermarkUrl="/PackTHC Logo.webp"
+                          watermarkUrl="/PackTHC Logo.png"
                           watermarkOpacity={0.25}
                         />
                       </div>

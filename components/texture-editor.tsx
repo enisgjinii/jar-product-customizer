@@ -94,7 +94,7 @@ export const TextureEditor = forwardRef<
       onTextureUpdate,
       uvOverlayUrl,
       uvBounds,
-      watermarkUrl = "/PackTHC Logo.webp",
+      watermarkUrl = "/PackTHC Logo.png",
       watermarkOpacity = 0.15,
       showWatermarkOverlay = false,
     },

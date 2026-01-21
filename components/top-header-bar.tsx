@@ -13,7 +13,7 @@ export function TopHeaderBar() {
         </button>
         <div className="flex items-center gap-2">
           <img
-            src="/PackTHC Logo.webp"
+            src="/PackTHC Logo (1).png"
             alt="PackTHC Logo"
             className="h-8 w-auto object-contain"
           />
