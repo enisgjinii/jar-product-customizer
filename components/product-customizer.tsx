@@ -2530,7 +2530,13 @@ export default function ProductCustomizer() {
               {MATERIALS.map((mat) => (
                 <button
                   key={mat.id}
-                  onClick={() => updateCustomization({ material: mat.id })}
+                  onClick={() =>
+                    updateCustomization({
+                      material: mat.id,
+                      roughness: mat.roughness,
+                      metalness: mat.metalness,
+                    })
+                  }
                   className={`group relative flex flex-col items-center gap-3 rounded-xl border-2 p-3 transition-all ${
                     customization.material === mat.id
                       ? "border-black bg-gray-50"
