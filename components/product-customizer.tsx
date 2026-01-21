@@ -97,6 +97,15 @@ import { ColorRecommender } from "@/components/ui/color-recommender";
 import { GradientPicker } from "@/components/ui/gradient-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -3433,31 +3442,39 @@ export default function ProductCustomizer() {
                     <label className="text-[10px] font-medium text-gray-500">
                       Format
                     </label>
-                    <select
+                    <Select
                       value={exportFormat}
-                      onChange={(e) => setExportFormat(e.target.value as any)}
-                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-purple-500"
+                      onValueChange={(v) =>
+                        setExportFormat(v as "png" | "jpg" | "webp")
+                      }
                     >
-                      <option value="png">PNG (Lossless)</option>
-                      <option value="jpg">JPG (Small)</option>
-                      <option value="webp">WebP (Modern)</option>
-                    </select>
+                      <SelectTrigger className="h-8 w-full text-xs">
+                        <SelectValue placeholder="Format" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="png">PNG (Lossless)</SelectItem>
+                        <SelectItem value="jpg">JPG (Small)</SelectItem>
+                        <SelectItem value="webp">WebP (Modern)</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-1">
                     <label className="text-[10px] font-medium text-gray-500">
                       Quality
                     </label>
-                    <select
+                    <Select
                       value={exportResolution}
-                      onChange={(e) =>
-                        setExportResolution(e.target.value as any)
-                      }
-                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-purple-500"
+                      onValueChange={(v) => setExportResolution(v as any)}
                     >
-                      <option value="1k">1K (Standard)</option>
-                      <option value="2k">2K (High)</option>
-                      <option value="4k">4K (Ultra)</option>
-                    </select>
+                      <SelectTrigger className="h-8 w-full text-xs">
+                        <SelectValue placeholder="Quality" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="1k">1K (Standard)</SelectItem>
+                        <SelectItem value="2k">2K (High)</SelectItem>
+                        <SelectItem value="4k">4K (Ultra)</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
 
@@ -3479,16 +3496,22 @@ export default function ProductCustomizer() {
                       Animations
                     </span>
                   </div>
-                  <select
-                    value={videoFormat}
-                    onChange={(e) => setVideoFormat(e.target.value as any)}
-                    className="rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-[10px] text-gray-700 outline-none focus:border-purple-500"
-                  >
-                    <option value="webm">WebM</option>
-                    <option value="mp4">MP4</option>
-                    <option value="avi">AVI</option>
-                    <option value="gif">GIF</option>
-                  </select>
+                  <div className="w-[90px]">
+                    <Select
+                      value={videoFormat}
+                      onValueChange={(v) => setVideoFormat(v as any)}
+                    >
+                      <SelectTrigger className="h-7 px-2 text-[10px]">
+                        <SelectValue placeholder="Format" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="webm">WebM</SelectItem>
+                        <SelectItem value="mp4">MP4</SelectItem>
+                        <SelectItem value="avi">AVI</SelectItem>
+                        <SelectItem value="gif">GIF</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
                 <div className="max-h-[300px] space-y-1 overflow-y-auto pr-1">
@@ -3859,35 +3882,39 @@ export default function ProductCustomizer() {
                       <label className="text-muted-foreground mb-1 block text-xs">
                         Format
                       </label>
-                      <select
+                      <Select
                         value={exportFormat}
-                        onChange={(e) =>
-                          setExportFormat(
-                            e.target.value as "png" | "jpg" | "webp",
-                          )
+                        onValueChange={(v) =>
+                          setExportFormat(v as "png" | "jpg" | "webp")
                         }
-                        className="bg-background border-border w-full rounded-md border px-2 py-1.5 text-xs"
                       >
-                        <option value="png">PNG (Lossless)</option>
-                        <option value="jpg">JPG (Small)</option>
-                        <option value="webp">WebP (Modern)</option>
-                      </select>
+                        <SelectTrigger className="bg-background h-8 w-full text-xs">
+                          <SelectValue placeholder="Format" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="png">PNG (Lossless)</SelectItem>
+                          <SelectItem value="jpg">JPG (Small)</SelectItem>
+                          <SelectItem value="webp">WebP (Modern)</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                     <div>
                       <label className="text-muted-foreground mb-1 block text-xs">
                         Quality
                       </label>
-                      <select
+                      <Select
                         value={exportResolution}
-                        onChange={(e) =>
-                          setExportResolution(e.target.value as any)
-                        }
-                        className="bg-background border-border w-full rounded-md border px-2 py-1.5 text-xs"
+                        onValueChange={(v) => setExportResolution(v as any)}
                       >
-                        <option value="1k">1K (Standard)</option>
-                        <option value="2k">2K (High)</option>
-                        <option value="4k">4K (Ultra)</option>
-                      </select>
+                        <SelectTrigger className="bg-background h-8 w-full text-xs">
+                          <SelectValue placeholder="Quality" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1k">1K (Standard)</SelectItem>
+                          <SelectItem value="2k">2K (High)</SelectItem>
+                          <SelectItem value="4k">4K (Ultra)</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
 
@@ -3909,16 +3936,22 @@ export default function ProductCustomizer() {
                       <Video className="text-primary h-4 w-4" />
                       Video Export
                     </h3>
-                    <select
-                      value={videoFormat}
-                      onChange={(e) => setVideoFormat(e.target.value as any)}
-                      className="bg-background border-border rounded-md border px-2 py-1 text-[10px]"
-                    >
-                      <option value="webm">WebM</option>
-                      <option value="mp4">MP4</option>
-                      <option value="avi">AVI</option>
-                      <option value="gif">GIF</option>
-                    </select>
+                    <div className="w-[90px]">
+                      <Select
+                        value={videoFormat}
+                        onValueChange={(v) => setVideoFormat(v as any)}
+                      >
+                        <SelectTrigger className="bg-background h-7 px-2 text-[10px]">
+                          <SelectValue placeholder="Format" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="webm">WebM</SelectItem>
+                          <SelectItem value="mp4">MP4</SelectItem>
+                          <SelectItem value="avi">AVI</SelectItem>
+                          <SelectItem value="gif">GIF</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
 
                   <div className="max-h-[300px] space-y-1 overflow-y-auto pr-1">
