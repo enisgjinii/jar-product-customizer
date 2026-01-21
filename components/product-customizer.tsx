@@ -54,11 +54,14 @@ import {
   Image as ImageIcon,
   Layers,
   Loader2,
+  Lock,
+  LockOpen,
   Menu,
   Minus,
   MousePointer2,
   Move,
   Palette,
+  PencilLine,
   Play,
   Plus,
   Redo2,
@@ -160,6 +163,9 @@ interface DesignLayer {
   fontSize?: number;
   fontFamily?: string;
   visible?: boolean;
+  opacity?: number;
+  locked?: boolean;
+  name?: string;
 }
 
 interface CustomizationState {
@@ -829,6 +835,12 @@ function Model({
 
     const layer = layers.find((l) => l.id === layerId);
     if (!layer) return;
+
+    // Prevent interaction with locked layers
+    if (layer.locked) {
+      if (selectedLayerId === layer.id) onLayerSelect(null);
+      return;
+    }
 
     // Convert UV to canvas coordinates (invert Y: UV v=0 is bottom, canvas y=0 is top)
     const canvasX = e.uv.x * TEXTURE_SIZE;
@@ -2836,18 +2848,64 @@ export default function ProductCustomizer() {
               </div>
 
               {/* Summary */}
-              {/* <div className="mt-4 rounded-lg bg-gray-50 p-3">
-                <h4 className="mb-2 text-xs font-semibold text-gray-700">Selected Options</h4>
-                <div className="space-y-1 text-[10px] text-gray-600">
+              {/* Summary */}
+              <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 p-4">
+                <h4 className="mb-3 text-xs font-semibold tracking-wide text-gray-900 uppercase">
+                  Configuration Summary
+                </h4>
+                <div className="space-y-3">
                   {customization.labelFinish.finishes.length > 0 && (
-                    <p><span className="font-medium">Finishes:</span> {customization.labelFinish.finishes.join(", ")}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="text-[10px] font-medium text-gray-500">
+                        Finishes:
+                      </span>
+                      {customization.labelFinish.finishes.map((f) => (
+                        <span
+                          key={f}
+                          className="inline-flex items-center rounded-sm bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium text-gray-700"
+                        >
+                          {f}
+                        </span>
+                      ))}
+                    </div>
                   )}
                   {customization.labelFinish.extraFinishes.length > 0 && (
-                    <p><span className="font-medium">Extra:</span> {customization.labelFinish.extraFinishes.join(", ")}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="text-[10px] font-medium text-purple-600">
+                        Extras:
+                      </span>
+                      {customization.labelFinish.extraFinishes.map((f) => (
+                        <span
+                          key={f}
+                          className="inline-flex items-center rounded-sm bg-purple-100 px-1.5 py-0.5 text-[10px] font-medium text-purple-700"
+                        >
+                          {f}
+                        </span>
+                      ))}
+                    </div>
                   )}
-                  <p><span className="font-medium">Material:</span> {customization.labelFinish.stickerMaterial}</p>
+                  <div className="flex items-center gap-2 border-t border-gray-100 pt-2">
+                    <span className="text-[10px] font-medium text-gray-500">
+                      Material:
+                    </span>
+                    <span className="inline-flex items-center rounded-sm bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">
+                      {customization.labelFinish.stickerMaterial}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-gray-100 pt-2">
+                    <span className="text-xs font-semibold text-gray-900">
+                      Total Estimate
+                    </span>
+                    <span className="text-sm font-bold text-gray-900">
+                      {new Intl.NumberFormat("en-US", {
+                        style: "currency",
+                        currency: "USD",
+                      }).format(basePrice)}
+                    </span>
+                  </div>
                 </div>
-              </div> */}
+              </div>
             </div>
           )}
           {/* MODELS STEP */}
@@ -3150,9 +3208,16 @@ export default function ProductCustomizer() {
                     {layers.map((layer, i) => (
                       <div
                         key={layer.id}
-                        className="flex items-center gap-2 rounded-lg border border-gray-100 bg-white p-2 text-sm shadow-sm"
+                        className={`group flex items-center gap-2 rounded-lg border p-2 text-sm shadow-sm transition-colors ${
+                          selectedLayerId === layer.id
+                            ? "border-purple-200 bg-purple-50"
+                            : "border-gray-100 bg-white hover:border-gray-200"
+                        }`}
+                        onClick={() =>
+                          !layer.locked && setSelectedLayerId(layer.id)
+                        }
                       >
-                        <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded bg-gray-100 text-xs">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-gray-100 text-xs">
                           {layer.type === "image" && (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
@@ -3163,62 +3228,123 @@ export default function ProductCustomizer() {
                           )}
                           {layer.type === "text" && "Aa"}
                         </div>
-                        <span
-                          className={`flex-1 truncate ${layer.visible === false ? "opacity-50" : ""}`}
-                        >
-                          {layer.id}
-                        </span>
 
-                        <div className="flex items-center gap-1">
+                        {/* Layer Name / Content */}
+                        <div className="min-w-0 flex-1">
+                          {selectedLayerId === layer.id ? (
+                            <input
+                              type="text"
+                              value={layer.name || layer.id}
+                              onChange={(e) =>
+                                handleLayerUpdate(layer.id, {
+                                  name: e.target.value,
+                                })
+                              }
+                              onClick={(e) => e.stopPropagation()}
+                              className="w-full rounded border-none bg-transparent p-0 text-xs font-medium focus:ring-0"
+                              placeholder="Layer Name"
+                            />
+                          ) : (
+                            <span
+                              className={`block truncate text-xs font-medium ${
+                                layer.visible === false ? "opacity-50" : ""
+                              }`}
+                            >
+                              {layer.name ||
+                                (layer.type === "text"
+                                  ? layer.content
+                                  : `Image ${i + 1}`)}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          {/* Lock Toggle */}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleLayerUpdate(layer.id, {
+                                locked: !layer.locked,
+                              });
+                            }}
+                            className={`p-1 transition-colors ${
+                              layer.locked
+                                ? "text-orange-500"
+                                : "text-gray-300 hover:text-gray-500"
+                            }`}
+                            title={layer.locked ? "Unlock" : "Lock"}
+                          >
+                            {layer.locked ? (
+                              <Lock className="h-3 w-3" />
+                            ) : (
+                              <LockOpen className="h-3 w-3" />
+                            )}
+                          </button>
+
                           {/* Toggle Visibility */}
                           <button
-                            onClick={() => toggleLayerVisibility(layer.id)}
-                            className="p-1 hover:text-blue-500"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleLayerVisibility(layer.id);
+                            }}
+                            className="p-1 text-gray-400 hover:text-blue-500"
                             title={layer.visible === false ? "Show" : "Hide"}
                           >
                             {layer.visible === false ? (
-                              <EyeOff className="h-3.5 w-3.5" />
+                              <EyeOff className="h-3 w-3" />
                             ) : (
-                              <Eye className="h-3.5 w-3.5" />
+                              <Eye className="h-3 w-3" />
                             )}
                           </button>
 
                           {/* Move Up */}
                           <button
-                            onClick={() => moveLayer(layer.id, "up")}
-                            className="p-1 hover:text-blue-500"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveLayer(layer.id, "up");
+                            }}
+                            className="p-1 text-gray-400 hover:text-blue-500"
                             disabled={i === 0}
                             title="Move Up"
                           >
-                            <ChevronUp className="h-3.5 w-3.5" />
+                            <ChevronUp className="h-3 w-3" />
                           </button>
 
                           {/* Move Down */}
                           <button
-                            onClick={() => moveLayer(layer.id, "down")}
-                            className="p-1 hover:text-blue-500"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveLayer(layer.id, "down");
+                            }}
+                            className="p-1 text-gray-400 hover:text-blue-500"
                             disabled={i === layers.length - 1}
                             title="Move Down"
                           >
-                            <ChevronDown className="h-3.5 w-3.5" />
+                            <ChevronDown className="h-3 w-3" />
                           </button>
 
                           {/* Duplicate */}
                           <button
-                            onClick={() => duplicateLayer(layer.id)}
-                            className="p-1 hover:text-blue-500"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              duplicateLayer(layer.id);
+                            }}
+                            className="p-1 text-gray-400 hover:text-blue-500"
                             title="Duplicate"
                           >
-                            <Copy className="h-3.5 w-3.5" />
+                            <Copy className="h-3 w-3" />
                           </button>
 
                           {/* Delete */}
                           <button
-                            onClick={() => removeLayer(layer.id)}
-                            className="ml-1 text-red-400 hover:text-red-500"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeLayer(layer.id);
+                            }}
+                            className="ml-0.5 p-1 text-gray-400 hover:text-red-500"
                             title="Remove"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-3 w-3" />
                           </button>
                         </div>
                       </div>
@@ -3252,6 +3378,32 @@ export default function ProductCustomizer() {
                         <div className="space-y-4">
                           {/* Common Transform Controls */}
                           <div className="space-y-3">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Opacity (
+                                  {Math.round((layer.opacity ?? 1) * 100)}%)
+                                </Label>
+                                <button
+                                  onClick={() =>
+                                    handleLayerUpdate(layer.id, { opacity: 1 })
+                                  }
+                                  className="text-primary text-[10px] font-medium hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.opacity ?? 1]}
+                                min={0}
+                                max={1}
+                                step={0.01}
+                                onValueChange={([val]) =>
+                                  handleLayerUpdate(layer.id, { opacity: val })
+                                }
+                              />
+                            </div>
+
                             <div className="space-y-1.5">
                               <div className="flex items-center justify-between">
                                 <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
