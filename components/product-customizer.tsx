@@ -23,7 +23,6 @@ import {
   Bounds,
   Bvh,
   Center,
-  ContactShadows,
   Decal,
   Environment,
   Html,
@@ -1333,16 +1332,6 @@ function Scene({
       />
 
       {/* 3D Layer Controls Overlay */}
-
-      <ContactShadows
-        position={[0, -1.4, 0]}
-        opacity={0.3}
-        scale={20}
-        blur={3}
-        far={4.5}
-        resolution={256}
-        color="#000000"
-      />
 
       <Suspense
         fallback={
