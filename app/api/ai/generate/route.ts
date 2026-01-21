@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI } from "@google/genai";
 
-// Initialize Gemini client
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+// Initialize Gemini client with new SDK
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,50 +23,41 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Use Gemini 2.0 Flash for image generation via Imagen
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.0-flash-exp-image-generation",
-    });
-
     // Enhanced prompt for product texture design
     const enhancedPrompt = `Create a seamless product label/texture design: ${prompt}. 
     The design should be suitable for wrapping around a cylindrical product like a jar or bottle.
     Make it professional, high-quality, and visually appealing. No text unless specifically requested.`;
 
-    const result = await model.generateContent([
-      {
-        text: enhancedPrompt,
+    // Use the new @google/genai SDK for image generation
+    const response = await ai.models.generateContent({
+      model: "gemini-2.0-flash-exp-image-generation",
+      contents: enhancedPrompt,
+      config: {
+        responseModalities: ["Text", "Image"],
       },
-    ]);
-
-    const response = result.response;
-    const candidates = response.candidates;
-
-    if (!candidates || candidates.length === 0) {
-      return NextResponse.json(
-        { error: "No image generated" },
-        { status: 500 },
-      );
-    }
+    });
 
     // Extract image data from response
-    const parts = candidates[0].content?.parts || [];
     let imageData = null;
 
-    for (const part of parts) {
-      if (part.inlineData?.mimeType?.startsWith("image/")) {
-        imageData = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-        break;
+    if (response.candidates && response.candidates.length > 0) {
+      const parts = response.candidates[0].content?.parts || [];
+
+      for (const part of parts) {
+        if (part.inlineData?.mimeType?.startsWith("image/")) {
+          imageData = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+          break;
+        }
       }
     }
 
     if (!imageData) {
-      // If no image in response, return text response for debugging
-      const textPart = parts.find((p: { text?: string }) => p.text);
+      // Check for text response (fallback)
+      const textContent = response.text;
       return NextResponse.json(
         {
-          error: "Image generation not available for this model",
-          message: textPart?.text || "No response content",
+          error: "Image generation not available",
+          message: textContent || "No image returned from model",
         },
         { status: 500 },
       );

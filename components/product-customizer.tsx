@@ -2623,6 +2623,16 @@ export default function ProductCustomizer() {
     toast.success("Image deleted");
   };
 
+  const handleDownloadAiImage = (imageData: string, prompt: string) => {
+    const link = document.createElement("a");
+    link.download = `ai-design-${prompt.slice(0, 20).replace(/\s+/g, "-")}-${Date.now()}.png`;
+    link.href = imageData;
+    link.click();
+    toast.success("Image downloaded!");
+  };
+
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
   const handleDownloadDielinePreview = () => {
     const url = dielineEdgesUrl || dielinePreviewUrl;
     if (!url) return;
@@ -3126,7 +3136,7 @@ export default function ProductCustomizer() {
                 </div>
                 <p className="text-muted-foreground text-[10px] leading-relaxed">
                   Generate unique textures and patterns powered by Gemini.
-                  describe what you want to see.
+                  Describe what you want to see.
                 </p>
               </div>
 
@@ -3159,6 +3169,158 @@ export default function ProductCustomizer() {
                   </>
                 )}
               </Button>
+
+              {/* Generated Image Preview */}
+              {aiGeneratedImage && (
+                <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-gray-700">
+                      Generated Image
+                    </span>
+                    <button
+                      onClick={() => setAiGeneratedImage(null)}
+                      className="text-gray-400 hover:text-gray-600"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="aspect-square overflow-hidden rounded-lg border border-gray-100">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={aiGeneratedImage}
+                      alt="AI Generated"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      size="sm"
+                      onClick={handleApplyAiImage}
+                      className="h-8 bg-purple-600 text-xs hover:bg-purple-700"
+                    >
+                      <Sparkles className="mr-1.5 h-3 w-3" />
+                      Apply
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleSaveAiImage}
+                      className="h-8 text-xs"
+                    >
+                      <Plus className="mr-1.5 h-3 w-3" />
+                      Save
+                    </Button>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      handleDownloadAiImage(aiGeneratedImage, aiPrompt)
+                    }
+                    className="h-8 w-full text-xs"
+                  >
+                    <Download className="mr-1.5 h-3 w-3" />
+                    Download PNG
+                  </Button>
+                </div>
+              )}
+
+              {/* Saved Images Gallery */}
+              {savedAiImages.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-semibold text-gray-700">
+                      Saved Designs ({savedAiImages.length})
+                    </h4>
+                    <span className="text-[10px] text-gray-400">
+                      Auto-expires in 3 days
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {savedAiImages.map((img) => (
+                      <div
+                        key={img.id}
+                        className="group relative overflow-hidden rounded-lg border border-gray-100 bg-white"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={img.imageData}
+                          alt={img.prompt}
+                          className="aspect-square w-full object-cover"
+                        />
+                        <div className="absolute inset-0 flex items-center justify-center gap-1 bg-black/60 opacity-0 transition-opacity group-hover:opacity-100">
+                          <button
+                            onClick={() => {
+                              setAiGeneratedImage(img.imageData);
+                              setAiPrompt(img.prompt);
+                            }}
+                            className="rounded-full bg-white p-1.5 text-gray-700 hover:bg-gray-100"
+                            title="Use this image"
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() =>
+                              handleDownloadAiImage(img.imageData, img.prompt)
+                            }
+                            className="rounded-full bg-white p-1.5 text-gray-700 hover:bg-gray-100"
+                            title="Download"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => setDeleteConfirmId(img.id)}
+                            className="rounded-full bg-white p-1.5 text-red-500 hover:bg-red-50"
+                            title="Delete"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <div className="absolute right-0 bottom-0 left-0 bg-gradient-to-t from-black/70 to-transparent p-2">
+                          <p className="truncate text-[10px] text-white">
+                            {img.prompt}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Delete Confirmation Dialog */}
+              {deleteConfirmId && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+                  <div className="mx-4 w-full max-w-sm rounded-xl bg-white p-6 shadow-2xl">
+                    <h3 className="mb-2 text-sm font-semibold text-gray-900">
+                      Delete Image?
+                    </h3>
+                    <p className="mb-4 text-xs text-gray-500">
+                      This action cannot be undone. The saved image will be
+                      permanently removed.
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDeleteConfirmId(null)}
+                        className="flex-1"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          handleDeleteSavedAiImage(deleteConfirmId);
+                          setDeleteConfirmId(null);
+                        }}
+                        className="flex-1 bg-red-600 text-white hover:bg-red-700"
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
