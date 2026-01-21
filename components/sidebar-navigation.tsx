@@ -9,6 +9,7 @@ import {
   Sparkles,
   Upload,
   Wallpaper,
+  Wand2,
 } from "lucide-react";
 
 interface SidebarItem {
@@ -20,6 +21,7 @@ interface SidebarItem {
 const sidebarItems: SidebarItem[] = [
   { id: "color", icon: Palette, label: "Color" },
   { id: "material", icon: Layers, label: "Material" },
+  { id: "finish", icon: Wand2, label: "Finish" },
   { id: "models", icon: Box, label: "Models" },
   { id: "background", icon: Wallpaper, label: "Background" },
   { id: "decor", icon: Sparkles, label: "Decor" },
