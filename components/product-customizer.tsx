@@ -318,7 +318,12 @@ function Model({
     [modelUrl],
   );
   const isDraggingRef = useRef(false);
-  const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
+  const dragStartRef = useRef<{
+    initialLayerX: number;
+    initialLayerY: number;
+    initialMouseX: number;
+    initialMouseY: number;
+  } | null>(null);
   const originalMaterialsRef = useRef<
     Record<string, THREE.MeshStandardMaterial>
   >({});
@@ -890,7 +895,12 @@ function Model({
       Math.abs(rx) < halfW + dragPadding &&
       Math.abs(ry) < halfH + dragPadding
     ) {
-      dragOffsetRef.current = { dx: canvasX - layer.x, dy: canvasY - layer.y };
+      dragStartRef.current = {
+        initialLayerX: layer.x,
+        initialLayerY: layer.y,
+        initialMouseX: canvasX,
+        initialMouseY: canvasY,
+      };
       onLayerSelect(layerId);
       isDraggingRef.current = true;
       onDragStateChange(true);
@@ -959,13 +969,15 @@ function Model({
 
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObject(targetMesh, true)[0];
-    if (!hit?.uv || !dragOffsetRef.current) return;
+    if (!hit?.uv || !dragStartRef.current) return;
 
-    // Direct position update with inverted Y coordinate for proper alignment
-    const canvasX = hit.uv.x * TEXTURE_SIZE;
-    const canvasY = hit.uv.y * TEXTURE_SIZE;
-    const newX = canvasX - dragOffsetRef.current.dx;
-    const newY = canvasY - dragOffsetRef.current.dy;
+    // Calculate delta from initial mouse position and apply to initial layer position
+    const currentMouseX = hit.uv.x * TEXTURE_SIZE;
+    const currentMouseY = hit.uv.y * TEXTURE_SIZE;
+    const deltaX = currentMouseX - dragStartRef.current.initialMouseX;
+    const deltaY = currentMouseY - dragStartRef.current.initialMouseY;
+    const newX = dragStartRef.current.initialLayerX + deltaX;
+    const newY = dragStartRef.current.initialLayerY + deltaY;
 
     // Use ref to get current callback - batch update for smoother interaction
     onLayerUpdateRef.current(currentSelectedId, { x: newX, y: newY });
@@ -976,7 +988,7 @@ function Model({
     const handlePointerUp = () => {
       if (isDraggingRef.current) {
         isDraggingRef.current = false;
-        dragOffsetRef.current = null;
+        dragStartRef.current = null;
         onDragStateChange(false);
         if (controls) (controls as any).enabled = true;
         document.body.style.cursor = "default";
@@ -3494,23 +3506,33 @@ export default function ProductCustomizer() {
                                 <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
                                   Font Family
                                 </Label>
-                                <select
+                                <Select
                                   value={
                                     layer.fontFamily || "Poppins, sans-serif"
                                   }
-                                  onChange={(e) =>
+                                  onValueChange={(val) =>
                                     handleLayerUpdate(layer.id, {
-                                      fontFamily: e.target.value,
+                                      fontFamily: val,
                                     })
                                   }
-                                  className="bg-background border-border h-8 w-full rounded-md border px-2 text-xs"
                                 >
-                                  {FONT_FAMILIES.map((font) => (
-                                    <option key={font} value={font}>
-                                      {font.split(",")[0]}
-                                    </option>
-                                  ))}
-                                </select>
+                                  <SelectTrigger className="h-8 w-full text-xs">
+                                    <SelectValue placeholder="Select Font" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectGroup>
+                                      {FONT_FAMILIES.map((font) => (
+                                        <SelectItem
+                                          key={font}
+                                          value={font}
+                                          style={{ fontFamily: font }}
+                                        >
+                                          {font.split(",")[0]}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectGroup>
+                                  </SelectContent>
+                                </Select>
                               </div>
 
                               <div className="space-y-1.5">

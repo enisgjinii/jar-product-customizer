@@ -35,6 +35,9 @@ interface DesignLayer {
   fontSize?: number;
   fontFamily?: string;
   visible?: boolean;
+  opacity?: number;
+  locked?: boolean;
+  name?: string;
 }
 
 interface TextureEditorProps {
@@ -309,6 +312,7 @@ export const TextureEditor = forwardRef<
                     height={baseH}
                     offsetX={baseW / 2}
                     offsetY={baseH / 2}
+                    opacity={layer.opacity ?? 1}
                     shadowColor="rgba(0,0,0,0.5)"
                     shadowBlur={8}
                     shadowOffset={{ x: 2, y: 2 }}
@@ -327,6 +331,7 @@ export const TextureEditor = forwardRef<
                     fontFamily={layer.fontFamily || "Poppins, sans-serif"}
                     fontStyle="bold"
                     fill={layer.color || "black"}
+                    opacity={layer.opacity ?? 1}
                     align="center"
                     verticalAlign="middle"
                     offsetX={
