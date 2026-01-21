@@ -39,7 +39,7 @@ export function SidebarNavigation({
   onStepChange,
 }: SidebarNavigationProps) {
   return (
-    <div className="fixed top-6 left-4 z-40 flex flex-col items-center gap-3">
+    <div className="fixed top-6 left-4 z-40 hidden flex-col items-center gap-3 md:flex">
       {/* Logo positioned above sidebar */}
       <div className="flex flex-col items-center">
         <img

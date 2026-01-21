@@ -21,6 +21,7 @@ import { type ModelCategory, getModels } from "@/app/actions/models";
 import {
   Billboard,
   Bounds,
+  Bvh,
   Center,
   ContactShadows,
   Decal,
@@ -28,7 +29,9 @@ import {
   Html,
   Line,
   OrbitControls,
+  PerformanceMonitor,
   PerspectiveCamera,
+  Preload,
   useBounds,
   useGLTF,
 } from "@react-three/drei";
@@ -196,13 +199,11 @@ interface MeshInfo {
 
 function ThemeBackground() {
   const { scene } = useThree();
-  const { resolvedTheme } = useTheme();
 
   useEffect(() => {
-    const isDark = resolvedTheme !== "light";
-    // scene.background = new THREE.Color(isDark ? "#0b0f19" : "#f8fafc");
-    scene.background = null; // Allow CSS background to show through
-  }, [resolvedTheme, scene]);
+    // Set a light gradient-like background color (matches mockup-layout default)
+    scene.background = new THREE.Color("#f3f4f6");
+  }, [scene]);
 
   return null;
 }
@@ -4143,6 +4144,22 @@ export default function ProductCustomizer() {
                   </Button>
                 </div>
               )}
+
+              {/* Mobile Add to Cart Button */}
+              <div className="mt-4 md:hidden">
+                <Button
+                  onClick={handleAddToCart}
+                  disabled={isAddingToCart}
+                  className="h-12 w-full rounded-xl bg-purple-600 text-sm font-semibold text-white shadow-lg shadow-purple-200 hover:bg-purple-700"
+                >
+                  {isAddingToCart ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <ShoppingCart className="mr-2 h-4 w-4" />
+                  )}
+                  Add to Cart
+                </Button>
+              </div>
             </div>
           )}
         </div>
@@ -4152,19 +4169,29 @@ export default function ProductCustomizer() {
       <div className="relative h-full w-full">
         <Canvas
           className="absolute inset-0 h-full w-full"
-          shadows
+          shadows="soft"
+          flat
           gl={{
             preserveDrawingBuffer: true,
             powerPreference: "high-performance",
             antialias: true,
+            stencil: false,
+            depth: true,
+            alpha: false,
+            failIfMajorPerformanceCaveat: false,
           }}
-          dpr={[1, 2]}
+          dpr={[1, 1.5]}
           frameloop="demand"
-          onCreated={({ gl, scene }) => {
-            // Use filmic tone mapping + sRGB output to better match DCC previews
+          performance={{ min: 0.5, max: 1, debounce: 200 }}
+          onCreated={({ gl }) => {
+            // Optimized tone mapping for performance
             gl.toneMapping = THREE.ACESFilmicToneMapping;
             gl.toneMappingExposure = 1.0;
             gl.outputColorSpace = THREE.SRGBColorSpace;
+
+            // Performance optimizations
+            gl.shadowMap.autoUpdate = false;
+            gl.info.autoReset = false;
 
             // Handle context loss gracefully
             gl.domElement.addEventListener("webglcontextlost", (e) => {
@@ -4182,34 +4209,36 @@ export default function ProductCustomizer() {
         >
           <AutoResize />
           <ThemeBackground />
-          <Scene
-            modelUrl={modelUrl}
-            customization={customization}
-            textureCanvas={textureCanvas}
-            onTargetFound={handleTargetFound}
-            meshColorOverrides={meshColorOverrides}
-            onMeshSelect={handleMeshSelection}
-            onMeshesReady={handleMeshesDetected}
-            currentCategory={currentCategory}
-            autoRotate={autoRotate}
-            layers={layers}
-            selectedLayerId={selectedLayerId}
-            onLayerUpdate={handleLayerUpdate}
-            onLayerDelete={removeLayer}
-            onLayerDuplicate={duplicateLayer}
-            onLayerSelect={setSelectedLayerId}
-            onLayerRotate={handleRotateLayer}
-            globalMaterialOverride={isGlobalMaterialOverrideActive}
-            activeTool={activeTool}
-            activeAnimation={activeAnimation}
-            isRecording={isRecording}
-            zoomAction={zoomAction}
-          />
+          <Bvh firstHitOnly>
+            <Scene
+              modelUrl={modelUrl}
+              customization={customization}
+              textureCanvas={textureCanvas}
+              onTargetFound={handleTargetFound}
+              meshColorOverrides={meshColorOverrides}
+              onMeshSelect={handleMeshSelection}
+              onMeshesReady={handleMeshesDetected}
+              currentCategory={currentCategory}
+              autoRotate={autoRotate}
+              layers={layers}
+              selectedLayerId={selectedLayerId}
+              onLayerUpdate={handleLayerUpdate}
+              onLayerDelete={removeLayer}
+              onLayerDuplicate={duplicateLayer}
+              onLayerSelect={setSelectedLayerId}
+              onLayerRotate={handleRotateLayer}
+              globalMaterialOverride={isGlobalMaterialOverrideActive}
+              activeTool={activeTool}
+              activeAnimation={activeAnimation}
+              isRecording={isRecording}
+              zoomAction={zoomAction}
+            />
+          </Bvh>
+          <Preload all />
         </Canvas>
 
-        {/* Zoom Controls */}
         {/* Bottom Controls Container */}
-        <div className="absolute bottom-8 left-1/2 flex -translate-x-1/2 items-center gap-4">
+        <div className="absolute bottom-20 left-1/2 flex -translate-x-1/2 items-center gap-3 md:bottom-8">
           {/* Zoom Controls */}
           <div className="flex items-center gap-1 rounded-full border border-gray-200 bg-white/90 p-1 shadow-sm backdrop-blur-sm">
             <Button
@@ -4246,11 +4275,11 @@ export default function ProductCustomizer() {
             </Button>
           </div>
 
-          {/* Floating Add to Cart Button */}
+          {/* Floating Add to Cart Button - Desktop Only */}
           <Button
             onClick={handleAddToCart}
             disabled={isAddingToCart}
-            className="h-10 rounded-full bg-purple-600 px-6 text-sm font-semibold text-white shadow-lg shadow-purple-200 transition-all hover:scale-105 hover:bg-purple-700"
+            className="hidden h-10 rounded-full bg-purple-600 px-6 text-sm font-semibold text-white shadow-lg shadow-purple-200 transition-all hover:scale-105 hover:bg-purple-700 md:flex"
           >
             {isAddingToCart ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -4267,8 +4296,8 @@ export default function ProductCustomizer() {
           </div>
         )}
 
-        {/* Floating Tool Panel - Top Right */}
-        <div className="absolute top-20 right-4 z-20 flex flex-col rounded-2xl bg-white p-2 shadow-lg">
+        {/* Floating Tool Panel - Top Right - Desktop Only */}
+        <div className="absolute top-20 right-4 z-20 hidden flex-col rounded-2xl bg-white p-2 shadow-lg md:flex">
           {/* Select Tool */}
           <button
             onClick={() => setActiveTool("select")}

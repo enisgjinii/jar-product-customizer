@@ -1,7 +1,10 @@
 "use client";
 
-import { cn } from "@/lib/utils";
+import { useEffect, useState } from "react";
 
+import { ChevronUp, X } from "lucide-react";
+
+import { MobileBottomNav } from "./mobile-bottom-nav";
 import { SidebarNavigation } from "./sidebar-navigation";
 
 export type BackgroundSettings = {
@@ -24,10 +27,27 @@ export function MockupLayout({
   leftPanel,
   backgroundSettings,
 }: MockupLayoutProps) {
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
+
+  // Auto-open panel when step changes on mobile
+  useEffect(() => {
+    if (leftPanel) {
+      setIsPanelOpen(true);
+    }
+  }, [activeStep, leftPanel]);
+
+  const handleStepChange = (id: string) => {
+    onStepChange(id);
+    // Open panel when changing steps on mobile
+    if (leftPanel) {
+      setIsPanelOpen(true);
+    }
+  };
+
   const getBackgroundStyle = () => {
     if (!backgroundSettings)
       return {
-        background: "linear-gradient(to bottom, #ffffff 0%, #e5e7eb 100%)",
+        background: "linear-gradient(to bottom, #f9fafb 0%, #e5e7eb 100%)",
       };
 
     switch (backgroundSettings.type) {
@@ -43,33 +63,85 @@ export function MockupLayout({
         };
       default:
         return {
-          background: "linear-gradient(to bottom, #ffffff 0%, #e5e7eb 100%)",
+          background: "linear-gradient(to bottom, #f9fafb 0%, #e5e7eb 100%)",
         };
     }
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen w-screen overflow-hidden bg-white">
+      {/* Desktop Sidebar */}
       <SidebarNavigation activeStep={activeStep} onStepChange={onStepChange} />
 
+      {/* Mobile Bottom Navigation - with panel toggle */}
+      <MobileBottomNav
+        activeStep={activeStep}
+        onStepChange={handleStepChange}
+      />
+
       <div className="relative flex flex-1 flex-col">
+        {/* Mobile Header - Logo centered */}
+        <div className="flex h-12 items-center justify-center border-b border-gray-100 bg-white md:hidden">
+          <img
+            src="/PackTHC Logo (1).png"
+            alt="PackTHC"
+            className="h-6 w-auto object-contain"
+          />
+        </div>
+
         <div className="relative flex flex-1 overflow-hidden">
           {/* Main 3D Viewer Area */}
           <div
-            className="relative flex flex-1 items-center justify-center overflow-hidden transition-all duration-500 ease-in-out"
+            className="relative flex flex-1 items-center justify-center overflow-hidden"
             style={getBackgroundStyle()}
           >
-            {/* <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:16px_16px] opacity-40" /> */}
             {children}
           </div>
 
-          {/* Floating Left Panel */}
+          {/* Desktop Floating Left Panel */}
           {leftPanel && (
-            <div className="pointer-events-none absolute top-[5.75rem] left-24 z-20 flex h-auto max-h-[calc(100vh-6rem)] w-72 flex-col">
-              <div className="animate-in slide-in-from-left-2 fade-in-20 pointer-events-auto h-fit overflow-y-auto rounded-xl border border-black/5 bg-white/95 p-4 shadow-xl shadow-black/5 backdrop-blur-sm transition-all duration-300">
+            <div className="pointer-events-none absolute top-[5.75rem] left-24 z-20 hidden h-auto max-h-[calc(100vh-6rem)] w-72 flex-col md:flex">
+              <div className="pointer-events-auto h-fit max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border border-black/5 bg-white/95 p-4 shadow-xl shadow-black/5 backdrop-blur-sm">
                 {leftPanel}
               </div>
             </div>
+          )}
+
+          {/* Mobile Sliding Panel */}
+          {leftPanel && (
+            <>
+              {/* Panel */}
+              <div
+                className={`fixed inset-x-0 bottom-0 z-50 transform transition-transform duration-300 ease-out md:hidden ${
+                  isPanelOpen ? "translate-y-0" : "translate-y-full"
+                }`}
+              >
+                {/* Handle bar */}
+                <div className="flex items-center justify-center rounded-t-2xl bg-white pt-2 pb-1">
+                  <div className="h-1 w-10 rounded-full bg-gray-300" />
+                </div>
+
+                {/* Panel Content */}
+                <div className="max-h-[55vh] overflow-y-auto bg-white px-4 pb-20">
+                  {/* Header */}
+                  <div className="sticky top-0 z-10 -mx-4 mb-3 flex items-center justify-between border-b border-gray-100 bg-white px-4 py-2">
+                    <h3 className="text-sm font-semibold text-gray-900">
+                      {activeStep.charAt(0).toUpperCase() +
+                        activeStep.slice(1).replace("_", " ")}
+                    </h3>
+                    <button
+                      onClick={() => setIsPanelOpen(false)}
+                      className="rounded-full p-1.5 hover:bg-gray-100"
+                    >
+                      <X className="h-4 w-4 text-gray-500" />
+                    </button>
+                  </div>
+
+                  {/* Content */}
+                  {leftPanel}
+                </div>
+              </div>
+            </>
           )}
         </div>
       </div>
