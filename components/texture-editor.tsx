@@ -51,7 +51,7 @@ interface TextureEditorProps {
     max: [number, number];
     center: [number, number];
   } | null;
-  watermarkText?: string;
+  watermarkUrl?: string;
   watermarkOpacity?: number;
   showWatermarkOverlay?: boolean;
 }
@@ -91,8 +91,8 @@ export const TextureEditor = forwardRef<
       onTextureUpdate,
       uvOverlayUrl,
       uvBounds,
-      watermarkText = "Dacdora",
-      watermarkOpacity = 0.3,
+      watermarkUrl = "/PackTHC Logo.webp",
+      watermarkOpacity = 0.15,
       showWatermarkOverlay = false,
     },
     ref,
@@ -102,6 +102,7 @@ export const TextureEditor = forwardRef<
     const controlsLayerRef = useRef<Konva.Layer>(null);
     const uvLayerRef = useRef<Konva.Layer>(null);
     const watermarkLayerRef = useRef<Konva.Layer>(null);
+    const [watermarkImage] = useImage(watermarkUrl, "anonymous");
     const IMAGE_BASE_SIZE = width;
 
     // Calculate central text position based on UV bounds or fallback to center
@@ -352,23 +353,20 @@ export const TextureEditor = forwardRef<
               scaleY={height / 1024}
             >
               {/* Repeating Pattern Background */}
-              {watermarkText && (
+              {watermarkImage && (
                 <KonvaGroup rotation={-25} opacity={watermarkOpacity}>
                   {watermarkItems.map((pos, idx) => (
-                    <KonvaText
+                    <KonvaImage
                       key={`wm-${idx}`}
-                      text={watermarkText}
+                      image={watermarkImage}
                       x={pos.x}
                       y={pos.y}
-                      fontSize={22}
-                      fontFamily="Poppins, sans-serif"
-                      fontStyle="600"
-                      fill="#FFFFFF"
-                      align="left"
+                      width={120}
+                      height={
+                        120 * (watermarkImage.height / watermarkImage.width)
+                      }
                       rotation={pos.flipped ? 180 : 0}
-                      shadowColor="#000000"
-                      shadowBlur={2}
-                      shadowOpacity={0.3}
+                      opacity={0.8}
                     />
                   ))}
                 </KonvaGroup>
