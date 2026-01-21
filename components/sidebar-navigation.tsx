@@ -8,6 +8,7 @@ import {
   Palette,
   Sparkles,
   Upload,
+  Wallpaper,
 } from "lucide-react";
 
 interface SidebarItem {
@@ -20,6 +21,7 @@ const sidebarItems: SidebarItem[] = [
   { id: "color", icon: Palette, label: "Color" },
   { id: "material", icon: Layers, label: "Material" },
   { id: "models", icon: Box, label: "Models" },
+  { id: "background", icon: Wallpaper, label: "Background" },
   { id: "decor", icon: Sparkles, label: "Decor" },
   { id: "export", icon: Download, label: "Export" },
   { id: "ai_design", icon: Bot, label: "AI" },
@@ -46,7 +48,7 @@ export function SidebarNavigation({
       </div>
 
       {/* Sidebar container */}
-      <aside className="flex h-auto w-20 flex-col items-center rounded-2xl border border-gray-100 bg-white/95 py-6 shadow-xl backdrop-blur-sm">
+      <aside className="flex h-auto w-[4.5rem] flex-col items-center rounded-2xl border border-gray-200 bg-white/95 py-4 shadow-xl backdrop-blur-sm">
         <div className="flex flex-col gap-6">
           {sidebarItems.map((item) => {
             const Icon = item.icon;
@@ -56,10 +58,10 @@ export function SidebarNavigation({
               <button
                 key={item.id}
                 onClick={() => onStepChange(item.id)}
-                className={`group relative flex flex-col items-center justify-center gap-1 rounded-xl p-3 transition-all ${
+                className={`group relative flex flex-col items-center justify-center gap-1 rounded-xl p-2.5 transition-all ${
                   isActive
-                    ? "bg-purple-50 text-purple-600 shadow-sm ring-1 ring-purple-100"
-                    : "text-gray-400 hover:bg-gray-50 hover:text-gray-600"
+                    ? "bg-black text-white shadow-md ring-1 ring-black"
+                    : "text-gray-500 hover:bg-gray-100 hover:text-black"
                 }`}
               >
                 <div className="relative">
@@ -68,7 +70,7 @@ export function SidebarNavigation({
                   />
                 </div>
                 <span
-                  className={`text-[10px] font-medium transition-colors ${isActive ? "text-purple-700" : "text-gray-400 group-hover:text-gray-600"}`}
+                  className={`text-[10px] font-medium transition-colors ${isActive ? "text-white" : "text-gray-500 group-hover:text-black"}`}
                 >
                   {item.label}
                 </span>

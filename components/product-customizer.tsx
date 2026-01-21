@@ -105,6 +105,8 @@ import { UploadSettingsPanel } from "@/components/upload-settings-panel";
 import { formatPrice, getCurrencyData } from "@/lib/currency";
 import { applyDielineOverlay } from "@/lib/dieline";
 
+import { type BackgroundSettings } from "./mockup-layout";
+
 const FONT_FAMILIES = [
   "Poppins, sans-serif",
   "Inter, sans-serif",
@@ -173,7 +175,8 @@ function ThemeBackground() {
 
   useEffect(() => {
     const isDark = resolvedTheme !== "light";
-    scene.background = new THREE.Color(isDark ? "#0b0f19" : "#f8fafc");
+    // scene.background = new THREE.Color(isDark ? "#0b0f19" : "#f8fafc");
+    scene.background = null; // Allow CSS background to show through
   }, [resolvedTheme, scene]);
 
   return null;
@@ -1458,6 +1461,59 @@ export default function ProductCustomizer() {
     string | null
   >(null);
 
+  // Background State
+  const [backgroundSettings, setBackgroundSettings] =
+    useState<BackgroundSettings>({
+      type: "solid",
+      value: "#ffffff",
+    });
+
+  const [bgAiPrompt, setBgAiPrompt] = useState("");
+  const [isBgAiGenerating, setIsBgAiGenerating] = useState(false);
+
+  const handleBgAiGenerate = async () => {
+    if (!bgAiPrompt.trim()) return;
+    setIsBgAiGenerating(true);
+    // Simulate AI generation for now or use the same endpoint if it supports generic generation
+    // Ideally we'd hit a backend, for now let's reuse real generation if possible or mock
+    // Reusing the same endpoint as main AI for now:
+    try {
+      const res = await fetch("/api/ai/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt:
+            bgAiPrompt +
+            " generic background texture wallpaper, high quality, seamless, soft lighting",
+        }), // Append context
+      });
+      const data = await res.json();
+      if (data.success && data.imageData) {
+        setBackgroundSettings({ type: "image", value: data.imageData });
+        toast.success("Background generated!");
+      } else {
+        toast.error("Failed to generate background");
+      }
+    } catch {
+      toast.error("Error generating background");
+    } finally {
+      setIsBgAiGenerating(false);
+    }
+  };
+
+  const handleBgImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : null;
+      if (result) {
+        setBackgroundSettings({ type: "image", value: result });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   // AI Image Generation State
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiGeneratedImage, setAiGeneratedImage] = useState<string | null>(null);
@@ -1477,6 +1533,7 @@ export default function ProductCustomizer() {
     { id: "color", label: "Color" },
     { id: "material", label: "Material" },
     { id: "models", label: "Models" },
+    { id: "background", label: "Background" },
     { id: "decor", label: "Decor" },
     { id: "export", label: "Export" },
     { id: "ai_design", label: "AI Design" },
@@ -2444,6 +2501,7 @@ export default function ProductCustomizer() {
   return (
     <MockupLayout
       activeStep={currentStep.id}
+      backgroundSettings={backgroundSettings}
       onStepChange={(id) => {
         const idx = STEPS.findIndex((s) => s.id === id);
         if (idx !== -1) setStepIndex(idx);
@@ -2475,8 +2533,8 @@ export default function ProductCustomizer() {
                   onClick={() => updateCustomization({ material: mat.id })}
                   className={`group relative flex flex-col items-center gap-3 rounded-xl border-2 p-3 transition-all ${
                     customization.material === mat.id
-                      ? "border-purple-600 bg-purple-50"
-                      : "border-gray-100 bg-white hover:border-purple-200"
+                      ? "border-black bg-gray-50"
+                      : "border-gray-100 bg-white hover:border-gray-300"
                   }`}
                 >
                   <div
@@ -2493,7 +2551,7 @@ export default function ProductCustomizer() {
                   <span
                     className={`text-[10px] font-medium ${
                       customization.material === mat.id
-                        ? "text-purple-700"
+                        ? "text-black"
                         : "text-gray-600"
                     }`}
                   >
@@ -2566,16 +2624,144 @@ export default function ProductCustomizer() {
             </div>
           )}
 
+          {/* BACKGROUND STEP */}
+          {currentStep.id === "background" && (
+            <div className="space-y-4">
+              <Tabs defaultValue="color" className="w-full">
+                <TabsList className="bg-muted/50 grid w-full grid-cols-3 rounded-xl p-1">
+                  <TabsTrigger value="color" className="text-xs">
+                    Color
+                  </TabsTrigger>
+                  <TabsTrigger value="ai" className="text-xs">
+                    AI
+                  </TabsTrigger>
+                  <TabsTrigger value="image" className="text-xs">
+                    Image
+                  </TabsTrigger>
+                </TabsList>
+
+                {/* COLOR TAB */}
+                <TabsContent value="color" className="mt-4 space-y-4">
+                  <div className="space-y-3">
+                    <Label className="text-xs font-semibold">Solid Color</Label>
+                    <AdvancedColorPicker
+                      value={
+                        backgroundSettings.type === "solid"
+                          ? backgroundSettings.value
+                          : "#ffffff"
+                      }
+                      onChange={(c) =>
+                        setBackgroundSettings({ type: "solid", value: c })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-3">
+                    <Label className="text-xs font-semibold">
+                      Preset Gradients
+                    </Label>
+                    <div className="grid grid-cols-4 gap-2">
+                      {[
+                        "radial-gradient(circle at center, #ffffff 0%, #f3f4f6 100%)",
+                        "linear-gradient(to top, #e6b980 0%, #eacda3 100%)",
+                        "linear-gradient(120deg, #fdfbfb 0%, #ebedee 100%)",
+                        "linear-gradient(to top, #cfd9df 0%, #e2ebf0 100%)",
+                        "linear-gradient(120deg, #a1c4fd 0%, #c2e9fb 100%)",
+                        "linear-gradient(120deg, #d4fc79 0%, #96e6a1 100%)",
+                        "linear-gradient(to top, #30cfd0 0%, #330867 100%)",
+                        "linear-gradient(to right, #434343 0%, black 100%)",
+                      ].map((grad, i) => (
+                        <button
+                          key={i}
+                          className="h-8 w-full rounded-md border shadow-sm transition-transform hover:scale-105"
+                          style={{ background: grad }}
+                          onClick={() =>
+                            setBackgroundSettings({
+                              type: "gradient",
+                              value: grad,
+                            })
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </TabsContent>
+
+                {/* AI TAB */}
+                <TabsContent value="ai" className="mt-4 space-y-4">
+                  <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+                    <div className="mb-2 flex items-center gap-2">
+                      <Sparkles className="h-3.5 w-3.5 text-black" />
+                      <span className="text-xs font-bold text-black">
+                        AI Background
+                      </span>
+                    </div>
+                    <p className="text-muted-foreground text-[10px]">
+                      Describe a background texture or environment.
+                    </p>
+                  </div>
+                  <textarea
+                    className="border-input placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[80px] w-full resize-none rounded-xl border bg-transparent px-3 py-2 text-xs shadow-sm focus-visible:ring-1 focus-visible:outline-none"
+                    placeholder="e.g. Marble counter top with soft lighting..."
+                    value={bgAiPrompt}
+                    onChange={(e) => setBgAiPrompt(e.target.value)}
+                  />
+                  <Button
+                    className="w-full bg-black text-white hover:bg-gray-800"
+                    onClick={handleBgAiGenerate}
+                    disabled={isBgAiGenerating || !bgAiPrompt}
+                  >
+                    {isBgAiGenerating ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Wand2 className="mr-2 h-4 w-4" />
+                    )}
+                    Generate Background
+                  </Button>
+                </TabsContent>
+
+                {/* IMAGE TAB */}
+                <TabsContent value="image" className="mt-4 space-y-4">
+                  <div className="group relative overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-8 text-center transition-all hover:border-black hover:bg-gray-100">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleBgImageUpload}
+                      className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                    />
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="rounded-full bg-white p-3 shadow-sm ring-1 ring-gray-100">
+                        <ImageIcon className="h-6 w-6 text-black" />
+                      </div>
+                      <p className="text-sm font-semibold text-gray-900">
+                        Upload Background
+                      </p>
+                    </div>
+                  </div>
+                  {backgroundSettings.type === "image" && (
+                    <div className="relative mt-2 aspect-video overflow-hidden rounded-lg border">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={backgroundSettings.value}
+                        className="h-full w-full object-cover"
+                        alt="bg preview"
+                      />
+                    </div>
+                  )}
+                </TabsContent>
+              </Tabs>
+            </div>
+          )}
+
           {/* AI DESIGN STEP */}
           {currentStep.id === "ai_design" && (
             <div className="space-y-4">
               {/* AI Header */}
-              <div className="rounded-xl border border-violet-500/20 bg-gradient-to-r from-violet-500/10 to-indigo-500/10 p-4">
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
                 <div className="mb-2 flex items-center gap-2">
-                  <div className="rounded-md bg-violet-500 p-1 text-white">
+                  <div className="rounded-md bg-black p-1 text-white">
                     <Sparkles className="h-3.5 w-3.5" />
                   </div>
-                  <span className="text-xs font-bold text-violet-700">
+                  <span className="text-xs font-bold text-black">
                     AI Design Studio
                   </span>
                 </div>
@@ -2598,7 +2784,7 @@ export default function ProductCustomizer() {
 
               {/* Generate Button */}
               <Button
-                className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-500/20 hover:from-violet-700 hover:to-indigo-700"
+                className="w-full bg-black text-white shadow-lg shadow-gray-200 hover:bg-gray-800"
                 onClick={handleAiGenerate}
                 disabled={isAiGenerating || !aiPrompt}
               >
@@ -2620,7 +2806,7 @@ export default function ProductCustomizer() {
           {/* DECOR / UPLOAD STEP */}
           {currentStep.id === "decor" && (
             <div className="space-y-6">
-              <div className="group relative overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-8 text-center transition-all hover:border-purple-400 hover:bg-purple-50/10">
+              <div className="group relative overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-8 text-center transition-all hover:border-black hover:bg-gray-100">
                 <input
                   type="file"
                   accept="image/*"
