@@ -23,7 +23,6 @@ import {
   Bounds,
   Bvh,
   Center,
-  ContactShadows,
   Decal,
   Environment,
   Html,
@@ -1348,13 +1347,6 @@ function Scene({
         files="https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr"
         background={false}
         blur={0.1}
-      />
-      <ContactShadows
-        position={[0, -1.15, 0]}
-        opacity={0.35}
-        scale={4}
-        blur={2.6}
-        far={6}
       />
 
       {/* 3D Layer Controls Overlay */}
