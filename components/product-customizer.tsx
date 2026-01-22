@@ -319,7 +319,7 @@ function Model({
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({});
   const textureRef = useRef<THREE.CanvasTexture | null>(null);
   const preserveAuthoredShading = useMemo(
-    () => modelUrl.includes("/DRAM Download Dec 27 2025/30 DRAM GLB/"),
+    () => modelUrl.includes("/models/30 DRAM GLB/"),
     [modelUrl],
   );
   const isDraggingRef = useRef(false);
@@ -1475,7 +1475,7 @@ export default function ProductCustomizer() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [modelUrl, setModelUrl] = useState(
-    "/DRAM Download Dec 27 2025/30 DRAM GLB/30 DRAM CLEAR.glb",
+    "/models/30 DRAM GLB/30 DRAM CLEAR.glb",
   );
   const [currentCategory, setCurrentCategory] = useState<string>("default");
   const [isUploading, setIsUploading] = useState(false);
@@ -5437,7 +5437,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
 
 /* Temporarily commented out useGLTF.preload
 useGLTF.preload(
-  "/DRAM Download Dec 27 2025/30 DRAM GLB/30 DRAM CLEAR.glb",
+  "/models/30 DRAM GLB/30 DRAM CLEAR.glb",
   true,
   true,
   (loader) => {

@@ -3,7 +3,7 @@
 import fs from "fs";
 import path from "path";
 
-const MODELS_DIR = path.join(process.cwd(), "public/DRAM Download Dec 27 2025");
+const MODELS_DIR = path.join(process.cwd(), "public/models");
 
 export type ModelCategory = {
   name: string;
@@ -35,7 +35,7 @@ export async function getModels(): Promise<ModelCategory[]> {
             )
             .map((file) => ({
               name: file.replace(/\.(glb|gltf)$/i, ""),
-              path: `/DRAM Download Dec 27 2025/${categoryName}/${file}`,
+              path: `/models/${categoryName}/${file}`,
             }));
 
           if (models.length > 0) {
