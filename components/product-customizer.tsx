@@ -1010,7 +1010,7 @@ function Model({
       }
       const target = pointerCaptureTargetRef.current as Element | null;
       const pointerId = pointerIdRef.current ?? event?.pointerId;
-      if (target?.releasePointerCapture && pointerId !== null) {
+      if (target?.releasePointerCapture && typeof pointerId === "number") {
         target.releasePointerCapture(pointerId);
       }
       pointerCaptureTargetRef.current = null;
