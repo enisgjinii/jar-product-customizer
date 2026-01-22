@@ -3099,27 +3099,38 @@ export default function ProductCustomizer() {
                 </p>
               </div>
 
-              <div className="flex min-h-0 flex-1 gap-3">
-                {/* Categories - Left Pane */}
-                <div className="flex w-1/3 flex-col gap-1 overflow-y-auto pr-1">
-                  {availableCategoryFilters.map((category) => (
-                    <button
-                      key={category}
-                      onClick={() => setModelCategoryFilter(category)}
-                      className={`rounded-lg px-2 py-2 text-left text-[10px] font-medium transition-colors ${
-                        modelCategoryFilter === category
-                          ? "bg-primary text-primary-foreground shadow-sm"
-                          : "hover:bg-muted text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {category}
-                    </button>
-                  ))}
+              <div className="flex h-full flex-col gap-3 overflow-hidden">
+                {/* Category Dropdown */}
+                <div className="px-1">
+                  <Select
+                    value={modelCategoryFilter}
+                    onValueChange={setModelCategoryFilter}
+                  >
+                    <SelectTrigger className="h-8 w-full text-xs">
+                      <SelectValue placeholder="Select Category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectLabel className="text-xs">
+                          Categories
+                        </SelectLabel>
+                        {availableCategoryFilters.map((category) => (
+                          <SelectItem
+                            key={category}
+                            value={category}
+                            className="text-xs"
+                          >
+                            {category}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </div>
 
-                {/* Models Grid - Right Pane */}
-                <div className="flex-1 overflow-y-auto">
-                  <div className="grid grid-cols-2 gap-2">
+                {/* Models Grid - Full Width */}
+                <div className="flex-1 overflow-y-auto pr-1">
+                  <div className="grid grid-cols-3 gap-2 pb-4">
                     {displayModels.map((m) => (
                       <button
                         key={m.path}
@@ -3139,7 +3150,7 @@ export default function ProductCustomizer() {
                           <Box className="h-3.5 w-3.5" />
                         </div>
                         <span
-                          className={`line-clamp-2 text-center text-[9px] leading-tight font-medium ${modelUrl === m.path ? "text-primary" : "text-muted-foreground group-hover:text-foreground"}`}
+                          className={`line-clamp-2 text-center text-[8px] leading-tight font-medium ${modelUrl === m.path ? "text-primary" : "text-muted-foreground group-hover:text-foreground"}`}
                         >
                           {m.name}
                         </span>
