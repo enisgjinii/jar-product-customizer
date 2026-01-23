@@ -4301,20 +4301,7 @@ export default function ProductCustomizer() {
         </Canvas>
 
         {/* Bottom Controls Container */}
-        <div
-          className="absolute bottom-28 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 sm:bottom-22 md:bottom-8 md:gap-3"
-          onClick={(event) => event.stopPropagation()}
-          onPointerDown={(event) => event.stopPropagation()}
-          onPointerUp={(event) => event.stopPropagation()}
-          onTouchStart={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-          }}
-          onTouchEnd={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-          }}
-        >
+        <div className="left-1/2 z-[60] hidden -translate-x-1/2 items-center gap-3 md:absolute md:bottom-8 md:flex">
           {/* Zoom Controls */}
           <div className="flex items-center gap-1 rounded-full border border-gray-200 bg-white/90 p-1 shadow-sm backdrop-blur-sm">
             <Button
