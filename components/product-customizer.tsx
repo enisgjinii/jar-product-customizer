@@ -612,7 +612,7 @@ function Model({
             const preferredTargets = [
               { key: "plane001", type: "exact" as const },
               { key: "plane", type: "contains" as const },
-              { key: "cgab1-10mlv3.002", type: "contains" as const },
+              { key: "cgab1-10mlv3002", type: "contains" as const },
               { key: "cylinder001", type: "exact" as const },
             ];
 
@@ -633,7 +633,7 @@ function Model({
                   namedPlane = child;
                   break;
                 }
-                if (targetDef.key === "cgab1-10mlv3.002" && !namedCgab) {
+                if (targetDef.key === "cgab1-10mlv3002" && !namedCgab) {
                   namedCgab = child;
                   break;
                 }
@@ -2901,309 +2901,198 @@ export default function ProductCustomizer() {
 
           {/* FINISH STEP */}
           {currentStep.id === "finish" && (
-            <div className="space-y-6">
-              {/* Label Finishes */}
+            <div className="space-y-4">
+              {/* Compact Selects */}
               <div className="space-y-3">
-                <h4 className="text-xs font-bold tracking-wider text-gray-900 uppercase">
-                  Label Finishes
-                </h4>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    "Gloss UV",
-                    "Gloss Laminated",
-                    "Drip Off",
-                    "Softouch Lamination",
-                    "Matte Lamination",
-                    "Spot Gloss",
-                    "Gloss",
-                    "Satin",
-                  ].map((finish) => (
-                    <label
-                      key={finish}
-                      className={`group flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-all duration-200 ${
-                        customization.labelFinish.finishes.includes(finish)
-                          ? "border-black bg-gray-50 shadow-sm"
-                          : "border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={customization.labelFinish.finishes.includes(
-                          finish,
-                        )}
-                        onChange={(e) => {
-                          const newFinishes = e.target.checked
-                            ? [...customization.labelFinish.finishes, finish]
-                            : customization.labelFinish.finishes.filter(
-                                (f) => f !== finish,
-                              );
-                          updateCustomization({
-                            labelFinish: {
-                              ...customization.labelFinish,
-                              finishes: newFinishes,
-                            },
-                          });
-                        }}
-                        className="mt-0.5 h-4 w-4 rounded border-gray-300 text-black accent-black focus:ring-black"
-                      />
-                      <span className="flex-1 text-[11px] leading-tight font-medium text-gray-700">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold tracking-wider text-gray-900 uppercase">
+                    Label Finishes
+                  </Label>
+                  <select
+                    multiple
+                    value={customization.labelFinish.finishes}
+                    onChange={(e) => {
+                      const selected = Array.from(e.target.selectedOptions).map(
+                        (o) => o.value,
+                      );
+                      updateCustomization({
+                        labelFinish: {
+                          ...customization.labelFinish,
+                          finishes: selected,
+                        },
+                      });
+                    }}
+                    className="h-24 w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm focus:border-black focus:outline-none"
+                  >
+                    {[
+                      "Gloss UV",
+                      "Gloss Laminated",
+                      "Drip Off",
+                      "Softouch Lamination",
+                      "Matte Lamination",
+                      "Spot Gloss",
+                      "Gloss",
+                      "Satin",
+                    ].map((finish) => (
+                      <option key={finish} value={finish}>
                         {finish}
-                      </span>
-                    </label>
-                  ))}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-gray-400">
+                    Hold Cmd/Ctrl to select multiple
+                  </p>
                 </div>
-              </div>
 
-              {/* Text Finishes */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold tracking-wider text-gray-900 uppercase">
-                  Text Finishes
-                </h4>
-                <p className="text-[10px] text-gray-500">
-                  Special effects for text elements
-                </p>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    {
-                      id: "embossed",
-                      label: "Embossed",
-                      desc: "Raised 3D effect",
-                    },
-                    {
-                      id: "debossed",
-                      label: "Debossed",
-                      desc: "Pressed in effect",
-                    },
-                    {
-                      id: "foil_gold",
-                      label: "Gold Foil",
-                      desc: "Metallic gold",
-                    },
-                    {
-                      id: "foil_silver",
-                      label: "Silver Foil",
-                      desc: "Metallic silver",
-                    },
-                    {
-                      id: "foil_rose",
-                      label: "Rose Gold Foil",
-                      desc: "Rose metallic",
-                    },
-                    {
-                      id: "screen_print",
-                      label: "Screen Print",
-                      desc: "Bold colors",
-                    },
-                    {
-                      id: "letterpress",
-                      label: "Letterpress",
-                      desc: "Classic pressed",
-                    },
-                    {
-                      id: "thermography",
-                      label: "Thermography",
-                      desc: "Raised ink",
-                    },
-                  ].map((finish) => (
-                    <label
-                      key={finish.id}
-                      className={`group flex cursor-pointer flex-col gap-1 rounded-xl border p-3 transition-all duration-200 ${
-                        customization.labelFinish.extraFinishes.includes(
-                          finish.id,
-                        )
-                          ? "border-purple-600 bg-purple-50 shadow-sm"
-                          : "border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={customization.labelFinish.extraFinishes.includes(
-                            finish.id,
-                          )}
-                          onChange={(e) => {
-                            const newExtra = e.target.checked
-                              ? [
-                                  ...customization.labelFinish.extraFinishes,
-                                  finish.id,
-                                ]
-                              : customization.labelFinish.extraFinishes.filter(
-                                  (f) => f !== finish.id,
-                                );
-                            updateCustomization({
-                              labelFinish: {
-                                ...customization.labelFinish,
-                                extraFinishes: newExtra,
-                              },
-                            });
-                          }}
-                          className="h-4 w-4 rounded border-gray-300 text-purple-600 accent-purple-600 focus:ring-purple-600"
-                        />
-                        <span className="text-[11px] font-medium text-gray-700">
-                          {finish.label}
-                        </span>
-                      </div>
-                      <span className="pl-6 text-[9px] text-gray-400">
-                        {finish.desc}
-                      </span>
-                    </label>
-                  ))}
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold tracking-wider text-gray-900 uppercase">
+                    Text Finishes
+                  </Label>
+                  <select
+                    multiple
+                    value={customization.labelFinish.extraFinishes.filter((f) =>
+                      [
+                        "embossed",
+                        "debossed",
+                        "foil_gold",
+                        "foil_silver",
+                        "foil_rose",
+                        "screen_print",
+                        "letterpress",
+                        "thermography",
+                      ].includes(f),
+                    )}
+                    onChange={(e) => {
+                      const selected = Array.from(e.target.selectedOptions).map(
+                        (o) => o.value,
+                      );
+                      const filtered =
+                        customization.labelFinish.extraFinishes.filter(
+                          (f) =>
+                            ![
+                              "embossed",
+                              "debossed",
+                              "foil_gold",
+                              "foil_silver",
+                              "foil_rose",
+                              "screen_print",
+                              "letterpress",
+                              "thermography",
+                            ].includes(f),
+                        );
+                      updateCustomization({
+                        labelFinish: {
+                          ...customization.labelFinish,
+                          extraFinishes: [...filtered, ...selected],
+                        },
+                      });
+                    }}
+                    className="h-24 w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm focus:border-purple-600 focus:outline-none"
+                  >
+                    <option value="embossed">Embossed</option>
+                    <option value="debossed">Debossed</option>
+                    <option value="foil_gold">Gold Foil</option>
+                    <option value="foil_silver">Silver Foil</option>
+                    <option value="foil_rose">Rose Gold Foil</option>
+                    <option value="screen_print">Screen Print</option>
+                    <option value="letterpress">Letterpress</option>
+                    <option value="thermography">Thermography</option>
+                  </select>
                 </div>
-              </div>
 
-              {/* Image Finishes */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold tracking-wider text-gray-900 uppercase">
-                  Image Finishes
-                </h4>
-                <p className="text-[10px] text-gray-500">
-                  Special effects for image elements
-                </p>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    {
-                      id: "img_gloss",
-                      label: "Glossy Print",
-                      desc: "High shine",
-                    },
-                    { id: "img_matte", label: "Matte Print", desc: "No glare" },
-                    {
-                      id: "img_uv",
-                      label: "UV Coated",
-                      desc: "Extra protection",
-                    },
-                    {
-                      id: "img_metallic",
-                      label: "Metallic Ink",
-                      desc: "Shimmer effect",
-                    },
-                    {
-                      id: "img_spot_varnish",
-                      label: "Spot Varnish",
-                      desc: "Selective gloss",
-                    },
-                    {
-                      id: "img_soft_touch",
-                      label: "Soft Touch",
-                      desc: "Velvet feel",
-                    },
-                  ].map((finish) => (
-                    <label
-                      key={finish.id}
-                      className={`group flex cursor-pointer flex-col gap-1 rounded-xl border p-3 transition-all duration-200 ${
-                        customization.labelFinish.extraFinishes.includes(
-                          finish.id,
-                        )
-                          ? "border-blue-600 bg-blue-50 shadow-sm"
-                          : "border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={customization.labelFinish.extraFinishes.includes(
-                            finish.id,
-                          )}
-                          onChange={(e) => {
-                            const newExtra = e.target.checked
-                              ? [
-                                  ...customization.labelFinish.extraFinishes,
-                                  finish.id,
-                                ]
-                              : customization.labelFinish.extraFinishes.filter(
-                                  (f) => f !== finish.id,
-                                );
-                            updateCustomization({
-                              labelFinish: {
-                                ...customization.labelFinish,
-                                extraFinishes: newExtra,
-                              },
-                            });
-                          }}
-                          className="h-4 w-4 rounded border-gray-300 text-blue-600 accent-blue-600 focus:ring-blue-600"
-                        />
-                        <span className="text-[11px] font-medium text-gray-700">
-                          {finish.label}
-                        </span>
-                      </div>
-                      <span className="pl-6 text-[9px] text-gray-400">
-                        {finish.desc}
-                      </span>
-                    </label>
-                  ))}
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold tracking-wider text-gray-900 uppercase">
+                    Image Finishes
+                  </Label>
+                  <select
+                    multiple
+                    value={customization.labelFinish.extraFinishes.filter((f) =>
+                      [
+                        "img_gloss",
+                        "img_matte",
+                        "img_uv",
+                        "img_metallic",
+                        "img_spot_varnish",
+                        "img_soft_touch",
+                      ].includes(f),
+                    )}
+                    onChange={(e) => {
+                      const selected = Array.from(e.target.selectedOptions).map(
+                        (o) => o.value,
+                      );
+                      const filtered =
+                        customization.labelFinish.extraFinishes.filter(
+                          (f) =>
+                            ![
+                              "img_gloss",
+                              "img_matte",
+                              "img_uv",
+                              "img_metallic",
+                              "img_spot_varnish",
+                              "img_soft_touch",
+                            ].includes(f),
+                        );
+                      updateCustomization({
+                        labelFinish: {
+                          ...customization.labelFinish,
+                          extraFinishes: [...filtered, ...selected],
+                        },
+                      });
+                    }}
+                    className="h-24 w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm focus:border-blue-600 focus:outline-none"
+                  >
+                    <option value="img_gloss">Glossy Print</option>
+                    <option value="img_matte">Matte Print</option>
+                    <option value="img_uv">UV Coated</option>
+                    <option value="img_metallic">Metallic Ink</option>
+                    <option value="img_spot_varnish">Spot Varnish</option>
+                    <option value="img_soft_touch">Soft Touch</option>
+                  </select>
                 </div>
-              </div>
 
-              {/* Sticker Material */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold tracking-wider text-gray-900 uppercase">
-                  Sticker Material
-                </h4>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    { id: "Holographic", desc: "Rainbow effect" },
-                    { id: "Silver", desc: "Metallic silver" },
-                    { id: "White", desc: "Classic white" },
-                    { id: "Vinyl", desc: "Waterproof" },
-                    { id: "Clear", desc: "Transparent" },
-                    { id: "Kraft", desc: "Natural paper" },
-                    { id: "Foil", desc: "Metallic finish" },
-                    { id: "BOPP", desc: "Durable plastic" },
-                  ].map((material) => (
-                    <label
-                      key={material.id}
-                      className={`group flex cursor-pointer flex-col gap-1 rounded-xl border p-3 transition-all duration-200 ${
-                        customization.labelFinish.stickerMaterial ===
-                        material.id
-                          ? "border-green-600 bg-green-50 shadow-sm"
-                          : "border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="radio"
-                          name="stickerMaterial"
-                          checked={
-                            customization.labelFinish.stickerMaterial ===
-                            material.id
-                          }
-                          onChange={() => {
-                            updateCustomization({
-                              labelFinish: {
-                                ...customization.labelFinish,
-                                stickerMaterial: material.id,
-                              },
-                            });
-                          }}
-                          className="h-4 w-4 border-gray-300 text-green-600 accent-green-600 focus:ring-green-600"
-                        />
-                        <span className="text-[11px] font-medium text-gray-700">
-                          {material.id}
-                        </span>
-                      </div>
-                      <span className="pl-6 text-[9px] text-gray-400">
-                        {material.desc}
-                      </span>
-                    </label>
-                  ))}
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold tracking-wider text-gray-900 uppercase">
+                    Sticker Material
+                  </Label>
+                  <select
+                    value={customization.labelFinish.stickerMaterial}
+                    onChange={(e) => {
+                      updateCustomization({
+                        labelFinish: {
+                          ...customization.labelFinish,
+                          stickerMaterial: e.target.value,
+                        },
+                      });
+                    }}
+                    className="h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-xs shadow-sm focus:border-green-600 focus:outline-none"
+                  >
+                    <option value="Holographic">Holographic</option>
+                    <option value="Silver">Silver</option>
+                    <option value="White">White</option>
+                    <option value="Vinyl">Vinyl</option>
+                    <option value="Clear">Clear</option>
+                    <option value="Kraft">Kraft</option>
+                    <option value="Foil">Foil</option>
+                    <option value="BOPP">BOPP</option>
+                  </select>
                 </div>
               </div>
 
               {/* Summary */}
-              <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 p-4">
-                <h4 className="mb-3 text-xs font-semibold tracking-wide text-gray-900 uppercase">
+              <details className="rounded-lg border border-gray-100 bg-gray-50 p-3">
+                <summary className="cursor-pointer text-[11px] font-semibold tracking-wide text-gray-900 uppercase">
                   Configuration Summary
-                </h4>
-                <div className="space-y-3">
+                </summary>
+                <div className="mt-2 space-y-2">
                   {customization.labelFinish.finishes.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
-                      <span className="text-[10px] font-medium text-gray-500">
+                      <span className="text-[9px] font-medium text-gray-500">
                         Label Finishes:
                       </span>
                       {customization.labelFinish.finishes.map((f) => (
                         <span
                           key={f}
-                          className="inline-flex items-center rounded-sm bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium text-gray-700"
+                          className="inline-flex items-center rounded-sm bg-gray-200 px-1 py-0.5 text-[9px] font-medium text-gray-700"
                         >
                           {f}
                         </span>
@@ -3212,13 +3101,13 @@ export default function ProductCustomizer() {
                   )}
                   {customization.labelFinish.extraFinishes.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
-                      <span className="text-[10px] font-medium text-purple-600">
+                      <span className="text-[9px] font-medium text-purple-600">
                         Text & Image Effects:
                       </span>
                       {customization.labelFinish.extraFinishes.map((f) => (
                         <span
                           key={f}
-                          className="inline-flex items-center rounded-sm bg-purple-100 px-1.5 py-0.5 text-[10px] font-medium text-purple-700"
+                          className="inline-flex items-center rounded-sm bg-purple-100 px-1 py-0.5 text-[9px] font-medium text-purple-700"
                         >
                           {f
                             .replace(/_/g, " ")
@@ -3228,10 +3117,10 @@ export default function ProductCustomizer() {
                     </div>
                   )}
                   <div className="flex items-center gap-2 border-t border-gray-100 pt-2">
-                    <span className="text-[10px] font-medium text-gray-500">
+                    <span className="text-[9px] font-medium text-gray-500">
                       Material:
                     </span>
-                    <span className="inline-flex items-center rounded-sm bg-green-50 px-1.5 py-0.5 text-[10px] font-medium text-green-700">
+                    <span className="inline-flex items-center rounded-sm bg-green-50 px-1 py-0.5 text-[9px] font-medium text-green-700">
                       {customization.labelFinish.stickerMaterial}
                     </span>
                   </div>
@@ -3248,7 +3137,7 @@ export default function ProductCustomizer() {
                     </span>
                   </div>
                 </div>
-              </div>
+              </details>
             </div>
           )}
           {/* MODELS STEP */}
