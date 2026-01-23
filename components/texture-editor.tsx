@@ -94,7 +94,7 @@ export const TextureEditor = forwardRef<
       onTextureUpdate,
       uvOverlayUrl,
       uvBounds,
-      watermarkUrl = "/PackTHC Logo.png",
+      watermarkUrl = "/PackTHC Logo (1).png",
       watermarkOpacity = 0.15,
       showWatermarkOverlay = false,
     },
@@ -357,7 +357,7 @@ export const TextureEditor = forwardRef<
               scaleX={width / 1024}
               scaleY={height / 1024}
             >
-              {/* Repeating Pattern Background */}
+              {/* Repeating Logo Pattern */}
               {watermarkImage && (
                 <KonvaGroup rotation={-25} opacity={watermarkOpacity}>
                   {watermarkItems.map((pos, idx) => (
@@ -377,13 +377,13 @@ export const TextureEditor = forwardRef<
                 </KonvaGroup>
               )}
 
-              {/* Central Placeholder Info (Constrained to UV Bounds) */}
+              {/* Central Placeholder Text */}
               <KonvaGroup>
                 <KonvaText
-                  text="Upload your image"
+                  text="Upload your images"
                   x={textLayout.x}
-                  y={textLayout.y - textLayout.fontSizeMain * 0.6} // Offset to center vertically
-                  offsetX={textLayout.width / 2} // Center align horizontally
+                  y={textLayout.y - textLayout.fontSizeMain * 0.6}
+                  offsetX={textLayout.width / 2}
                   width={textLayout.width}
                   fontFamily="Poppins, sans-serif"
                   fontSize={textLayout.fontSizeMain}
