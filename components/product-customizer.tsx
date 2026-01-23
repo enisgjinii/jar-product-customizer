@@ -1451,6 +1451,9 @@ function Scene({
   zoomAction: { type: "in" | "out" | "reset"; timestamp: number } | null;
 }) {
   const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default;
+  const { size } = useThree();
+  const isMobile = size.width < 768;
+  const modelYOffset = isMobile ? 0.25 : 0;
   const controlsRef = useRef<any>(null);
   const animationGroupRef = useRef<THREE.Group>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -1531,25 +1534,27 @@ function Scene({
           <Bounds key={modelUrl} clip margin={1.6}>
             <FitOnMount />
             <Center>
-              <Model
-                modelUrl={modelUrl}
-                customization={customization}
-                textureCanvas={textureCanvas}
-                onTargetFound={onTargetFound}
-                meshColorOverrides={meshColorOverrides}
-                onMeshSelect={onMeshSelect}
-                onMeshesReady={onMeshesReady}
-                layers={layers}
-                selectedLayerId={selectedLayerId}
-                onLayerUpdate={onLayerUpdate}
-                onDragStateChange={setIsDragging}
-                onLayerDelete={onLayerDelete}
-                onLayerDuplicate={onLayerDuplicate}
-                onLayerSelect={onLayerSelect}
-                globalMaterialOverride={globalMaterialOverride}
-                activeAnimation={activeAnimation}
-                isRecording={isRecording}
-              />
+              <group position={[0, modelYOffset, 0]}>
+                <Model
+                  modelUrl={modelUrl}
+                  customization={customization}
+                  textureCanvas={textureCanvas}
+                  onTargetFound={onTargetFound}
+                  meshColorOverrides={meshColorOverrides}
+                  onMeshSelect={onMeshSelect}
+                  onMeshesReady={onMeshesReady}
+                  layers={layers}
+                  selectedLayerId={selectedLayerId}
+                  onLayerUpdate={onLayerUpdate}
+                  onDragStateChange={setIsDragging}
+                  onLayerDelete={onLayerDelete}
+                  onLayerDuplicate={onLayerDuplicate}
+                  onLayerSelect={onLayerSelect}
+                  globalMaterialOverride={globalMaterialOverride}
+                  activeAnimation={activeAnimation}
+                  isRecording={isRecording}
+                />
+              </group>
             </Center>
           </Bounds>
         </group>
@@ -2838,9 +2843,9 @@ export default function ProductCustomizer() {
         if (idx !== -1) setStepIndex(idx);
       }}
       leftPanel={
-        <div className="space-y-6">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-4">
-            <h2 className="text-lg font-bold tracking-tight text-gray-900">
+        <div className="space-y-4 md:space-y-6">
+          <div className="hidden items-center justify-between border-b border-gray-100 pb-3 md:flex md:pb-4">
+            <h2 className="text-base font-bold tracking-tight text-gray-900 md:text-lg">
               {currentStep.label}
             </h2>
           </div>
@@ -3181,7 +3186,7 @@ export default function ProductCustomizer() {
 
                 {/* Models Grid - Full Width */}
                 <div className="flex-1 overflow-y-auto pr-1">
-                  <div className="grid grid-cols-3 gap-2 pb-4">
+                  <div className="grid grid-cols-2 gap-2 pb-4 sm:grid-cols-3">
                     {displayModels.map((m) => (
                       <button
                         key={m.path}
@@ -3249,7 +3254,7 @@ export default function ProductCustomizer() {
                     <Label className="text-xs font-semibold">
                       Preset Gradients
                     </Label>
-                    <div className="grid grid-cols-4 gap-3">
+                    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
                       {[
                         "radial-gradient(circle at center, #ffffff 0%, #f3f4f6 100%)",
                         "linear-gradient(to top, #e6b980 0%, #eacda3 100%)",
@@ -4215,22 +4220,6 @@ export default function ProductCustomizer() {
                   </Button>
                 </div>
               )}
-
-              {/* Mobile Add to Cart Button */}
-              <div className="mt-4 md:hidden">
-                <Button
-                  onClick={handleAddToCart}
-                  disabled={isAddingToCart}
-                  className="h-12 w-full rounded-xl bg-purple-600 text-sm font-semibold text-white shadow-lg shadow-purple-200 hover:bg-purple-700"
-                >
-                  {isAddingToCart ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <ShoppingCart className="mr-2 h-4 w-4" />
-                  )}
-                  Add to Cart
-                </Button>
-              </div>
             </div>
           )}
         </div>
@@ -4312,40 +4301,53 @@ export default function ProductCustomizer() {
         </Canvas>
 
         {/* Bottom Controls Container */}
-        <div className="absolute bottom-20 left-1/2 flex -translate-x-1/2 items-center gap-3 md:bottom-8">
+        <div
+          className="absolute bottom-28 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 sm:bottom-22 md:bottom-8 md:gap-3"
+          onClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+          onTouchStart={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onTouchEnd={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
           {/* Zoom Controls */}
           <div className="flex items-center gap-1 rounded-full border border-gray-200 bg-white/90 p-1 shadow-sm backdrop-blur-sm">
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-full hover:bg-gray-100"
+              className="h-7 w-7 rounded-full hover:bg-gray-100 md:h-8 md:w-8"
               onClick={() =>
                 setZoomAction({ type: "out", timestamp: Date.now() })
               }
             >
-              <Minus className="h-4 w-4 text-gray-700" />
+              <Minus className="h-3.5 w-3.5 text-gray-700 md:h-4 md:w-4" />
             </Button>
             <div className="mx-1 h-4 w-px bg-gray-200" />
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-full hover:bg-gray-100"
+              className="h-7 w-7 rounded-full hover:bg-gray-100 md:h-8 md:w-8"
               onClick={() =>
                 setZoomAction({ type: "reset", timestamp: Date.now() })
               }
             >
-              <RefreshCw className="h-3.5 w-3.5 text-gray-700" />
+              <RefreshCw className="h-3 w-3 text-gray-700 md:h-3.5 md:w-3.5" />
             </Button>
             <div className="mx-1 h-4 w-px bg-gray-200" />
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-full hover:bg-gray-100"
+              className="h-7 w-7 rounded-full hover:bg-gray-100 md:h-8 md:w-8"
               onClick={() =>
                 setZoomAction({ type: "in", timestamp: Date.now() })
               }
             >
-              <Plus className="h-4 w-4 text-gray-700" />
+              <Plus className="h-3.5 w-3.5 text-gray-700 md:h-4 md:w-4" />
             </Button>
           </div>
 

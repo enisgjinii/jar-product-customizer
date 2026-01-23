@@ -39,7 +39,7 @@ export function MobileBottomNav({
 }: MobileBottomNavProps) {
   return (
     <nav className="pb-safe fixed right-0 bottom-0 left-0 z-50 border-t border-gray-200 bg-white md:hidden">
-      <div className="flex items-stretch justify-between px-2 py-1">
+      <div className="flex items-stretch gap-1 overflow-x-auto px-2 py-1">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeStep === item.id;
@@ -48,17 +48,17 @@ export function MobileBottomNav({
             <button
               key={item.id}
               onClick={() => onStepChange(item.id)}
-              className="flex flex-1 flex-col items-center justify-center py-1"
+              className="flex min-w-[64px] flex-1 flex-col items-center justify-center py-1"
             >
               <div
-                className={`mb-0.5 flex h-7 w-7 items-center justify-center rounded-lg transition-all ${
+                className={`mb-0.5 flex h-6 w-6 items-center justify-center rounded-md transition-all ${
                   isActive ? "bg-black text-white" : "text-gray-400"
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-3.5 w-3.5" />
               </div>
               <span
-                className={`text-[8px] font-medium ${
+                className={`text-[9px] font-medium ${
                   isActive ? "text-black" : "text-gray-400"
                 }`}
               >

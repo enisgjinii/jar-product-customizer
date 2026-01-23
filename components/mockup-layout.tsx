@@ -83,13 +83,13 @@ export function MockupLayout({
 
       <div className="relative flex flex-1 flex-col">
         {/* Mobile Header - Logo centered */}
-        <div className="flex h-12 items-center justify-center border-b border-gray-100 bg-white md:hidden">
+        <div className="flex h-11 items-center justify-center border-b border-gray-100 bg-white md:hidden">
           <Image
             src="/PackTHC Logo (1).png"
             alt="PackTHC"
             width={24}
             height={24}
-            className="h-6 w-auto object-contain"
+            className="h-5 w-auto object-contain"
           />
         </div>
 
@@ -121,21 +121,21 @@ export function MockupLayout({
                 }`}
               >
                 {/* Handle bar */}
-                <div className="flex items-center justify-center rounded-t-2xl bg-white pt-2 pb-1">
-                  <div className="h-1 w-10 rounded-full bg-gray-300" />
+                <div className="flex items-center justify-center rounded-t-2xl bg-white pt-1.5 pb-1">
+                  <div className="h-1 w-9 rounded-full bg-gray-300" />
                 </div>
 
                 {/* Panel Content */}
-                <div className="max-h-[55vh] overflow-y-auto bg-white px-4 pb-20">
+                <div className="max-h-[50vh] overflow-y-auto bg-white px-3 pb-14 sm:max-h-[60vh] sm:pb-16">
                   {/* Header */}
-                  <div className="sticky top-0 z-10 -mx-4 mb-3 flex items-center justify-between border-b border-gray-100 bg-white px-4 py-2">
-                    <h3 className="text-sm font-semibold text-gray-900">
+                  <div className="sticky top-0 z-10 -mx-3 mb-3 flex items-center justify-between border-b border-gray-100 bg-white px-3 py-1.5">
+                    <h3 className="text-xs font-semibold text-gray-900">
                       {activeStep.charAt(0).toUpperCase() +
                         activeStep.slice(1).replace("_", " ")}
                     </h3>
                     <button
                       onClick={() => setIsPanelOpen(false)}
-                      className="rounded-full p-1.5 hover:bg-gray-100"
+                      className="rounded-full p-1 hover:bg-gray-100"
                     >
                       <X className="h-4 w-4 text-gray-500" />
                     </button>
