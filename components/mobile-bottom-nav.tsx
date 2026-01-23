@@ -10,10 +10,11 @@ import {
   Wallpaper,
   Wand2,
 } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 
 interface BottomNavItem {
   id: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: LucideIcon;
   label: string;
 }
 
@@ -38,8 +39,8 @@ export function MobileBottomNav({
   onStepChange,
 }: MobileBottomNavProps) {
   return (
-    <nav className="pb-safe fixed right-0 bottom-0 left-0 z-50 border-t border-gray-200 bg-white md:hidden">
-      <div className="flex items-stretch gap-1 overflow-x-auto px-2 py-1">
+    <nav className="pb-safe fixed right-0 bottom-0 left-0 z-50 border-t border-white/20 bg-white/80 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] backdrop-blur-xl md:hidden">
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto px-4 py-3">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeStep === item.id;
@@ -47,23 +48,37 @@ export function MobileBottomNav({
           return (
             <button
               key={item.id}
-              onClick={() => onStepChange(item.id)}
-              className="flex min-w-[64px] flex-1 flex-col items-center justify-center py-1"
+              onClick={() => onStepChange(isActive ? "" : item.id)}
+              className={`group relative flex min-w-[60px] flex-col items-center justify-center gap-1.5 rounded-2xl py-2 transition-all duration-300 ${
+                isActive
+                  ? "flex-1 bg-black text-white"
+                  : "text-muted-foreground flex-none hover:bg-black/5"
+              }`}
             >
               <div
-                className={`mb-0.5 flex h-6 w-6 items-center justify-center rounded-md transition-all ${
-                  isActive ? "bg-black text-white" : "text-gray-400"
+                className={`flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-300 ${
+                  isActive ? "scale-110 bg-white/10" : "group-hover:scale-110"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon
+                  className={`h-5 w-5 transition-colors ${
+                    isActive ? "text-white" : "text-muted-foreground"
+                  }`}
+                  strokeWidth={isActive ? 2.5 : 2}
+                />
               </div>
               <span
-                className={`text-[9px] font-medium ${
-                  isActive ? "text-black" : "text-gray-400"
+                className={`text-[10px] font-semibold tracking-wide whitespace-nowrap transition-all ${
+                  isActive
+                    ? "max-w-full px-2 opacity-100"
+                    : "max-w-full opacity-100"
                 }`}
               >
                 {item.label}
               </span>
+              {isActive && (
+                <span className="absolute -bottom-1 left-1/2 h-1 w-8 -translate-x-1/2 rounded-full bg-white/20" />
+              )}
             </button>
           );
         })}

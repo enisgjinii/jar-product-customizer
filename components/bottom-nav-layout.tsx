@@ -247,51 +247,50 @@ export function BottomNavLayout({
           </div>
         )}
 
-        {/* Floating Upload Button */}
-        <div className="absolute top-4 left-4 z-20">
-          <Label htmlFor="model-upload-floating" className="cursor-pointer">
-            <div className="bg-card/90 border-border/50 hover:border-primary flex items-center gap-2 rounded-full border px-3 py-2 shadow-lg backdrop-blur-sm transition-colors">
-              <Upload className="text-primary h-4 w-4" />
-              <span className="hidden text-xs font-medium sm:inline">
-                Upload
-              </span>
-            </div>
-          </Label>
-          <input
-            id="model-upload-floating"
-            type="file"
-            accept=".glb,.gltf"
-            className="hidden"
-            onChange={handleFileUpload}
-          />
-        </div>
+        {/* Top Navbar Floating Elements */}
+        <div className="absolute top-0 right-0 left-0 z-20 flex items-center justify-between p-4">
+          {/* Upload Button */}
+          <div>
+            <Label htmlFor="model-upload-floating" className="cursor-pointer">
+              <div className="text-foreground/80 flex items-center gap-2 rounded-full border border-white/20 bg-white/80 px-4 py-2.5 shadow-lg backdrop-blur-md transition-all hover:bg-white active:scale-95">
+                <Upload className="h-4 w-4" />
+                <span className="text-xs font-semibold">Upload</span>
+              </div>
+            </Label>
+            <input
+              id="model-upload-floating"
+              type="file"
+              accept=".glb,.gltf"
+              className="hidden"
+              onChange={handleFileUpload}
+            />
+          </div>
 
-        {/* Floating Price Badge */}
-        <div className="absolute top-4 right-4 z-20">
-          <div className="bg-card/90 border-border/50 rounded-full border px-3 py-2 shadow-lg backdrop-blur-sm">
+          {/* Price Badge */}
+          <div className="rounded-full border border-white/20 bg-white/80 px-4 py-2.5 shadow-lg backdrop-blur-md">
             <div className="flex items-center gap-2">
               <span className="text-foreground text-sm font-bold">
                 {formatPrice(basePrice, locale)}
               </span>
-              <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[8px] font-bold uppercase">
+              <span className="text-foreground/60 rounded bg-black/5 px-1.5 py-0.5 text-[8px] font-bold uppercase">
                 {getCurrencyData(locale).code}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Cart Button */}
-        <div className="absolute right-4 bottom-24 z-20">
+        {/* Cart Button - Floating Bottom Right */}
+        <div className="absolute right-4 bottom-28 z-20 md:bottom-24">
           <Button
             onClick={handleAddToCart}
             disabled={isAddingToCart}
             size="lg"
-            className="shadow-primary/20 h-14 w-14 rounded-full p-0 shadow-lg"
+            className="h-14 w-14 rounded-full shadow-[0_4px_20px_rgba(0,0,0,0.15)] transition-transform active:scale-90"
           >
             {isAddingToCart ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
+              <Loader2 className="h-6 w-6 animate-spin" />
             ) : (
-              <ShoppingCart className="h-5 w-5" />
+              <ShoppingCart className="h-6 w-6" />
             )}
           </Button>
         </div>
@@ -299,15 +298,17 @@ export function BottomNavLayout({
 
       {/* Step Content Panel - Slides up from bottom */}
       {activeStep && (
-        <div className="bg-card/95 border-border/50 absolute right-0 bottom-20 left-0 z-30 max-h-[55vh] overflow-hidden rounded-t-3xl border-t shadow-2xl backdrop-blur-md">
+        <div className="absolute right-0 bottom-[80px] left-0 z-30 max-h-[60vh] overflow-hidden rounded-t-3xl border-t border-white/20 bg-white/90 shadow-[0_-10px_40px_rgba(0,0,0,0.1)] backdrop-blur-xl md:bottom-20">
           {/* Panel Header */}
-          <div className="border-border/30 bg-card/90 sticky top-0 flex items-center justify-between border-b px-4 py-3 backdrop-blur-sm">
-            <h2 className="text-base font-semibold capitalize">{activeStep}</h2>
+          <div className="flex items-center justify-between border-b border-black/5 px-6 py-4">
+            <h2 className="text-lg font-bold tracking-tight capitalize">
+              {activeStep}
+            </h2>
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setActiveStep(null)}
-              className="h-8 w-8 rounded-full"
+              className="-mr-2 h-8 w-8 rounded-full bg-black/5 hover:bg-black/10"
             >
               <X className="h-4 w-4" />
             </Button>

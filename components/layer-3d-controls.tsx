@@ -101,46 +101,46 @@ export function Layer3DControls({
         distanceFactor={5}
         style={{ pointerEvents: "auto", userSelect: "none" }}
       >
-        <div className="flex gap-1 rounded-lg border border-gray-200 bg-white/95 p-1 shadow-lg backdrop-blur-sm">
+        <div className="flex gap-3 rounded-2xl border border-white/20 bg-white/60 p-2 shadow-xl backdrop-blur-md">
           <button
             onClick={(e) => {
               e.stopPropagation();
               onStartDrag();
             }}
-            className="rounded p-2 text-blue-700 transition-colors hover:bg-blue-100"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 backdrop-blur-sm transition-all active:scale-95"
             title="Move layer"
           >
-            <Move className="h-4 w-4" />
+            <Move className="h-5 w-5" />
           </button>
           <button
             onClick={(e) => {
               e.stopPropagation();
               onRotate();
             }}
-            className="rounded p-2 text-green-700 transition-colors hover:bg-green-100"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-500/10 text-green-600 backdrop-blur-sm transition-all active:scale-95"
             title="Rotate 15°"
           >
-            <RotateCw className="h-4 w-4" />
+            <RotateCw className="h-5 w-5" />
           </button>
           <button
             onClick={(e) => {
               e.stopPropagation();
               onDuplicate();
             }}
-            className="rounded p-2 text-purple-700 transition-colors hover:bg-purple-100"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 backdrop-blur-sm transition-all active:scale-95"
             title="Duplicate layer"
           >
-            <Copy className="h-4 w-4" />
+            <Copy className="h-5 w-5" />
           </button>
           <button
             onClick={(e) => {
               e.stopPropagation();
               onDelete();
             }}
-            className="rounded p-2 text-red-700 transition-colors hover:bg-red-100"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-500/10 text-red-600 backdrop-blur-sm transition-all active:scale-95"
             title="Delete layer"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-5 w-5" />
           </button>
         </div>
       </Html>
