@@ -157,6 +157,106 @@ const VIDEO_PRESETS = [
   { id: "emphasis", name: "Emphasis", duration: 7 },
 ];
 
+const LABEL_FINISH_MATERIAL_PRESETS: Record<
+  string,
+  {
+    roughness: number;
+    metalness: number;
+    clearcoat: number;
+    clearcoatRoughness: number;
+    envMapIntensity: number;
+  }
+> = {
+  "Gloss UV": {
+    roughness: 0.15,
+    metalness: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.2,
+  },
+  "Gloss Laminated": {
+    roughness: 0.22,
+    metalness: 0,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.1,
+    envMapIntensity: 1.1,
+  },
+  "Spot Gloss": {
+    roughness: 0.3,
+    metalness: 0,
+    clearcoat: 0.7,
+    clearcoatRoughness: 0.15,
+    envMapIntensity: 1.0,
+  },
+  Gloss: {
+    roughness: 0.35,
+    metalness: 0,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 1.0,
+  },
+  Satin: {
+    roughness: 0.5,
+    metalness: 0,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.35,
+    envMapIntensity: 0.9,
+  },
+  "Drip Off": {
+    roughness: 0.6,
+    metalness: 0,
+    clearcoat: 0.2,
+    clearcoatRoughness: 0.4,
+    envMapIntensity: 0.8,
+  },
+  "Softouch Lamination": {
+    roughness: 0.85,
+    metalness: 0,
+    clearcoat: 0.05,
+    clearcoatRoughness: 0.6,
+    envMapIntensity: 0.7,
+  },
+  "Matte Lamination": {
+    roughness: 0.9,
+    metalness: 0,
+    clearcoat: 0.02,
+    clearcoatRoughness: 0.7,
+    envMapIntensity: 0.6,
+  },
+};
+
+const DEFAULT_LABEL_FINISH_MATERIAL = {
+  roughness: 0.7,
+  metalness: 0,
+  clearcoat: 0.1,
+  clearcoatRoughness: 0.5,
+  envMapIntensity: 0.9,
+};
+
+const LABEL_FINISH_PRIORITY = [
+  "Gloss UV",
+  "Gloss Laminated",
+  "Spot Gloss",
+  "Gloss",
+  "Satin",
+  "Drip Off",
+  "Softouch Lamination",
+  "Matte Lamination",
+];
+
+const getLabelFinishMaterialProps = (finishes: string[]) => {
+  if (!finishes.length) return DEFAULT_LABEL_FINISH_MATERIAL;
+  for (const finish of LABEL_FINISH_PRIORITY) {
+    if (finishes.includes(finish)) {
+      return {
+        ...DEFAULT_LABEL_FINISH_MATERIAL,
+        ...LABEL_FINISH_MATERIAL_PRESETS[finish],
+      };
+    }
+  }
+  return DEFAULT_LABEL_FINISH_MATERIAL;
+};
+
 interface DesignLayer {
   id: string;
   type: "text" | "image";
@@ -201,13 +301,22 @@ interface MeshInfo {
   name: string;
 }
 
-function ThemeBackground() {
+function ThemeBackground({
+  backgroundSettings,
+}: {
+  backgroundSettings: BackgroundSettings;
+}) {
   const { scene } = useThree();
 
   useEffect(() => {
-    // Set a light gradient-like background color (matches mockup-layout default)
-    scene.background = new THREE.Color("#f3f4f6");
-  }, [scene]);
+    if (backgroundSettings.type === "solid") {
+      scene.background = new THREE.Color(backgroundSettings.value);
+      return;
+    }
+
+    // For gradients/images, allow the CSS background to show through
+    scene.background = null;
+  }, [scene, backgroundSettings]);
 
   return null;
 }
@@ -475,6 +584,8 @@ function Model({
     let maxVolume = 0;
 
     let namedPlane: THREE.Mesh | null = null;
+    let namedCylinder: THREE.Mesh | null = null;
+    let namedCgab: THREE.Mesh | null = null;
     let largestPlane: THREE.Mesh | null = null;
     let maxPlaneVol = 0;
 
@@ -495,13 +606,42 @@ function Model({
               maxVolume = vol;
             }
 
-            // Track explicit Plane001 first
-            if (
-              !namedPlane &&
-              child.name &&
-              child.name.toLowerCase() === "plane001"
-            ) {
-              namedPlane = child;
+            const meshName = child.name?.toLowerCase();
+
+            // Preferred targets in order
+            const preferredTargets = [
+              { key: "plane001", type: "exact" as const },
+              { key: "plane", type: "contains" as const },
+              { key: "cgab1-10mlv3.002", type: "contains" as const },
+              { key: "cylinder001", type: "exact" as const },
+            ];
+
+            if (meshName) {
+              for (const targetDef of preferredTargets) {
+                const isMatch =
+                  targetDef.type === "exact"
+                    ? meshName === targetDef.key
+                    : meshName.includes(targetDef.key);
+
+                if (!isMatch) continue;
+
+                if (targetDef.key === "plane001" && !namedPlane) {
+                  namedPlane = child;
+                  break;
+                }
+                if (targetDef.key === "plane" && !namedPlane) {
+                  namedPlane = child;
+                  break;
+                }
+                if (targetDef.key === "cgab1-10mlv3.002" && !namedCgab) {
+                  namedCgab = child;
+                  break;
+                }
+                if (targetDef.key === "cylinder001" && !namedCylinder) {
+                  namedCylinder = child;
+                  break;
+                }
+              }
             }
 
             // Track largest Plane fallback
@@ -516,7 +656,7 @@ function Model({
         if (!target) target = child;
       }
     });
-    return namedPlane || largestPlane || target;
+    return namedPlane || namedCgab || namedCylinder || largestPlane || target;
   }, [normalizedScene]);
 
   // Split Effect: Shell Lifecycle (Stable & Idempotent)
@@ -534,13 +674,15 @@ function Model({
 
     const shell = new THREE.Mesh(
       targetMesh.geometry.clone(),
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -1,
-        roughness: 1,
-        metalness: 0,
+        roughness: DEFAULT_LABEL_FINISH_MATERIAL.roughness,
+        metalness: DEFAULT_LABEL_FINISH_MATERIAL.metalness,
+        clearcoat: DEFAULT_LABEL_FINISH_MATERIAL.clearcoat,
+        clearcoatRoughness: DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness,
       }),
     );
     shell.name = "DecalShell";
@@ -552,7 +694,7 @@ function Model({
         targetMesh.remove(shell);
         shell.geometry.dispose();
         if (shell.material) {
-          const m = shell.material as THREE.MeshStandardMaterial;
+          const m = shell.material as THREE.MeshPhysicalMaterial;
           if (m.map) m.map.dispose();
           m.dispose();
         }
@@ -585,6 +727,26 @@ function Model({
       mat.needsUpdate = true;
     }
   }, [targetMesh, textureCanvas]);
+
+  useEffect(() => {
+    if (!targetMesh) return;
+
+    const shell = targetMesh.children.find((c) => c.name === "DecalShell") as
+      | THREE.Mesh
+      | undefined;
+    if (!shell || !shell.material) return;
+
+    const mat = shell.material as THREE.MeshPhysicalMaterial;
+    const finishProps = getLabelFinishMaterialProps(
+      customization.labelFinish.finishes,
+    );
+    mat.roughness = finishProps.roughness;
+    mat.metalness = finishProps.metalness;
+    mat.clearcoat = finishProps.clearcoat;
+    mat.clearcoatRoughness = finishProps.clearcoatRoughness;
+    mat.envMapIntensity = finishProps.envMapIntensity;
+    mat.needsUpdate = true;
+  }, [customization.labelFinish.finishes, targetMesh]);
 
   // Helper to extract UV wireframe (Outline/Dieline only)
   const extractUVMap = (mesh: THREE.Mesh): string | null => {
@@ -4197,7 +4359,7 @@ export default function ProductCustomizer() {
             antialias: true,
             stencil: false,
             depth: true,
-            alpha: false,
+            alpha: true,
             failIfMajorPerformanceCaveat: false,
           }}
           dpr={[1, 1.5]}
@@ -4208,6 +4370,9 @@ export default function ProductCustomizer() {
             gl.toneMapping = THREE.ACESFilmicToneMapping;
             gl.toneMappingExposure = 1.0;
             gl.outputColorSpace = THREE.SRGBColorSpace;
+
+            // Allow CSS background to show through when using gradients/images
+            gl.setClearColor(0x000000, 0);
 
             // Performance optimizations
             gl.shadowMap.autoUpdate = false;
@@ -4228,7 +4393,7 @@ export default function ProductCustomizer() {
           }}
         >
           <AutoResize />
-          <ThemeBackground />
+          <ThemeBackground backgroundSettings={backgroundSettings} />
           <Bvh firstHitOnly>
             <Scene
               modelUrl={modelUrl}
@@ -5344,6 +5509,65 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
             </Tabs>
           </div>
 
+          {/* Checkout Finish Menu */}
+          <div className="space-y-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+              <div>
+                <h4 className="text-xs font-semibold text-gray-900">
+                  What kind of finish do you want?
+                </h4>
+                <p className="text-[10px] text-gray-500">
+                  Tick your label finish before checkout
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                "Gloss UV",
+                "Gloss Laminated",
+                "Drip Off",
+                "Softouch Lamination",
+                "Matte Lamination",
+                "Spot Gloss",
+                "Gloss",
+                "Satin",
+              ].map((finish) => (
+                <label
+                  key={finish}
+                  className={`group flex cursor-pointer items-start gap-3 rounded-lg border p-2 transition-all duration-200 ${
+                    customization.labelFinish.finishes.includes(finish)
+                      ? "border-black bg-gray-50 shadow-sm"
+                      : "border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={customization.labelFinish.finishes.includes(
+                      finish,
+                    )}
+                    onChange={(e) => {
+                      const newFinishes = e.target.checked
+                        ? [...customization.labelFinish.finishes, finish]
+                        : customization.labelFinish.finishes.filter(
+                            (f) => f !== finish,
+                          );
+                      updateCustomization({
+                        labelFinish: {
+                          ...customization.labelFinish,
+                          finishes: newFinishes,
+                        },
+                      });
+                    }}
+                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-black accent-black focus:ring-black"
+                  />
+                  <span className="flex-1 text-[11px] leading-tight font-medium text-gray-700">
+                    {finish}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+
           {/* Add to Cart */}
           <div className="border-border space-y-4 border-t pt-4">
             <div className="flex items-center justify-between px-1">
@@ -5406,6 +5630,21 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                   {customization.material}
                 </span>
               </div>
+              {customization.labelFinish.finishes.length > 0 && (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-muted-foreground">Label Finishes</span>
+                  <div className="flex flex-wrap justify-end gap-1">
+                    {customization.labelFinish.finishes.map((finish) => (
+                      <span
+                        key={finish}
+                        className="rounded-sm bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium text-gray-700"
+                      >
+                        {finish}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">
                   Active Decorations
