@@ -1,9 +1,6 @@
 "use server";
 
-import fs from "fs";
-import path from "path";
-
-const MODELS_DIR = path.join(process.cwd(), "public/models");
+import modelsData from "@/lib/models-data.json";
 
 export type ModelCategory = {
   name: string;
@@ -14,46 +11,6 @@ export type ModelCategory = {
 };
 
 export async function getModels(): Promise<ModelCategory[]> {
-  try {
-    const entries = await fs.promises.readdir(MODELS_DIR, {
-      withFileTypes: true,
-    });
-    const categories: ModelCategory[] = [];
-
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        const categoryName = entry.name;
-        const categoryPath = path.join(MODELS_DIR, categoryName);
-
-        try {
-          const files = await fs.promises.readdir(categoryPath);
-          const models = files
-            .filter(
-              (file) =>
-                file.toLowerCase().endsWith(".glb") ||
-                file.toLowerCase().endsWith(".gltf"),
-            )
-            .map((file) => ({
-              name: file.replace(/\.(glb|gltf)$/i, ""),
-              path: `/models/${categoryName}/${file}`,
-            }));
-
-          if (models.length > 0) {
-            categories.push({
-              name: categoryName,
-              models,
-            });
-          }
-        } catch (err) {
-          console.error(`Error reading category ${categoryName}:`, err);
-        }
-      }
-    }
-
-    // Sort categories by name
-    return categories.sort((a, b) => a.name.localeCompare(b.name));
-  } catch (error) {
-    console.error("Error fetching models:", error);
-    return [];
-  }
+  // Return the static data directly
+  return modelsData as ModelCategory[];
 }
