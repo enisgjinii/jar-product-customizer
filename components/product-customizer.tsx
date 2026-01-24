@@ -389,10 +389,12 @@ function Model({
   globalMaterialOverride,
   activeAnimation,
   isRecording,
+  capTextureCanvas,
 }: {
   modelUrl: string;
   customization: CustomizationState;
   textureCanvas: HTMLCanvasElement | null;
+  capTextureCanvas?: HTMLCanvasElement | null;
   onTargetFound?: (data: {
     center: THREE.Vector3;
     size: THREE.Vector3;
@@ -509,11 +511,11 @@ function Model({
           if (mat && typeof mat.clone === "function") {
             const cloned = mat.clone();
 
-            // Preserve authored flat shading for DRAM models
-            if (!preserveAuthoredShading) {
-              cloned.flatShading = false;
-            }
-            cloned.envMapIntensity = 1.0;
+            // Force smooth shading to fix faceted look
+            cloned.flatShading = false;
+
+            // Adjust material properties for better look
+            cloned.envMapIntensity = 1.2;
             cloned.needsUpdate = true;
 
             mesh.material = cloned;
@@ -658,6 +660,78 @@ function Model({
     });
     return namedPlane || namedCgab || namedCylinder || largestPlane || target;
   }, [normalizedScene]);
+
+  // Find Cap Mesh (Circle.001)
+  const capMesh = useMemo((): THREE.Mesh | null => {
+    let cap: THREE.Mesh | null = null;
+    normalizedScene.traverse((child: any) => {
+      if (child.isMesh && child.name === "Circle.001") {
+        cap = child;
+      }
+    });
+    return cap;
+  }, [normalizedScene]);
+
+  // Cap Shell Lifecycle
+  useEffect(() => {
+    if (!capMesh) return;
+
+    let existingShell = capMesh.children.find((c) => c.name === "CapShell") as
+      | THREE.Mesh
+      | undefined;
+    if (existingShell) return;
+
+    const shell = new THREE.Mesh(
+      capMesh.geometry.clone(),
+      new THREE.MeshPhysicalMaterial({
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        roughness: 0.5,
+        metalness: 0,
+      }),
+    );
+    shell.name = "CapShell";
+    shell.scale.setScalar(1.001);
+    capMesh.add(shell);
+
+    return () => {
+      if (capMesh && shell) {
+        capMesh.remove(shell);
+        shell.geometry.dispose();
+        if (shell.material) {
+          const m = shell.material as THREE.MeshPhysicalMaterial;
+          if (m.map) m.map.dispose();
+          m.dispose();
+        }
+      }
+    };
+  }, [capMesh]);
+
+  // Cap Texture Update
+  useEffect(() => {
+    if (!capMesh || !capTextureCanvas) return;
+
+    const shell = capMesh.children.find(
+      (c) => c.name === "CapShell",
+    ) as THREE.Mesh;
+    if (shell && shell.material) {
+      const mat = shell.material as THREE.MeshPhysicalMaterial;
+      if (!mat.map) {
+        mat.map = new THREE.CanvasTexture(capTextureCanvas);
+        mat.map.colorSpace = THREE.SRGBColorSpace;
+        mat.map.flipY = false;
+        mat.map.minFilter = THREE.LinearFilter;
+        mat.map.magFilter = THREE.LinearFilter;
+      } else {
+        mat.map.image = capTextureCanvas;
+        mat.map.flipY = false;
+      }
+      mat.map.needsUpdate = true;
+      mat.needsUpdate = true;
+    }
+  }, [capMesh, capTextureCanvas]);
 
   // Split Effect: Shell Lifecycle (Stable & Idempotent)
   useEffect(() => {
@@ -1398,6 +1472,40 @@ function FitOnMount() {
   return null;
 }
 
+// Helper to auto-fit zoom limits based on Bounds
+function AdaptiveZoomLimits() {
+  const { size, camera } = useThree();
+  const controls = useThree((state) => state.controls) as any;
+  const bounds = useBounds();
+
+  useEffect(() => {
+    if (controls && bounds) {
+      // Refresh bounds calculation to get current size
+      bounds.refresh().fit().clip();
+
+      const box = bounds.getSize();
+      const maxDim = Math.max(
+        box.box.max.x - box.box.min.x,
+        box.box.max.y - box.box.min.y,
+        box.box.max.z - box.box.min.z,
+      );
+
+      // Safety check for empty/tiny bounds
+      if (maxDim < 0.01) return;
+
+      // Set limits proportional to object size
+      // Min: prevent clipping (approx 0.5x size)
+      // Max: prevent losing context (approx 3x-4x size)
+      const safeMaxDim = Math.max(maxDim, 1); // Ensure at least unit size
+      controls.minDistance = safeMaxDim * 0.5;
+      controls.maxDistance = safeMaxDim * 5;
+      controls.update();
+    }
+  }, [bounds, controls]);
+
+  return null;
+}
+
 function Scene({
   modelUrl,
   customization,
@@ -1501,17 +1609,16 @@ function Scene({
         }}
         autoRotate={autoRotate}
         autoRotateSpeed={4}
-        minDistance={1}
-        maxDistance={12}
         target={[0, 0, 0]}
         makeDefault
       />
-      <ambientLight intensity={preset.intensity} />
-      <directionalLight position={[10, 10, 5]} intensity={1} />
+      {/* Soft Lighting restored as per request */}
+      <ambientLight intensity={0.4} />
+      <directionalLight position={[0, 2, 10]} intensity={0.7} castShadow />
       <Environment
         files="https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr"
         background={false}
-        blur={0.1}
+        blur={0.3}
       />
 
       {/* 3D Layer Controls Overlay */}
@@ -1533,6 +1640,7 @@ function Scene({
           />
           <Bounds key={modelUrl} clip margin={1.6}>
             <FitOnMount />
+            <AdaptiveZoomLimits />
             <Center>
               <group position={[0, modelYOffset, 0]}>
                 <Model
@@ -1650,9 +1758,9 @@ export default function ProductCustomizer() {
 
   const [customization, setCustomization] = useState<CustomizationState>({
     color: "#d1d5db",
-    material: "standard",
-    roughness: 0.5,
-    metalness: 0.5,
+    material: "matte",
+    roughness: 1.0,
+    metalness: 0.0,
     useGradient: false,
     gradient: {
       stops: [
@@ -1682,6 +1790,76 @@ export default function ProductCustomizer() {
     type: "in" | "out" | "reset";
     timestamp: number;
   } | null>(null);
+
+  // Top Cap Customization State
+  const [hasCap, setHasCap] = useState(false);
+  const [capLayers, setCapLayers] = useState<DesignLayer[]>([]);
+  const [selectedCapLayerId, setSelectedCapLayerId] = useState<string | null>(
+    null,
+  );
+  const [capTextureCanvas, setCapTextureCanvas] =
+    useState<HTMLCanvasElement | null>(null);
+
+  const textureEditorRef = useRef<any>(null);
+  const capTextureEditorRef = useRef<any>(null);
+
+  // Layer Management for Cap
+  const addCapTextLayer = () => {
+    const newLayer: DesignLayer = {
+      id: crypto.randomUUID(),
+      type: "text",
+      content: "CAP TEXT",
+      x: 512,
+      y: 512,
+      rotation: 0,
+      scale: 1,
+      color: "#000000",
+      fontSize: 100,
+      fontFamily: "Inter, sans-serif",
+      visible: true,
+    };
+    setCapLayers((prev) => [...prev, newLayer]);
+    setSelectedCapLayerId(newLayer.id);
+  };
+
+  const handleCapImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          const aspect = img.width / img.height;
+          const newLayer: DesignLayer = {
+            id: crypto.randomUUID(),
+            type: "image",
+            content: event.target?.result as string,
+            x: 512,
+            y: 512,
+            rotation: 0,
+            scale: 0.5,
+            imageAspect: aspect,
+            visible: true,
+          };
+          setCapLayers((prev) => [...prev, newLayer]);
+          setSelectedCapLayerId(newLayer.id);
+        };
+        img.src = event.target?.result as string;
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const updateCapLayer = (id: string, updates: Partial<DesignLayer>) => {
+    setCapLayers((prev) =>
+      prev.map((layer) => (layer.id === id ? { ...layer, ...updates } : layer)),
+    );
+  };
+
+  const removeCapLayer = (id: string) => {
+    setCapLayers((prev) => prev.filter((l) => l.id !== id));
+    if (selectedCapLayerId === id) setSelectedCapLayerId(null);
+  };
 
   // Video Export Logic
   const getPresetDuration = (id: string) => {
@@ -2199,7 +2377,7 @@ export default function ProductCustomizer() {
   const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(
     null,
   );
-  const textureEditorRef = useRef<any>(null);
+
   const [showWatermarkOverlay, setShowWatermarkOverlay] = useState(true);
 
   // Auto-show watermark when no layers exist
@@ -5185,9 +5363,9 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                         updateCustomization(
                           {
                             color: "#d1d5db",
-                            material: "standard",
-                            roughness: 0.5,
-                            metalness: 0.5,
+                            material: "matte",
+                            roughness: 1.0,
+                            metalness: 0.0,
                             useGradient: false,
                           },
                           { activateOverride: false },
@@ -5280,6 +5458,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                   {/* Properties Panel for Selected Layer */}
                   {selectedLayerId && (
                     <div className="bg-secondary/30 border-border/50 space-y-3 rounded-xl border p-4">
+                      {/* ... existing layer properties ... */}
                       <div className="flex items-center justify-between">
                         <h4 className="text-sm font-semibold">
                           Layer Properties
@@ -5345,22 +5524,173 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                         "image" && (
                         <div className="space-y-2">
                           <Label className="text-xs">Image Actions</Label>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => fitLayerToUv(selectedLayerId)}
-                            className="w-full"
-                          >
-                            Fit to UV area
-                          </Button>
+                          {/* FIT TO UV removed as it's specific to main label */}
                         </div>
                       )}
                     </div>
                   )}
 
+                  {/* CAP CUSTOMIZATION SECTION */}
+                  {hasCap && (
+                    <div className="mt-6 border-t pt-6">
+                      <div className="mb-4 flex items-center gap-2">
+                        <div className="h-6 w-1 rounded-full bg-indigo-500" />
+                        <h3 className="text-sm font-semibold">
+                          Top Cap Design
+                        </h3>
+                      </div>
+
+                      <div className="relative rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+                        {/* Hidden Cap Editor */}
+                        <div className="pointer-events-none absolute h-0 w-0 overflow-hidden opacity-0">
+                          <TextureEditor
+                            ref={capTextureEditorRef}
+                            width={512}
+                            height={512}
+                            layers={capLayers}
+                            selectedLayerId={selectedCapLayerId}
+                            onLayerSelect={setSelectedCapLayerId}
+                            onLayerUpdate={updateCapLayer}
+                            onTextureUpdate={setCapTextureCanvas}
+                            uvBounds={undefined} // Cap usually simple planar
+                          />
+                        </div>
+
+                        <div className="mb-4 grid grid-cols-2 gap-2">
+                          <Button
+                            onClick={addCapTextLayer}
+                            variant="outline"
+                            className="border-indigo-200 bg-white text-indigo-700 hover:bg-white/80"
+                          >
+                            <Type className="mr-2 h-4 w-4" /> Add Text
+                          </Button>
+                          <Label
+                            htmlFor="cap-img-upload"
+                            className="cursor-pointer"
+                          >
+                            <div className="flex h-10 items-center justify-center gap-2 rounded-md border border-indigo-200 bg-white px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-white/80">
+                              <ImageIcon className="h-4 w-4" /> Add Image
+                            </div>
+                          </Label>
+                          <Input
+                            id="cap-img-upload"
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={handleCapImageUpload}
+                          />
+                        </div>
+
+                        {/* Cap Layers List */}
+                        {capLayers.length > 0 && (
+                          <div className="space-y-2">
+                            <Label className="text-xs font-medium text-indigo-900">
+                              Cap Layers
+                            </Label>
+                            <div className="space-y-1">
+                              {capLayers.map((layer, i) => (
+                                <div
+                                  key={layer.id}
+                                  onClick={() =>
+                                    setSelectedCapLayerId(layer.id)
+                                  }
+                                  className={`flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm ${selectedCapLayerId === layer.id ? "border-indigo-500 bg-indigo-100" : "border-indigo-100 bg-white"}`}
+                                >
+                                  {layer.type === "text" ? (
+                                    <Type className="h-3 w-3" />
+                                  ) : (
+                                    <ImageIcon className="h-3 w-3" />
+                                  )}
+                                  <span className="flex-1 truncate">
+                                    {layer.type === "text"
+                                      ? layer.content
+                                      : `Cap Image ${i + 1}`}
+                                  </span>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-6 w-6 text-indigo-400 hover:text-red-500"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      removeCapLayer(layer.id);
+                                    }}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </Button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Cap Layer Props */}
+                        {selectedCapLayerId && (
+                          <div className="mt-3 rounded-lg border border-indigo-100 bg-white/50 p-2">
+                            {capLayers.find((l) => l.id === selectedCapLayerId)
+                              ?.type === "text" && (
+                              <div className="space-y-2">
+                                <Input
+                                  value={
+                                    capLayers.find(
+                                      (l) => l.id === selectedCapLayerId,
+                                    )?.content
+                                  }
+                                  onChange={(e) =>
+                                    updateCapLayer(selectedCapLayerId, {
+                                      content: e.target.value,
+                                    })
+                                  }
+                                  className="h-8 text-xs"
+                                />
+                                <div className="flex gap-2">
+                                  <input
+                                    type="color"
+                                    value={
+                                      capLayers.find(
+                                        (l) => l.id === selectedCapLayerId,
+                                      )?.color
+                                    }
+                                    onChange={(e) =>
+                                      updateCapLayer(selectedCapLayerId, {
+                                        color: e.target.value,
+                                      })
+                                    }
+                                    className="h-6 w-6 rounded border"
+                                  />
+                                  <Input
+                                    type="number"
+                                    value={
+                                      capLayers.find(
+                                        (l) => l.id === selectedCapLayerId,
+                                      )?.fontSize
+                                    }
+                                    onChange={(e) =>
+                                      updateCapLayer(selectedCapLayerId, {
+                                        fontSize: Number(e.target.value),
+                                      })
+                                    }
+                                    className="h-6 flex-1 text-xs"
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Hint for positioning */}
+                            <p className="mt-2 text-center text-[10px] text-indigo-500">
+                              Select &apos;Top&apos; view to position cap
+                              elements easily.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Layer List */}
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium">Layers</Label>
+                    <Label className="text-sm font-medium">
+                      Main Label Layers
+                    </Label>
                     <div className="space-y-1">
                       {layers.map((layer, i) => (
                         <div
