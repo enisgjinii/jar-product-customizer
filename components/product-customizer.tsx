@@ -376,6 +376,7 @@ function Model({
   textureCanvas,
   capTextureCanvas,
   onTargetFound,
+  onCapTargetFound,
   meshColorOverrides,
   onMeshSelect,
   onMeshesReady,
@@ -404,6 +405,7 @@ function Model({
     modelSize?: THREE.Vector3;
     dielineEdgesUrl?: string | null;
   }) => void;
+  onCapTargetFound?: (data: { uvBounds?: UvBounds }) => void;
   meshColorOverrides: Record<string, string>;
   onMeshSelect: (id: string | null) => void;
   onMeshesReady?: (meshes: MeshInfo[]) => void;
@@ -679,13 +681,46 @@ function Model({
 
   // Find Cap Mesh (Circle001)
   const capMesh = useMemo((): THREE.Mesh | null => {
-    let cap: THREE.Mesh | null = null;
+    const candidates: Array<{
+      mesh: THREE.Mesh;
+      score: number;
+      volume: number;
+    }> = [];
+
     normalizedScene.traverse((child: any) => {
-      if (child.isMesh && isCapMeshName(child.name)) {
-        cap = child;
+      if (!child.isMesh || !isCapMeshName(child.name)) return;
+
+      const name = (child.name as string | undefined)?.toLowerCase() ?? "";
+
+      // Heuristic: prefer explicit circle/top names, then fall back to largest cap-like mesh
+      let score = 0;
+      if (name.includes("circle001") || name.includes("circle.001")) score += 6;
+      if (name.includes("circle")) score += 4;
+      if (name.includes("top")) score += 3;
+      if (name.includes("cap")) score += 2;
+
+      let volume = 0;
+      if (child.geometry) {
+        child.geometry.computeBoundingBox();
+        const box = child.geometry.boundingBox;
+        if (box) {
+          const size = new THREE.Vector3();
+          box.getSize(size);
+          volume = size.x * size.y * size.z;
+        }
       }
+
+      candidates.push({ mesh: child, score, volume });
     });
-    return cap;
+
+    if (!candidates.length) return null;
+
+    candidates.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return b.volume - a.volume;
+    });
+
+    return candidates[0]?.mesh ?? null;
   }, [normalizedScene, isCapMeshName]);
 
   useEffect(() => {
@@ -714,6 +749,7 @@ function Model({
     );
     shell.name = "CapShell";
     shell.scale.setScalar(1.001);
+    shell.renderOrder = 1;
     capMesh.add(shell);
 
     return () => {
@@ -738,12 +774,18 @@ function Model({
     ) as THREE.Mesh;
     if (shell && shell.material) {
       const mat = shell.material as THREE.MeshPhysicalMaterial;
+      mat.transparent = true;
+      mat.opacity = 1;
+      mat.side = THREE.DoubleSide;
+      mat.color = new THREE.Color("#ffffff");
       if (!mat.map) {
         mat.map = new THREE.CanvasTexture(capTextureCanvas);
         mat.map.colorSpace = THREE.SRGBColorSpace;
         mat.map.flipY = false;
         mat.map.minFilter = THREE.LinearFilter;
         mat.map.magFilter = THREE.LinearFilter;
+        mat.map.wrapS = THREE.ClampToEdgeWrapping;
+        mat.map.wrapT = THREE.ClampToEdgeWrapping;
       } else {
         mat.map.image = capTextureCanvas;
         mat.map.flipY = false;
@@ -751,7 +793,39 @@ function Model({
       mat.map.needsUpdate = true;
       mat.needsUpdate = true;
     }
+
+    if (capMesh.material && !Array.isArray(capMesh.material)) {
+      const baseMat = capMesh.material as THREE.MeshStandardMaterial;
+      if (!baseMat.map) {
+        baseMat.map = new THREE.CanvasTexture(capTextureCanvas);
+        baseMat.map.colorSpace = THREE.SRGBColorSpace;
+        baseMat.map.flipY = false;
+        baseMat.map.minFilter = THREE.LinearFilter;
+        baseMat.map.magFilter = THREE.LinearFilter;
+        baseMat.map.wrapS = THREE.ClampToEdgeWrapping;
+        baseMat.map.wrapT = THREE.ClampToEdgeWrapping;
+      } else {
+        baseMat.map.image = capTextureCanvas;
+        baseMat.map.flipY = false;
+      }
+      baseMat.needsUpdate = true;
+      baseMat.map.needsUpdate = true;
+    }
   }, [capMesh, capTextureCanvas]);
+
+  useEffect(() => {
+    if (!capMesh) return;
+    if (capMesh.userData.uvBounds === undefined) {
+      try {
+        capMesh.userData.uvBounds = computeUvBounds(capMesh);
+      } catch {
+        capMesh.userData.uvBounds = null;
+      }
+    }
+    onCapTargetFound?.({
+      uvBounds: capMesh.userData.uvBounds ?? undefined,
+    });
+  }, [capMesh, onCapTargetFound]);
 
   // Split Effect: Shell Lifecycle (Stable & Idempotent)
   useEffect(() => {
@@ -1532,6 +1606,7 @@ function Scene({
   textureCanvas,
   capTextureCanvas,
   onCapPresenceChange,
+  onCapTargetFound,
   onTargetFound,
   meshColorOverrides,
   onMeshSelect,
@@ -1556,6 +1631,7 @@ function Scene({
   textureCanvas: HTMLCanvasElement | null;
   capTextureCanvas?: HTMLCanvasElement | null;
   onCapPresenceChange?: (hasCap: boolean) => void;
+  onCapTargetFound?: (data: { uvBounds?: UvBounds }) => void;
   onTargetFound?: (data: {
     center: THREE.Vector3;
     size: THREE.Vector3;
@@ -1673,6 +1749,7 @@ function Scene({
                   textureCanvas={textureCanvas}
                   capTextureCanvas={capTextureCanvas}
                   onTargetFound={onTargetFound}
+                  onCapTargetFound={onCapTargetFound}
                   meshColorOverrides={meshColorOverrides}
                   onMeshSelect={onMeshSelect}
                   onMeshesReady={onMeshesReady}
@@ -1845,6 +1922,7 @@ export default function ProductCustomizer() {
   const [layerPlacementMode, setLayerPlacementMode] = useState<
     "ask" | "main" | "cap"
   >("ask");
+  const [capUvBounds, setCapUvBounds] = useState<UvBounds | null>(null);
 
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
@@ -1856,12 +1934,18 @@ export default function ProductCustomizer() {
 
   // Layer Management for Cap
   const addCapTextLayer = useCallback(() => {
+    const center = capUvBounds
+      ? {
+          x: capUvBounds.center[0] * 512,
+          y: (1 - capUvBounds.center[1]) * 512,
+        }
+      : { x: 256, y: 256 };
     const newLayer: DesignLayer = {
       id: crypto.randomUUID(),
       type: "text",
       content: "CAP TEXT",
-      x: 512,
-      y: 512,
+      x: center.x,
+      y: center.y,
       rotation: 0,
       scale: 1,
       color: "#000000",
@@ -1871,7 +1955,7 @@ export default function ProductCustomizer() {
     };
     setCapLayers((prev) => [...prev, newLayer]);
     setSelectedCapLayerId(newLayer.id);
-  }, []);
+  }, [capUvBounds]);
 
   const handleCapImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1881,12 +1965,18 @@ export default function ProductCustomizer() {
         const img = new Image();
         img.onload = () => {
           const aspect = img.width / img.height;
+          const center = capUvBounds
+            ? {
+                x: capUvBounds.center[0] * 512,
+                y: (1 - capUvBounds.center[1]) * 512,
+              }
+            : { x: 256, y: 256 };
           const newLayer: DesignLayer = {
             id: crypto.randomUUID(),
             type: "image",
             content: event.target?.result as string,
-            x: 512,
-            y: 512,
+            x: center.x,
+            y: center.y,
             rotation: 0,
             scale: 0.5,
             imageAspect: aspect,
@@ -4106,6 +4196,129 @@ export default function ProductCustomizer() {
                 )}
               </div>
 
+              {hasCap && (
+                <div className="space-y-3">
+                  <h3 className="text-xs font-semibold tracking-wider text-gray-400 uppercase">
+                    Top Cap Layers
+                  </h3>
+                  {capLayers.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-gray-200 p-4 text-center text-xs text-gray-400">
+                      No top cap layers yet
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {capLayers.map((layer, i) => (
+                        <div
+                          key={layer.id}
+                          className={`group flex items-center gap-2 rounded-lg border p-2 text-sm shadow-sm transition-colors ${
+                            selectedCapLayerId === layer.id
+                              ? "border-indigo-300 bg-indigo-50"
+                              : "border-gray-100 bg-white hover:border-gray-200"
+                          }`}
+                          onClick={() =>
+                            !layer.locked && setSelectedCapLayerId(layer.id)
+                          }
+                        >
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-indigo-50 text-xs text-indigo-700">
+                            {layer.type === "image" && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={layer.content}
+                                alt="Cap layer preview"
+                                className="h-full w-full object-cover"
+                              />
+                            )}
+                            {layer.type === "text" && "Aa"}
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <span
+                              className={`block truncate text-xs font-medium ${
+                                layer.visible === false ? "opacity-50" : ""
+                              }`}
+                            >
+                              {layer.name ||
+                                (layer.type === "text"
+                                  ? layer.content
+                                  : `Cap Image ${i + 1}`)}
+                            </span>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateCapLayer(layer.id, {
+                                  locked: !layer.locked,
+                                });
+                              }}
+                              className={`p-1 transition-colors ${
+                                layer.locked
+                                  ? "text-orange-500"
+                                  : "text-gray-300 hover:text-gray-500"
+                              }`}
+                              title={layer.locked ? "Unlock" : "Lock"}
+                            >
+                              {layer.locked ? (
+                                <Lock className="h-3 w-3" />
+                              ) : (
+                                <LockOpen className="h-3 w-3" />
+                              )}
+                            </button>
+
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateCapLayer(layer.id, {
+                                  visible: layer.visible === false,
+                                });
+                              }}
+                              className="p-1 text-gray-400 hover:text-blue-500"
+                              title={layer.visible === false ? "Show" : "Hide"}
+                            >
+                              {layer.visible === false ? (
+                                <EyeOff className="h-3 w-3" />
+                              ) : (
+                                <Eye className="h-3 w-3" />
+                              )}
+                            </button>
+
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const dupe = {
+                                  ...layer,
+                                  id: crypto.randomUUID(),
+                                  x: layer.x + 20,
+                                  y: layer.y + 20,
+                                };
+                                setCapLayers((prev) => [...prev, dupe]);
+                                setSelectedCapLayerId(dupe.id);
+                              }}
+                              className="p-1 text-gray-400 hover:text-blue-500"
+                              title="Duplicate"
+                            >
+                              <Copy className="h-3 w-3" />
+                            </button>
+
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeCapLayer(layer.id);
+                              }}
+                              className="ml-0.5 p-1 text-gray-400 hover:text-red-500"
+                              title="Remove"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Layer Properties Panel */}
               {selectedLayerId &&
                 layers.find((l) => l.id === selectedLayerId) && (
@@ -4347,6 +4560,160 @@ export default function ProductCustomizer() {
                               </Button>
                             </div>
                           </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
+              {hasCap &&
+                selectedCapLayerId &&
+                capLayers.find((l) => l.id === selectedCapLayerId) && (
+                  <div className="border-border mt-4 space-y-4 rounded-xl border bg-indigo-50/40 p-4 shadow-sm">
+                    <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold text-indigo-900">
+                        <SlidersHorizontal className="h-4 w-4" />
+                        Top Cap Properties
+                      </h3>
+                      <button
+                        onClick={() => setSelectedCapLayerId(null)}
+                        className="text-muted-foreground hover:text-foreground p-1"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    {(() => {
+                      const layer = capLayers.find(
+                        (l) => l.id === selectedCapLayerId,
+                      )!;
+                      return (
+                        <div className="space-y-4">
+                          <div className="space-y-3">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Opacity (
+                                  {Math.round((layer.opacity ?? 1) * 100)}%)
+                                </Label>
+                                <button
+                                  onClick={() =>
+                                    updateCapLayer(layer.id, { opacity: 1 })
+                                  }
+                                  className="text-[10px] font-medium text-indigo-600 hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.opacity ?? 1]}
+                                min={0}
+                                max={1}
+                                step={0.01}
+                                onValueChange={([val]) =>
+                                  updateCapLayer(layer.id, { opacity: val })
+                                }
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Scale ({layer.scale?.toFixed(2)}x)
+                                </Label>
+                                <button
+                                  onClick={() =>
+                                    updateCapLayer(layer.id, { scale: 1 })
+                                  }
+                                  className="text-[10px] font-medium text-indigo-600 hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.scale || 1]}
+                                min={0.1}
+                                max={5}
+                                step={0.01}
+                                onValueChange={([val]) =>
+                                  updateCapLayer(layer.id, { scale: val })
+                                }
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Rotation ({layer.rotation || 0}°)
+                                </Label>
+                                <button
+                                  onClick={() =>
+                                    updateCapLayer(layer.id, { rotation: 0 })
+                                  }
+                                  className="text-[10px] font-medium text-indigo-600 hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.rotation || 0]}
+                                min={0}
+                                max={360}
+                                step={1}
+                                onValueChange={([val]) =>
+                                  updateCapLayer(layer.id, { rotation: val })
+                                }
+                              />
+                            </div>
+                          </div>
+
+                          {layer.type === "text" && (
+                            <div className="space-y-3 border-t border-indigo-100 pt-3">
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Text Content
+                                </Label>
+                                <Input
+                                  value={layer.content}
+                                  onChange={(e) =>
+                                    updateCapLayer(layer.id, {
+                                      content: e.target.value,
+                                    })
+                                  }
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Font Size ({layer.fontSize || 24}px)
+                                </Label>
+                                <Slider
+                                  value={[layer.fontSize || 24]}
+                                  min={8}
+                                  max={120}
+                                  step={1}
+                                  onValueChange={([val]) =>
+                                    updateCapLayer(layer.id, {
+                                      fontSize: val,
+                                    })
+                                  }
+                                />
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Text Color
+                                </Label>
+                                <AdvancedColorPicker
+                                  value={layer.color || "#000000"}
+                                  onChange={(c) =>
+                                    updateCapLayer(layer.id, { color: c })
+                                  }
+                                />
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })()}
@@ -4632,6 +4999,7 @@ export default function ProductCustomizer() {
               textureCanvas={textureCanvas}
               capTextureCanvas={capTextureCanvas}
               onCapPresenceChange={setHasCap}
+              onCapTargetFound={(data) => setCapUvBounds(data.uvBounds ?? null)}
               onTargetFound={handleTargetFound}
               meshColorOverrides={meshColorOverrides}
               onMeshSelect={handleMeshSelection}
@@ -5822,7 +6190,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             onLayerSelect={setSelectedCapLayerId}
                             onLayerUpdate={updateCapLayer}
                             onTextureUpdate={setCapTextureCanvas}
-                            uvBounds={undefined} // Cap usually simple planar
+                            uvBounds={capUvBounds}
                             showWatermarkOverlay={capShowWatermarkOverlay}
                             watermarkUrl="/PackTHC Logo.png"
                             watermarkOpacity={0.25}
