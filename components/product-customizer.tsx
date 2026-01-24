@@ -585,14 +585,8 @@ function Model({
   ]);
 
   const isCapMeshName = useCallback((name?: string) => {
-    const n = name?.toLowerCase() ?? "";
-    return (
-      n === "circle001" ||
-      n === "circle.001" ||
-      n.includes("circle001") ||
-      n.includes("circle.001") ||
-      n.includes("cap")
-    );
+    const n = (name ?? "").toLowerCase().trim();
+    return n === "circle001"; // Only treat exact Circle001 as cap mesh
   }, []);
 
   // Determine target mesh (Plane or largest)
@@ -681,6 +675,7 @@ function Model({
 
   // Find Cap Mesh (Circle001)
   const capMesh = useMemo((): THREE.Mesh | null => {
+    let namedCircle: THREE.Mesh | null = null;
     const candidates: Array<{
       mesh: THREE.Mesh;
       score: number;
@@ -692,12 +687,16 @@ function Model({
 
       const name = (child.name as string | undefined)?.toLowerCase() ?? "";
 
+      if (!namedCircle) {
+        const isExactCircle = name === "circle001";
+        if (isExactCircle) {
+          namedCircle = child;
+        }
+      }
+
       // Heuristic: prefer explicit circle/top names, then fall back to largest cap-like mesh
       let score = 0;
-      if (name.includes("circle001") || name.includes("circle.001")) score += 6;
-      if (name.includes("circle")) score += 4;
-      if (name.includes("top")) score += 3;
-      if (name.includes("cap")) score += 2;
+      if (name === "circle001") score += 6;
 
       let volume = 0;
       if (child.geometry) {
@@ -713,6 +712,7 @@ function Model({
       candidates.push({ mesh: child, score, volume });
     });
 
+    if (namedCircle) return namedCircle;
     if (!candidates.length) return null;
 
     candidates.sort((a, b) => {
@@ -769,47 +769,44 @@ function Model({
   useEffect(() => {
     if (!capMesh || !capTextureCanvas) return;
 
+    const applyMap = (mat: THREE.Material) => {
+      const targetMat = mat as THREE.MeshPhysicalMaterial;
+      targetMat.transparent = true;
+      targetMat.opacity = 1;
+      targetMat.side = THREE.DoubleSide;
+      targetMat.color = new THREE.Color("#ffffff");
+      if (!targetMat.map) {
+        targetMat.map = new THREE.CanvasTexture(capTextureCanvas);
+        targetMat.map.colorSpace = THREE.SRGBColorSpace;
+        targetMat.map.flipY = false;
+        targetMat.map.minFilter = THREE.LinearFilter;
+        targetMat.map.magFilter = THREE.LinearFilter;
+        targetMat.map.wrapS = THREE.ClampToEdgeWrapping;
+        targetMat.map.wrapT = THREE.ClampToEdgeWrapping;
+      } else {
+        targetMat.map.image = capTextureCanvas;
+        targetMat.map.flipY = false;
+      }
+      targetMat.map.needsUpdate = true;
+      targetMat.needsUpdate = true;
+    };
+
     const shell = capMesh.children.find(
       (c) => c.name === "CapShell",
     ) as THREE.Mesh;
-    if (shell && shell.material) {
-      const mat = shell.material as THREE.MeshPhysicalMaterial;
-      mat.transparent = true;
-      mat.opacity = 1;
-      mat.side = THREE.DoubleSide;
-      mat.color = new THREE.Color("#ffffff");
-      if (!mat.map) {
-        mat.map = new THREE.CanvasTexture(capTextureCanvas);
-        mat.map.colorSpace = THREE.SRGBColorSpace;
-        mat.map.flipY = false;
-        mat.map.minFilter = THREE.LinearFilter;
-        mat.map.magFilter = THREE.LinearFilter;
-        mat.map.wrapS = THREE.ClampToEdgeWrapping;
-        mat.map.wrapT = THREE.ClampToEdgeWrapping;
-      } else {
-        mat.map.image = capTextureCanvas;
-        mat.map.flipY = false;
-      }
-      mat.map.needsUpdate = true;
-      mat.needsUpdate = true;
-    }
 
-    if (capMesh.material && !Array.isArray(capMesh.material)) {
-      const baseMat = capMesh.material as THREE.MeshStandardMaterial;
-      if (!baseMat.map) {
-        baseMat.map = new THREE.CanvasTexture(capTextureCanvas);
-        baseMat.map.colorSpace = THREE.SRGBColorSpace;
-        baseMat.map.flipY = false;
-        baseMat.map.minFilter = THREE.LinearFilter;
-        baseMat.map.magFilter = THREE.LinearFilter;
-        baseMat.map.wrapS = THREE.ClampToEdgeWrapping;
-        baseMat.map.wrapT = THREE.ClampToEdgeWrapping;
+    if (shell && shell.material) {
+      if (Array.isArray(shell.material)) {
+        shell.material.forEach(applyMap);
       } else {
-        baseMat.map.image = capTextureCanvas;
-        baseMat.map.flipY = false;
+        applyMap(shell.material as THREE.Material);
       }
-      baseMat.needsUpdate = true;
-      baseMat.map.needsUpdate = true;
+    } else if (capMesh.material) {
+      if (Array.isArray(capMesh.material)) {
+        capMesh.material.forEach(applyMap);
+      } else {
+        applyMap(capMesh.material as THREE.Material);
+      }
     }
   }, [capMesh, capTextureCanvas]);
 
@@ -2491,14 +2488,8 @@ export default function ProductCustomizer() {
 
   const handleMeshesDetected = useCallback((meshes: MeshInfo[]) => {
     const isCapMeshName = (name?: string) => {
-      const n = name?.toLowerCase() ?? "";
-      return (
-        n === "circle001" ||
-        n === "circle.001" ||
-        n.includes("circle001") ||
-        n.includes("circle.001") ||
-        n.includes("cap")
-      );
+      const n = (name ?? "").toLowerCase().trim();
+      return n === "circle001";
     };
     setMeshList(meshes);
     setSelectedMeshId((prev) =>
@@ -6192,7 +6183,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             onTextureUpdate={setCapTextureCanvas}
                             uvBounds={capUvBounds}
                             showWatermarkOverlay={capShowWatermarkOverlay}
-                            watermarkUrl="/PackTHC Logo.png"
+                            watermarkUrl="/PackTHC%20Logo%20(1).png"
                             watermarkOpacity={0.25}
                           />
                         </div>
