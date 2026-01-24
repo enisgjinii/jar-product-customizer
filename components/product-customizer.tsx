@@ -303,8 +303,10 @@ interface MeshInfo {
 
 function ThemeBackground({
   backgroundSettings,
+  isRecording,
 }: {
   backgroundSettings: BackgroundSettings;
+  isRecording: boolean;
 }) {
   const { scene } = useThree();
 
@@ -314,9 +316,44 @@ function ThemeBackground({
       return;
     }
 
-    // For gradients/images, allow the CSS background to show through
-    scene.background = null;
-  }, [scene, backgroundSettings]);
+    // Force background into scene only during recording
+    if (isRecording) {
+      if (backgroundSettings.type === "image") {
+        const loader = new THREE.TextureLoader();
+        loader.load(backgroundSettings.value, (texture) => {
+          texture.colorSpace = THREE.SRGBColorSpace;
+          scene.background = texture;
+        });
+      } else if (backgroundSettings.type === "gradient") {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1024;
+        canvas.height = 1024;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          const gradient = ctx.createLinearGradient(0, 0, 0, 1024);
+
+          // Extract colors or use default
+          const matches = backgroundSettings.value.match(/#[a-fA-F0-9]{3,6}/g);
+          if (matches && matches.length >= 2) {
+            gradient.addColorStop(0, matches[0]);
+            gradient.addColorStop(1, matches[matches.length - 1]);
+          } else {
+            gradient.addColorStop(0, "#f9fafb");
+            gradient.addColorStop(1, "#e5e7eb");
+          }
+
+          ctx.fillStyle = gradient;
+          ctx.fillRect(0, 0, 1024, 1024);
+
+          const texture = new THREE.CanvasTexture(canvas);
+          texture.colorSpace = THREE.SRGBColorSpace;
+          scene.background = texture;
+        }
+      }
+    } else {
+      scene.background = null;
+    }
+  }, [scene, backgroundSettings, isRecording]);
 
   return null;
 }
@@ -5039,7 +5076,10 @@ export default function ProductCustomizer() {
           }}
         >
           <AutoResize />
-          <ThemeBackground backgroundSettings={backgroundSettings} />
+          <ThemeBackground
+            backgroundSettings={backgroundSettings}
+            isRecording={isRecording}
+          />
           <Bvh firstHitOnly>
             <Scene
               modelUrl={modelUrl}
