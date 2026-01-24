@@ -2546,6 +2546,31 @@ export default function ProductCustomizer() {
     }
   }, [capLayers, capShowWatermarkOverlay]);
 
+  // Ensure the cap gets a placeholder watermark texture when detected
+  useEffect(() => {
+    if (!hasCap) return;
+    if (!capShowWatermarkOverlay) return;
+    if (capLayers.length > 0) return;
+
+    let cancelled = false;
+    const pump = () => {
+      if (cancelled) return;
+      const canvas = capTextureEditorRef.current?.getCanvas?.();
+      if (canvas) {
+        if (canvas !== capTextureCanvas) {
+          setCapTextureCanvas(canvas);
+        }
+        return;
+      }
+      requestAnimationFrame(pump);
+    };
+    pump();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasCap, capShowWatermarkOverlay, capLayers, capTextureCanvas]);
+
   useEffect(() => {
     if (!hasCap && layerPlacementMode !== "main") {
       setLayerPlacementMode("main");
@@ -6183,7 +6208,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             onTextureUpdate={setCapTextureCanvas}
                             uvBounds={capUvBounds}
                             showWatermarkOverlay={capShowWatermarkOverlay}
-                            watermarkUrl="/PackTHC%20Logo%20(1).png"
+                            watermarkUrl="/PackTHC Logo.png"
                             watermarkOpacity={0.25}
                           />
                         </div>
