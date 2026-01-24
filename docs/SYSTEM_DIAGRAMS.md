@@ -151,3 +151,32 @@ graph LR
     Client[User Browser] -->|Request| CDN
     Client -->|API Call| Lambda
 ```
+
+---
+
+## 6. Shopify Integration Flow
+
+Advanced sequence diagram for the creation of Draft Orders via the internal API.
+
+```mermaid
+sequenceDiagram
+    participant User as End User
+    participant App as Client Application
+    participant API as /api/checkout Route
+    participant Shopify as Shopify Admin API
+    participant Checkout as Shopify Checkout
+
+    User->>App: Click "Checkout"
+    App->>App: Collect customization Data
+    App->>API: POST /api/checkout { properties, variants }
+
+    Note over API: Securely attach API Token
+
+    API->>Shopify: POST /draft_orders (properties, line_items)
+    Shopify-->>API: 201 Created { invoice_url }
+
+    API-->>App: Return { invoice_url }
+    App->>Checkout: Redirect(invoice_url)
+
+    Checkout-->>User: Display Checkout Page with Custom Items
+```

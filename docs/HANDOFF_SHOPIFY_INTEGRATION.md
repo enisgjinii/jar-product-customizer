@@ -2,6 +2,8 @@
 
 This guide describes how to deploy the application and how to integrate it with Shopify using the Draft Order API. This is intended for the incoming development team taking over the project.
 
+> **Note:** For a visual sequence diagram of this flow, please refer to Section 6 in [SYSTEM_DIAGRAMS.md](./SYSTEM_DIAGRAMS.md#6-shopify-integration-flow).
+
 ## 1. Project Handoff Requirements
 
 ### Environment Setup
