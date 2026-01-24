@@ -13,28 +13,30 @@ export function Skeleton({ className = "" }: SkeletonProps) {
 // Skeleton for the 3D Viewer area
 export function ViewerSkeleton() {
   return (
-    <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-gray-50 to-white p-4">
-      <div className="flex w-full max-w-[260px] flex-col items-center gap-3 rounded-2xl border border-gray-100 bg-white/80 p-4 shadow-sm">
-        {/* Compact 3D object placeholder */}
-        <div className="relative">
-          <Skeleton className="h-28 w-28 rounded-xl sm:h-32 sm:w-32" />
+    <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-gradient-to-b from-gray-50 to-white">
+      {/* Full-area backdrop */}
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.03),transparent_60%)]" />
+
+      <div className="relative flex h-full w-full flex-col items-center justify-center px-4 py-6">
+        {/* Large 3D object placeholder */}
+        <div className="relative flex items-center justify-center">
+          <Skeleton className="h-[45vw] max-h-[360px] w-[45vw] max-w-[360px] rounded-3xl sm:h-[40vw] sm:w-[40vw] md:h-[340px] md:w-[340px]" />
 
           {/* Loading indicator */}
           <div className="absolute inset-0 flex items-center justify-center">
-            <div className="flex flex-col items-center gap-1.5">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-gray-700" />
-              <span className="text-[10px] font-medium text-gray-600">
+            <div className="flex flex-col items-center gap-2">
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-gray-300 border-t-gray-700" />
+              <span className="text-[11px] font-medium text-gray-600">
                 Loading 3D Model
               </span>
             </div>
           </div>
         </div>
 
-        {/* Compact progress bar */}
-        <div className="w-full">
-          <div className="h-1 w-full overflow-hidden rounded-full bg-gray-200">
-            <div className="h-full w-1/3 animate-pulse rounded-full bg-gray-700" />
-          </div>
+        {/* Subtle bottom skeletons to fill space */}
+        <div className="mt-6 flex w-full max-w-[420px] flex-col gap-2">
+          <Skeleton className="h-3 w-2/3" />
+          <Skeleton className="h-3 w-1/2" />
         </div>
       </div>
     </div>

@@ -1758,6 +1758,15 @@ const MODEL_PRESETS: Record<
   "90 TRIANGLE GLB": { intensity: 1.0, cameraPos: [5, 4, 8], env: "park" },
 };
 
+const normalizeModelUrl = (url?: string) => {
+  if (!url) return url;
+  const normalized = url.replace(
+    /\/DRAM(?:%20| )Download(?:%20| )Dec(?:%20| )27(?:%20| )2025\//g,
+    "/models/",
+  );
+  return normalized.startsWith("/") ? normalized : `/${normalized}`;
+};
+
 export default function ProductCustomizer() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -1767,6 +1776,13 @@ export default function ProductCustomizer() {
   const [currentCategory, setCurrentCategory] = useState<string>("default");
   const [isUploading, setIsUploading] = useState(false);
   const [isAddingToCart, setIsAddingToCart] = useState(false);
+
+  useEffect(() => {
+    const normalized = normalizeModelUrl(modelUrl);
+    if (normalized && normalized !== modelUrl) {
+      setModelUrl(normalized);
+    }
+  }, [modelUrl]);
 
   const [customization, setCustomization] = useState<CustomizationState>({
     color: "#d1d5db",
@@ -2179,7 +2195,7 @@ export default function ProductCustomizer() {
           if (decoded.c)
             updateCustomization(decoded.c, { activateOverride: true });
           if (decoded.l) setLayers(decoded.l);
-          if (decoded.m) setModelUrl(decoded.m);
+          if (decoded.m) setModelUrl(normalizeModelUrl(decoded.m) || decoded.m);
 
           // Clear query param to clean URL
           router.replace("/", { scroll: false });
@@ -2220,7 +2236,10 @@ export default function ProductCustomizer() {
                 }),
               );
             }
-            if (session.modelUrl) setModelUrl(session.modelUrl);
+            if (session.modelUrl) {
+              const normalized = normalizeModelUrl(session.modelUrl);
+              setModelUrl(normalized || session.modelUrl);
+            }
 
             toast.success("Resumed your previous session", {
               icon: "↩️",
