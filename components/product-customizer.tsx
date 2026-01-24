@@ -1830,6 +1830,7 @@ export default function ProductCustomizer() {
   );
   const [capTextureCanvas, setCapTextureCanvas] =
     useState<HTMLCanvasElement | null>(null);
+  const [capShowWatermarkOverlay, setCapShowWatermarkOverlay] = useState(true);
 
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
@@ -2432,6 +2433,13 @@ export default function ProductCustomizer() {
       setShowWatermarkOverlay(shouldShow);
     }
   }, [layers, showWatermarkOverlay]);
+
+  useEffect(() => {
+    const shouldShow = capLayers.length === 0;
+    if (capShowWatermarkOverlay !== shouldShow) {
+      setCapShowWatermarkOverlay(shouldShow);
+    }
+  }, [capLayers, capShowWatermarkOverlay]);
 
   const [targetDims, setTargetDims] = useState<{
     center: THREE.Vector3;
@@ -5547,6 +5555,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             if (placementPrompt.type === "text") {
                               addCapTextLayer();
                             } else {
+                              setCapShowWatermarkOverlay(true);
                               capImageInputRef.current?.click();
                             }
                           }}
@@ -5665,6 +5674,9 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             onLayerUpdate={updateCapLayer}
                             onTextureUpdate={setCapTextureCanvas}
                             uvBounds={undefined} // Cap usually simple planar
+                            showWatermarkOverlay={capShowWatermarkOverlay}
+                            watermarkUrl="/PackTHC Logo.png"
+                            watermarkOpacity={0.25}
                           />
                         </div>
 

@@ -173,6 +173,12 @@ export const TextureEditor = forwardRef<
       setImageLoadCounter((c) => c + 1);
     }, []);
 
+    useEffect(() => {
+      if (showWatermarkOverlay && watermarkImage) {
+        setImageLoadCounter((c) => c + 1);
+      }
+    }, [showWatermarkOverlay, watermarkImage]);
+
     useImperativeHandle(ref, () => ({
       getCanvas: () => stageRef.current?.toCanvas() || null,
     }));
