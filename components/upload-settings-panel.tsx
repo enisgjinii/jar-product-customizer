@@ -36,22 +36,22 @@ export function UploadSettingsPanel({
             onChange={handleFileSelect}
           />
 
-          <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-purple-300 bg-purple-50 p-6 transition-colors hover:border-purple-400 hover:bg-purple-100">
+          <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 p-6 transition-colors hover:border-gray-400 hover:bg-gray-100">
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-white">
-              <ImageIcon className="h-6 w-6 text-purple-600" />
+              <ImageIcon className="h-6 w-6 text-gray-700" />
             </div>
 
             <Button
               variant="default"
               size="sm"
-              className="mb-2 bg-purple-600 hover:bg-purple-700"
+              className="mb-2 bg-black text-white hover:bg-gray-900"
               type="button"
             >
               <Upload className="mr-2 h-4 w-4" />
               Upload
             </Button>
 
-            <p className="text-xs text-purple-600">944 x 729 px</p>
+            <p className="text-xs text-gray-600">944 x 729 px</p>
           </div>
         </label>
       </div>

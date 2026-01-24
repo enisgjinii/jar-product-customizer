@@ -38,7 +38,7 @@ export function TopHeaderBar() {
         <button className="flex h-8 w-8 items-center justify-center rounded hover:bg-gray-100">
           <Share2 className="h-4 w-4 text-gray-700" />
         </button>
-        <Button className="h-9 bg-purple-600 text-sm font-medium hover:bg-purple-700">
+        <Button className="h-9 bg-black text-sm font-medium text-white hover:bg-gray-900">
           Super export
         </Button>
       </div>

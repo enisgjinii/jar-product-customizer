@@ -374,10 +374,12 @@ function Model({
   modelUrl,
   customization,
   textureCanvas,
+  capTextureCanvas,
   onTargetFound,
   meshColorOverrides,
   onMeshSelect,
   onMeshesReady,
+  onCapPresenceChange,
   layers,
   selectedLayerId,
   onLayerUpdate,
@@ -389,7 +391,6 @@ function Model({
   globalMaterialOverride,
   activeAnimation,
   isRecording,
-  capTextureCanvas,
 }: {
   modelUrl: string;
   customization: CustomizationState;
@@ -406,6 +407,7 @@ function Model({
   meshColorOverrides: Record<string, string>;
   onMeshSelect: (id: string | null) => void;
   onMeshesReady?: (meshes: MeshInfo[]) => void;
+  onCapPresenceChange?: (hasCap: boolean) => void;
   layers: DesignLayer[];
   selectedLayerId: string | null;
   onLayerUpdate: (id: string, updates: Partial<DesignLayer>) => void;
@@ -671,6 +673,10 @@ function Model({
     });
     return cap;
   }, [normalizedScene]);
+
+  useEffect(() => {
+    onCapPresenceChange?.(Boolean(capMesh));
+  }, [capMesh, onCapPresenceChange]);
 
   // Cap Shell Lifecycle
   useEffect(() => {
@@ -1510,6 +1516,8 @@ function Scene({
   modelUrl,
   customization,
   textureCanvas,
+  capTextureCanvas,
+  onCapPresenceChange,
   onTargetFound,
   meshColorOverrides,
   onMeshSelect,
@@ -1532,6 +1540,8 @@ function Scene({
   modelUrl: string;
   customization: CustomizationState;
   textureCanvas: HTMLCanvasElement | null;
+  capTextureCanvas?: HTMLCanvasElement | null;
+  onCapPresenceChange?: (hasCap: boolean) => void;
   onTargetFound?: (data: {
     center: THREE.Vector3;
     size: THREE.Vector3;
@@ -1647,10 +1657,12 @@ function Scene({
                   modelUrl={modelUrl}
                   customization={customization}
                   textureCanvas={textureCanvas}
+                  capTextureCanvas={capTextureCanvas}
                   onTargetFound={onTargetFound}
                   meshColorOverrides={meshColorOverrides}
                   onMeshSelect={onMeshSelect}
                   onMeshesReady={onMeshesReady}
+                  onCapPresenceChange={onCapPresenceChange}
                   layers={layers}
                   selectedLayerId={selectedLayerId}
                   onLayerUpdate={onLayerUpdate}
@@ -2338,6 +2350,10 @@ export default function ProductCustomizer() {
     setSelectedMeshId(null);
     setMeshColorOverrides({});
     setIsGlobalMaterialOverrideActive(false);
+    setHasCap(false);
+    setCapLayers([]);
+    setSelectedCapLayerId(null);
+    setCapTextureCanvas(null);
   }, [modelUrl]);
 
   const handleMeshesDetected = useCallback((meshes: MeshInfo[]) => {
@@ -2345,6 +2361,7 @@ export default function ProductCustomizer() {
     setSelectedMeshId((prev) =>
       prev && meshes.some((mesh) => mesh.id === prev) ? prev : null,
     );
+    setHasCap(meshes.some((mesh) => mesh.name?.toLowerCase() === "circle.001"));
   }, []);
 
   const handleMeshSelection = useCallback((id: string | null) => {
@@ -3170,7 +3187,7 @@ export default function ProductCustomizer() {
                         },
                       });
                     }}
-                    className="h-24 w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm focus:border-purple-600 focus:outline-none"
+                    className="h-24 w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm focus:border-gray-900 focus:outline-none"
                   >
                     <option value="embossed">Embossed</option>
                     <option value="debossed">Debossed</option>
@@ -3222,7 +3239,7 @@ export default function ProductCustomizer() {
                         },
                       });
                     }}
-                    className="h-24 w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm focus:border-blue-600 focus:outline-none"
+                    className="h-24 w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm focus:border-gray-900 focus:outline-none"
                   >
                     <option value="img_gloss">Glossy Print</option>
                     <option value="img_matte">Matte Print</option>
@@ -3247,7 +3264,7 @@ export default function ProductCustomizer() {
                         },
                       });
                     }}
-                    className="h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-xs shadow-sm focus:border-green-600 focus:outline-none"
+                    className="h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-xs shadow-sm focus:border-gray-900 focus:outline-none"
                   >
                     <option value="Holographic">Holographic</option>
                     <option value="Silver">Silver</option>
@@ -3284,13 +3301,13 @@ export default function ProductCustomizer() {
                   )}
                   {customization.labelFinish.extraFinishes.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
-                      <span className="text-[9px] font-medium text-purple-600">
+                      <span className="text-[9px] font-medium text-gray-600">
                         Text & Image Effects:
                       </span>
                       {customization.labelFinish.extraFinishes.map((f) => (
                         <span
                           key={f}
-                          className="inline-flex items-center rounded-sm bg-purple-100 px-1 py-0.5 text-[9px] font-medium text-purple-700"
+                          className="inline-flex items-center rounded-sm bg-gray-100 px-1 py-0.5 text-[9px] font-medium text-gray-700"
                         >
                           {f
                             .replace(/_/g, " ")
@@ -3600,7 +3617,7 @@ export default function ProductCustomizer() {
                     <Button
                       size="sm"
                       onClick={handleApplyAiImage}
-                      className="h-8 bg-purple-600 text-xs hover:bg-purple-700"
+                      className="h-8 bg-black text-xs text-white hover:bg-gray-900"
                     >
                       <Sparkles className="mr-1.5 h-3 w-3" />
                       Apply
@@ -3741,7 +3758,7 @@ export default function ProductCustomizer() {
                 />
                 <div className="flex flex-col items-center gap-3">
                   <div className="rounded-full bg-white p-3 shadow-sm ring-1 ring-gray-100 transition-transform group-hover:scale-110">
-                    <Upload className="h-6 w-6 text-purple-600" />
+                    <Upload className="h-6 w-6 text-gray-700" />
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm font-semibold text-gray-900">
@@ -3788,7 +3805,7 @@ export default function ProductCustomizer() {
                         key={layer.id}
                         className={`group flex items-center gap-2 rounded-lg border p-2 text-sm shadow-sm transition-colors ${
                           selectedLayerId === layer.id
-                            ? "border-purple-200 bg-purple-50"
+                            ? "border-gray-300 bg-gray-50"
                             : "border-gray-100 bg-white hover:border-gray-200"
                         }`}
                         onClick={() =>
@@ -4196,7 +4213,7 @@ export default function ProductCustomizer() {
               {/* Image Export */}
               <div className="space-y-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
                 <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-                  <ImageIcon className="h-4 w-4 text-purple-600" />
+                  <ImageIcon className="h-4 w-4 text-gray-700" />
                   <span className="text-xs font-semibold text-gray-900">
                     Static Image
                   </span>
@@ -4256,7 +4273,7 @@ export default function ProductCustomizer() {
               <div className="space-y-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
                 <div className="flex items-center justify-between border-b border-gray-100 pb-2">
                   <div className="flex items-center gap-2">
-                    <Video className="h-4 w-4 text-purple-600" />
+                    <Video className="h-4 w-4 text-gray-700" />
                     <span className="text-xs font-semibold text-gray-900">
                       Animations
                     </span>
@@ -4283,18 +4300,18 @@ export default function ProductCustomizer() {
                   {VIDEO_PRESETS.map((preset) => (
                     <div
                       key={preset.id}
-                      className="group flex items-center justify-between rounded-lg border border-transparent bg-gray-50 px-3 py-2 transition-all hover:border-purple-200 hover:bg-purple-50 hover:shadow-sm"
+                      className="group flex items-center justify-between rounded-lg border border-transparent bg-gray-50 px-3 py-2 transition-all hover:border-gray-200 hover:bg-gray-100 hover:shadow-sm"
                     >
                       <div className="flex items-center gap-3">
                         <button
                           onClick={() => handlePreviewVideo(preset.id)}
-                          className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm transition-all hover:scale-110 hover:bg-purple-600 hover:text-white"
+                          className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm transition-all hover:scale-110 hover:bg-gray-900 hover:text-white"
                           title="Preview"
                         >
                           <Play className="h-3.5 w-3.5 fill-current" />
                         </button>
                         <div>
-                          <p className="text-xs font-medium text-gray-700 group-hover:text-purple-700">
+                          <p className="text-xs font-medium text-gray-700 group-hover:text-gray-900">
                             {preset.name}
                           </p>
                           <p className="text-muted-foreground text-[10px]">
@@ -4306,7 +4323,7 @@ export default function ProductCustomizer() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-8 w-8 rounded-full p-0 text-gray-400 hover:bg-white hover:text-purple-600 hover:shadow-sm"
+                        className="h-8 w-8 rounded-full p-0 text-gray-400 hover:bg-white hover:text-gray-700 hover:shadow-sm"
                         onClick={() => handleExportVideo(preset.id)}
                         title="Download"
                       >
@@ -4320,7 +4337,7 @@ export default function ProductCustomizer() {
               <Button
                 onClick={handleAddToCart}
                 disabled={isAddingToCart}
-                className="h-12 w-full rounded-xl bg-purple-600 text-sm font-semibold text-white shadow-lg shadow-purple-200 transition-all hover:scale-[1.02] hover:bg-purple-700"
+                className="h-12 w-full rounded-xl bg-black text-sm font-semibold text-white shadow-lg shadow-gray-200 transition-all hover:scale-[1.02] hover:bg-gray-900"
               >
                 {isAddingToCart ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -4455,6 +4472,8 @@ export default function ProductCustomizer() {
               modelUrl={modelUrl}
               customization={customization}
               textureCanvas={textureCanvas}
+              capTextureCanvas={capTextureCanvas}
+              onCapPresenceChange={setHasCap}
               onTargetFound={handleTargetFound}
               meshColorOverrides={meshColorOverrides}
               onMeshSelect={handleMeshSelection}
@@ -4520,7 +4539,7 @@ export default function ProductCustomizer() {
           <Button
             onClick={handleAddToCart}
             disabled={isAddingToCart}
-            className="hidden h-10 rounded-full bg-purple-600 px-6 text-sm font-semibold text-white shadow-lg shadow-purple-200 transition-all hover:scale-105 hover:bg-purple-700 md:flex"
+            className="hidden h-10 rounded-full bg-black px-6 text-sm font-semibold text-white shadow-lg shadow-gray-200 transition-all hover:scale-105 hover:bg-gray-900 md:flex"
           >
             {isAddingToCart ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -4763,7 +4782,7 @@ export default function ProductCustomizer() {
                         <div className="flex items-center gap-3">
                           <button
                             onClick={() => handlePreviewVideo(preset.id)}
-                            className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm transition-colors hover:bg-purple-600 hover:text-white"
+                            className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm transition-colors hover:bg-gray-900 hover:text-white"
                             title="Preview"
                           >
                             <Play className="h-3.5 w-3.5 fill-current" />
@@ -4781,7 +4800,7 @@ export default function ProductCustomizer() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-8 w-8 rounded-full p-0 text-gray-400 hover:bg-white hover:text-purple-600 hover:shadow-sm"
+                          className="h-8 w-8 rounded-full p-0 text-gray-400 hover:bg-white hover:text-gray-700 hover:shadow-sm"
                           onClick={() => handleExportVideo(preset.id)}
                           title="Download"
                         >

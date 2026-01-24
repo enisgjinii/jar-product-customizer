@@ -13,26 +13,28 @@ export function Skeleton({ className = "" }: SkeletonProps) {
 // Skeleton for the 3D Viewer area
 export function ViewerSkeleton() {
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-gray-50 to-white p-6 md:p-8">
-      <div className="relative">
-        {/* Main 3D object placeholder */}
-        <Skeleton className="h-44 w-44 rounded-2xl sm:h-52 sm:w-52 md:h-60 md:w-60" />
+    <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-gray-50 to-white p-4">
+      <div className="flex w-full max-w-[260px] flex-col items-center gap-3 rounded-2xl border border-gray-100 bg-white/80 p-4 shadow-sm">
+        {/* Compact 3D object placeholder */}
+        <div className="relative">
+          <Skeleton className="h-28 w-28 rounded-xl sm:h-32 sm:w-32" />
 
-        {/* Loading indicator */}
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-2">
-            <div className="h-7 w-7 animate-spin rounded-full border-2 border-gray-300 border-t-purple-600" />
-            <span className="text-[10px] font-medium text-gray-500">
-              Loading 3D Model
-            </span>
+          {/* Loading indicator */}
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div className="flex flex-col items-center gap-1.5">
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-gray-700" />
+              <span className="text-[10px] font-medium text-gray-600">
+                Loading 3D Model
+              </span>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Progress bar */}
-      <div className="mt-4 w-full max-w-[220px]">
-        <div className="h-1 w-full overflow-hidden rounded-full bg-gray-200">
-          <div className="h-full w-1/3 animate-pulse rounded-full bg-purple-500" />
+        {/* Compact progress bar */}
+        <div className="w-full">
+          <div className="h-1 w-full overflow-hidden rounded-full bg-gray-200">
+            <div className="h-full w-1/3 animate-pulse rounded-full bg-gray-700" />
+          </div>
         </div>
       </div>
     </div>

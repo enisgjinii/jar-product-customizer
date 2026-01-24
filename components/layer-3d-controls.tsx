@@ -45,12 +45,12 @@ export function Layer3DControls({
 
     if (fillMaterialRef.current) {
       fillMaterialRef.current.opacity = intensity;
-      fillMaterialRef.current.color.set(hovered ? "#2563eb" : "#ffffff");
+      fillMaterialRef.current.color.set(hovered ? "#111111" : "#ffffff");
     }
 
     if (outlineMaterialRef.current) {
       outlineMaterialRef.current.opacity = hovered ? 0.9 : 0.6;
-      outlineMaterialRef.current.color.set(hovered ? "#2563eb" : "#7c8a9a");
+      outlineMaterialRef.current.color.set(hovered ? "#111111" : "#9ca3af");
     }
   });
 
@@ -66,7 +66,7 @@ export function Layer3DControls({
           ref={fillMaterialRef}
           transparent
           opacity={hovered ? 0.2 : 0.1}
-          color={hovered ? "#3b82f6" : "#ffffff"}
+          color={hovered ? "#111111" : "#ffffff"}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -75,7 +75,7 @@ export function Layer3DControls({
         <edgesGeometry args={[outlineGeometry]} />
         <lineBasicMaterial
           ref={outlineMaterialRef}
-          color="#3b82f6"
+          color="#111111"
           linewidth={2}
           transparent
           opacity={0.8}
@@ -127,7 +127,7 @@ export function Layer3DControls({
               e.stopPropagation();
               onDuplicate();
             }}
-            className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 backdrop-blur-sm transition-all active:scale-95"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-200 text-gray-800 backdrop-blur-sm transition-all active:scale-95"
             title="Duplicate layer"
           >
             <Copy className="h-5 w-5" />
