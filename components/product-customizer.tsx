@@ -595,6 +595,9 @@ function Model({
 
     normalizedScene.traverse((child: any) => {
       if (child.isMesh) {
+        if (child.name === "Circle001") {
+          return;
+        }
         if (child.geometry) {
           child.geometry.computeBoundingBox();
           const box = child.geometry.boundingBox;
@@ -663,11 +666,11 @@ function Model({
     return namedPlane || namedCgab || namedCylinder || largestPlane || target;
   }, [normalizedScene]);
 
-  // Find Cap Mesh (Circle.001)
+  // Find Cap Mesh (Circle001)
   const capMesh = useMemo((): THREE.Mesh | null => {
     let cap: THREE.Mesh | null = null;
     normalizedScene.traverse((child: any) => {
-      if (child.isMesh && child.name === "Circle.001") {
+      if (child.isMesh && child.name === "Circle001") {
         cap = child;
       }
     });
@@ -1830,6 +1833,11 @@ export default function ProductCustomizer() {
 
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
+  const mainImageInputRef = useRef<HTMLInputElement | null>(null);
+  const capImageInputRef = useRef<HTMLInputElement | null>(null);
+  const [placementPrompt, setPlacementPrompt] = useState<{
+    type: "text" | "image";
+  } | null>(null);
 
   // Layer Management for Cap
   const addCapTextLayer = () => {
@@ -2373,6 +2381,7 @@ export default function ProductCustomizer() {
     setCapLayers([]);
     setSelectedCapLayerId(null);
     setCapTextureCanvas(null);
+    setPlacementPrompt(null);
   }, [modelUrl]);
 
   const handleMeshesDetected = useCallback((meshes: MeshInfo[]) => {
@@ -2380,7 +2389,7 @@ export default function ProductCustomizer() {
     setSelectedMeshId((prev) =>
       prev && meshes.some((mesh) => mesh.id === prev) ? prev : null,
     );
-    setHasCap(meshes.some((mesh) => mesh.name?.toLowerCase() === "circle.001"));
+    setHasCap(meshes.some((mesh) => mesh.name?.toLowerCase() === "circle001"));
   }, []);
 
   const handleMeshSelection = useCallback((id: string | null) => {
@@ -2593,6 +2602,14 @@ export default function ProductCustomizer() {
     // setShowWatermarkOverlay(false);
   }, [defaultLayerCenter, uvBounds, clampLayerPosition]);
 
+  const handleAddTextRequest = useCallback(() => {
+    if (hasCap) {
+      setPlacementPrompt({ type: "text" });
+      return;
+    }
+    addTextLayer();
+  }, [addTextLayer, hasCap]);
+
   const duplicateLayer = useCallback((id: string) => {
     setLayers((prev) => {
       const layerToDupe = prev.find((l) => l.id === id);
@@ -2760,6 +2777,15 @@ export default function ProductCustomizer() {
     };
     reader.readAsDataURL(file);
   };
+
+  const handleAddImageRequest = useCallback(() => {
+    if (hasCap) {
+      setPlacementPrompt({ type: "image" });
+      return;
+    }
+    setShowWatermarkOverlay(true);
+    mainImageInputRef.current?.click();
+  }, [hasCap]);
 
   const handleTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
     setTextureCanvas(canvas);
@@ -5469,29 +5495,77 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                   {/* Controls */}
                   <div className="grid grid-cols-2 gap-2">
                     <Button
-                      onClick={addTextLayer}
+                      onClick={handleAddTextRequest}
                       variant="outline"
                       className="flex items-center gap-2"
                     >
                       <Type className="h-4 w-4" /> Add Text
                     </Button>
-                    <Label
-                      htmlFor="img-upload-layer"
-                      className="cursor-pointer"
-                      onClick={() => setShowWatermarkOverlay(true)}
+                    <Button
+                      onClick={handleAddImageRequest}
+                      variant="outline"
+                      className="flex items-center gap-2"
                     >
-                      <div className="border-input bg-background hover:bg-accent hover:text-accent-foreground flex h-10 items-center justify-center gap-2 rounded-md border px-4 py-2">
-                        <ImageIcon className="h-4 w-4" /> Add Image
-                      </div>
-                    </Label>
+                      <ImageIcon className="h-4 w-4" /> Add Image
+                    </Button>
                     <Input
                       id="img-upload-layer"
                       type="file"
                       accept="image/*"
                       className="hidden"
+                      ref={mainImageInputRef}
                       onChange={handleImageUpload}
                     />
                   </div>
+
+                  {placementPrompt && hasCap && (
+                    <div className="border-border/60 bg-muted/40 mt-3 rounded-lg border p-3">
+                      <p className="text-xs font-medium text-gray-700">
+                        Place this {placementPrompt.type} on:
+                      </p>
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        <Button
+                          variant="secondary"
+                          className="text-xs"
+                          onClick={() => {
+                            setPlacementPrompt(null);
+                            if (placementPrompt.type === "text") {
+                              addTextLayer();
+                            } else {
+                              setShowWatermarkOverlay(true);
+                              mainImageInputRef.current?.click();
+                            }
+                          }}
+                        >
+                          Main Label
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          className="text-xs"
+                          onClick={() => {
+                            setPlacementPrompt(null);
+                            if (placementPrompt.type === "text") {
+                              addCapTextLayer();
+                            } else {
+                              capImageInputRef.current?.click();
+                            }
+                          }}
+                        >
+                          Top Cap
+                        </Button>
+                      </div>
+                      <div className="mt-2 flex justify-end">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-[11px]"
+                          onClick={() => setPlacementPrompt(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Properties Panel for Selected Layer */}
                   {selectedLayerId && (
@@ -5615,6 +5689,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             type="file"
                             accept="image/*"
                             className="hidden"
+                            ref={capImageInputRef}
                             onChange={handleCapImageUpload}
                           />
                         </div>
