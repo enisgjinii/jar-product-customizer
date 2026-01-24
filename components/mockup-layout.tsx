@@ -96,7 +96,7 @@ export function MockupLayout({
         <div className="relative flex flex-1 overflow-hidden">
           {/* Main 3D Viewer Area */}
           <div
-            className={`relative flex flex-1 items-center justify-center overflow-hidden transition-transform duration-500 ease-in-out will-change-transform md:transform-none ${
+            className={`relative flex flex-1 items-center justify-center overflow-hidden transition-transform duration-500 ease-in-out will-change-transform md:translate-y-0 md:transform-none ${
               isPanelOpen ? "-translate-y-[20vh]" : ""
             }`}
             style={getBackgroundStyle()}
