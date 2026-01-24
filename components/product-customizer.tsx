@@ -736,8 +736,11 @@ function Model({
       | undefined;
     if (existingShell) return;
 
+    const shellGeometry = capMesh.geometry.clone();
+    applyPlanarUV(shellGeometry);
+
     const shell = new THREE.Mesh(
-      capMesh.geometry.clone(),
+      shellGeometry,
       new THREE.MeshPhysicalMaterial({
         transparent: true,
         depthWrite: false,
@@ -814,7 +817,11 @@ function Model({
     if (!capMesh) return;
     if (capMesh.userData.uvBounds === undefined) {
       try {
-        capMesh.userData.uvBounds = computeUvBounds(capMesh);
+        const tempGeometry = capMesh.geometry.clone();
+        applyPlanarUV(tempGeometry);
+        const tempMesh = new THREE.Mesh(tempGeometry, undefined as any);
+        capMesh.userData.uvBounds = computeUvBounds(tempMesh);
+        tempGeometry.dispose();
       } catch {
         capMesh.userData.uvBounds = null;
       }
@@ -837,8 +844,11 @@ function Model({
       return () => {}; // No cleanup needed for existing shell in this effect instance
     }
 
+    const sourceGeometry = targetMesh.geometry;
+    ensureGeometryUVs(sourceGeometry);
+
     const shell = new THREE.Mesh(
-      targetMesh.geometry.clone(),
+      sourceGeometry.clone(),
       new THREE.MeshPhysicalMaterial({
         transparent: true,
         depthWrite: false,
@@ -976,6 +986,34 @@ function Model({
     }
     ctx.stroke();
     return canvas.toDataURL();
+  };
+
+  const applyPlanarUV = (geometry: THREE.BufferGeometry) => {
+    if (!geometry.attributes.position) return;
+    geometry.computeBoundingBox();
+    const box = geometry.boundingBox;
+    if (!box) return;
+
+    const positions = geometry.attributes.position as THREE.BufferAttribute;
+    const count = positions.count;
+    const uvArray = new Float32Array(count * 2);
+    const spanX = Math.max(1e-5, box.max.x - box.min.x);
+    const spanZ = Math.max(1e-5, box.max.z - box.min.z);
+
+    for (let i = 0; i < count; i++) {
+      const x = positions.getX(i);
+      const z = positions.getZ(i);
+      uvArray[i * 2] = (x - box.min.x) / spanX;
+      uvArray[i * 2 + 1] = 1 - (z - box.min.z) / spanZ; // Flip V to match canvas
+    }
+
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uvArray, 2));
+    geometry.attributes.uv.needsUpdate = true;
+  };
+
+  const ensureGeometryUVs = (geometry: THREE.BufferGeometry) => {
+    if (geometry.attributes.uv) return;
+    applyPlanarUV(geometry);
   };
 
   const computeUvBounds = (mesh: THREE.Mesh): UvBounds | null => {
@@ -1359,19 +1397,13 @@ function Model({
         const center = new THREE.Vector3();
         box.getCenter(center);
 
+        // Ensure UVs exist (fallback planar projection) before generating overlays
+        ensureGeometryUVs(targetMesh.geometry);
+
         // Generate UV Map overlay if not already done
         if (targetMesh.userData.uvMapUrl === undefined) {
           try {
-            console.log(
-              "[UV DEBUG] Extracting UVs from targetMesh:",
-              targetMesh.name,
-              targetMesh.geometry?.attributes?.uv ? "Has UVs" : "NO UVs",
-            );
             targetMesh.userData.uvMapUrl = extractUVMap(targetMesh);
-            console.log(
-              "[UV DEBUG] Extracted URL:",
-              targetMesh.userData.uvMapUrl ? "SUCCESS" : "FAILED/NULL",
-            );
           } catch (e) {
             console.error("Failed to extract UVs", e);
             targetMesh.userData.uvMapUrl = null;
