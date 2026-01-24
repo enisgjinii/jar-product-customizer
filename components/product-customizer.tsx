@@ -582,6 +582,17 @@ function Model({
     preserveAuthoredShading,
   ]);
 
+  const isCapMeshName = useCallback((name?: string) => {
+    const n = name?.toLowerCase() ?? "";
+    return (
+      n === "circle001" ||
+      n === "circle.001" ||
+      n.includes("circle001") ||
+      n.includes("circle.001") ||
+      n.includes("cap")
+    );
+  }, []);
+
   // Determine target mesh (Plane or largest)
   const targetMesh = useMemo((): THREE.Mesh | null => {
     let target: THREE.Mesh | null = null;
@@ -595,7 +606,7 @@ function Model({
 
     normalizedScene.traverse((child: any) => {
       if (child.isMesh) {
-        if (child.name === "Circle001") {
+        if (isCapMeshName(child.name)) {
           return;
         }
         if (child.geometry) {
@@ -664,18 +675,18 @@ function Model({
       }
     });
     return namedPlane || namedCgab || namedCylinder || largestPlane || target;
-  }, [normalizedScene]);
+  }, [normalizedScene, isCapMeshName]);
 
   // Find Cap Mesh (Circle001)
   const capMesh = useMemo((): THREE.Mesh | null => {
     let cap: THREE.Mesh | null = null;
     normalizedScene.traverse((child: any) => {
-      if (child.isMesh && child.name === "Circle001") {
+      if (child.isMesh && isCapMeshName(child.name)) {
         cap = child;
       }
     });
     return cap;
-  }, [normalizedScene]);
+  }, [normalizedScene, isCapMeshName]);
 
   useEffect(() => {
     onCapPresenceChange?.(Boolean(capMesh));
@@ -1831,6 +1842,9 @@ export default function ProductCustomizer() {
   const [capTextureCanvas, setCapTextureCanvas] =
     useState<HTMLCanvasElement | null>(null);
   const [capShowWatermarkOverlay, setCapShowWatermarkOverlay] = useState(true);
+  const [layerPlacementMode, setLayerPlacementMode] = useState<
+    "ask" | "main" | "cap"
+  >("ask");
 
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
@@ -1841,7 +1855,7 @@ export default function ProductCustomizer() {
   } | null>(null);
 
   // Layer Management for Cap
-  const addCapTextLayer = () => {
+  const addCapTextLayer = useCallback(() => {
     const newLayer: DesignLayer = {
       id: crypto.randomUUID(),
       type: "text",
@@ -1857,7 +1871,7 @@ export default function ProductCustomizer() {
     };
     setCapLayers((prev) => [...prev, newLayer]);
     setSelectedCapLayerId(newLayer.id);
-  };
+  }, []);
 
   const handleCapImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2386,11 +2400,21 @@ export default function ProductCustomizer() {
   }, [modelUrl]);
 
   const handleMeshesDetected = useCallback((meshes: MeshInfo[]) => {
+    const isCapMeshName = (name?: string) => {
+      const n = name?.toLowerCase() ?? "";
+      return (
+        n === "circle001" ||
+        n === "circle.001" ||
+        n.includes("circle001") ||
+        n.includes("circle.001") ||
+        n.includes("cap")
+      );
+    };
     setMeshList(meshes);
     setSelectedMeshId((prev) =>
       prev && meshes.some((mesh) => mesh.id === prev) ? prev : null,
     );
-    setHasCap(meshes.some((mesh) => mesh.name?.toLowerCase() === "circle001"));
+    setHasCap(meshes.some((mesh) => isCapMeshName(mesh.name)));
   }, []);
 
   const handleMeshSelection = useCallback((id: string | null) => {
@@ -2440,6 +2464,12 @@ export default function ProductCustomizer() {
       setCapShowWatermarkOverlay(shouldShow);
     }
   }, [capLayers, capShowWatermarkOverlay]);
+
+  useEffect(() => {
+    if (!hasCap && layerPlacementMode !== "main") {
+      setLayerPlacementMode("main");
+    }
+  }, [hasCap, layerPlacementMode]);
 
   const [targetDims, setTargetDims] = useState<{
     center: THREE.Vector3;
@@ -2611,12 +2641,20 @@ export default function ProductCustomizer() {
   }, [defaultLayerCenter, uvBounds, clampLayerPosition]);
 
   const handleAddTextRequest = useCallback(() => {
-    if (hasCap) {
-      setPlacementPrompt({ type: "text" });
+    if (!hasCap && layerPlacementMode === "cap") {
+      toast.error("No top cap detected for this model.");
       return;
     }
-    addTextLayer();
-  }, [addTextLayer, hasCap]);
+    if (!hasCap || layerPlacementMode === "main") {
+      addTextLayer();
+      return;
+    }
+    if (layerPlacementMode === "cap") {
+      addCapTextLayer();
+      return;
+    }
+    setPlacementPrompt({ type: "text" });
+  }, [addTextLayer, addCapTextLayer, hasCap, layerPlacementMode]);
 
   const duplicateLayer = useCallback((id: string) => {
     setLayers((prev) => {
@@ -2787,13 +2825,22 @@ export default function ProductCustomizer() {
   };
 
   const handleAddImageRequest = useCallback(() => {
-    if (hasCap) {
-      setPlacementPrompt({ type: "image" });
+    if (!hasCap && layerPlacementMode === "cap") {
+      toast.error("No top cap detected for this model.");
       return;
     }
-    setShowWatermarkOverlay(true);
-    mainImageInputRef.current?.click();
-  }, [hasCap]);
+    if (!hasCap || layerPlacementMode === "main") {
+      setShowWatermarkOverlay(true);
+      mainImageInputRef.current?.click();
+      return;
+    }
+    if (layerPlacementMode === "cap") {
+      setCapShowWatermarkOverlay(true);
+      capImageInputRef.current?.click();
+      return;
+    }
+    setPlacementPrompt({ type: "image" });
+  }, [hasCap, layerPlacementMode]);
 
   const handleTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
     setTextureCanvas(canvas);
@@ -3801,14 +3848,56 @@ export default function ProductCustomizer() {
           {/* DECOR / UPLOAD STEP */}
           {currentStep.id === "decor" && (
             <div className="space-y-6">
-              <div className="group relative overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-8 text-center transition-all hover:border-black hover:bg-gray-100">
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageUpload}
-                  className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
-                  id="image-upload-sidebar"
-                />
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-[11px] font-semibold text-slate-700">
+                    Placement Target
+                  </Label>
+                  <span className="text-[10px] font-semibold text-slate-500">
+                    {layerPlacementMode === "ask"
+                      ? "Ask each time"
+                      : layerPlacementMode === "main"
+                        ? "Main Label"
+                        : "Top Cap"}
+                  </span>
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: "ask", label: "Ask" },
+                      { id: "main", label: "Main" },
+                      { id: "cap", label: "Top" },
+                    ] as const
+                  ).map((option) => (
+                    <Button
+                      key={option.id}
+                      type="button"
+                      size="sm"
+                      variant={
+                        layerPlacementMode === option.id
+                          ? "secondary"
+                          : "outline"
+                      }
+                      className="h-8 text-xs"
+                      disabled={option.id === "cap" && !hasCap}
+                      onClick={() => setLayerPlacementMode(option.id)}
+                    >
+                      {option.label}
+                    </Button>
+                  ))}
+                </div>
+                {!hasCap && (
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    Top cap not detected for this model.
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAddImageRequest}
+                className="group relative w-full overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-8 text-center transition-all hover:border-black hover:bg-gray-100"
+              >
                 <div className="flex flex-col items-center gap-3">
                   <div className="rounded-full bg-white p-3 shadow-sm ring-1 ring-gray-100 transition-transform group-hover:scale-110">
                     <Upload className="h-6 w-6 text-gray-700" />
@@ -3820,13 +3909,29 @@ export default function ProductCustomizer() {
                     <p className="text-xs text-gray-500">PNG, JPG supported</p>
                   </div>
                 </div>
-              </div>
+              </button>
+              <Input
+                id="image-upload-sidebar"
+                type="file"
+                accept="image/*"
+                className="hidden"
+                ref={mainImageInputRef}
+                onChange={handleImageUpload}
+              />
+              <Input
+                id="cap-image-upload-sidebar"
+                type="file"
+                accept="image/*"
+                className="hidden"
+                ref={capImageInputRef}
+                onChange={handleCapImageUpload}
+              />
 
               {/* Decor Actions */}
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   variant="outline"
-                  onClick={addTextLayer}
+                  onClick={handleAddTextRequest}
                   className="h-10 text-xs font-semibold"
                 >
                   <Type className="mr-2 h-4 w-4" />
@@ -5502,6 +5607,50 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
 
                   {/* Controls */}
                   <div className="grid grid-cols-2 gap-2">
+                    <div className="col-span-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-[11px] font-semibold text-slate-700">
+                          Placement Target
+                        </Label>
+                        <span className="text-[10px] font-semibold text-slate-500">
+                          {layerPlacementMode === "ask"
+                            ? "Ask each time"
+                            : layerPlacementMode === "main"
+                              ? "Main Label"
+                              : "Top Cap"}
+                        </span>
+                      </div>
+                      <div className="mt-2 grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            { id: "ask", label: "Ask" },
+                            { id: "main", label: "Main" },
+                            { id: "cap", label: "Top" },
+                          ] as const
+                        ).map((option) => (
+                          <Button
+                            key={option.id}
+                            type="button"
+                            size="sm"
+                            variant={
+                              layerPlacementMode === option.id
+                                ? "secondary"
+                                : "outline"
+                            }
+                            className="h-8 text-xs"
+                            disabled={option.id === "cap" && !hasCap}
+                            onClick={() => setLayerPlacementMode(option.id)}
+                          >
+                            {option.label}
+                          </Button>
+                        ))}
+                      </div>
+                      {!hasCap && (
+                        <p className="mt-1 text-[10px] text-slate-500">
+                          Top cap not detected for this model.
+                        </p>
+                      )}
+                    </div>
                     <Button
                       onClick={handleAddTextRequest}
                       variant="outline"
