@@ -7,6 +7,7 @@ export type ModelCategory = {
   models: {
     name: string;
     path: string;
+    printAreaMeshName?: string;
   }[];
 };
 

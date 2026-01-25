@@ -429,6 +429,7 @@ function Model({
   globalMaterialOverride,
   activeAnimation,
   isRecording,
+  printAreaMeshName,
 }: {
   modelUrl: string;
   customization: CustomizationState;
@@ -457,6 +458,7 @@ function Model({
   globalMaterialOverride: boolean;
   activeAnimation: AnimationType;
   isRecording: boolean;
+  printAreaMeshName?: string;
 }) {
   const { scene } = useGLTF(modelUrl, true, true, (loader) => {
     const dracoLoader = new DRACOLoader();
@@ -631,6 +633,7 @@ function Model({
     let target: THREE.Mesh | null = null;
     let maxVolume = 0;
 
+    let namedPrintArea: THREE.Mesh | null = null;
     let namedPlane: THREE.Mesh | null = null;
     let namedCylinder: THREE.Mesh | null = null;
     let namedCgab: THREE.Mesh | null = null;
@@ -658,6 +661,14 @@ function Model({
             }
 
             const meshName = child.name?.toLowerCase();
+
+            // Check for explicit print area override FIRST
+            if (
+              printAreaMeshName &&
+              meshName === printAreaMeshName.toLowerCase()
+            ) {
+              namedPrintArea = child;
+            }
 
             // Preferred targets in order
             const preferredTargets = [
@@ -707,8 +718,15 @@ function Model({
         if (!target) target = child;
       }
     });
-    return namedPlane || namedCgab || namedCylinder || largestPlane || target;
-  }, [normalizedScene, isCapMeshName]);
+    return (
+      namedPrintArea ||
+      namedPlane ||
+      namedCgab ||
+      namedCylinder ||
+      largestPlane ||
+      target
+    );
+  }, [normalizedScene, isCapMeshName, printAreaMeshName]);
 
   // Find Cap Mesh (Circle001)
   const capMesh = useMemo((): THREE.Mesh | null => {
@@ -1691,8 +1709,10 @@ function Scene({
   activeAnimation,
   isRecording,
   zoomAction,
+  printAreaMeshName,
 }: {
   modelUrl: string;
+  printAreaMeshName?: string;
   customization: CustomizationState;
   textureCanvas: HTMLCanvasElement | null;
   capTextureCanvas?: HTMLCanvasElement | null;
@@ -1811,6 +1831,7 @@ function Scene({
               <group position={[0, modelYOffset, 0]}>
                 <Model
                   modelUrl={modelUrl}
+                  printAreaMeshName={printAreaMeshName}
                   customization={customization}
                   textureCanvas={textureCanvas}
                   capTextureCanvas={capTextureCanvas}
@@ -5083,6 +5104,10 @@ export default function ProductCustomizer() {
           <Bvh firstHitOnly>
             <Scene
               modelUrl={modelUrl}
+              printAreaMeshName={
+                allModelsWithCategory.find((m) => m.path === modelUrl)
+                  ?.printAreaMeshName
+              }
               customization={customization}
               textureCanvas={textureCanvas}
               capTextureCanvas={capTextureCanvas}
