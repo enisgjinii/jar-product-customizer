@@ -58,6 +58,8 @@ interface TextureEditorProps {
   watermarkOpacity?: number;
   showWatermarkOverlay?: boolean;
   stickerMaterial?: string;
+  labelFinishes?: string[];
+  extraFinishes?: string[];
 }
 
 const URLImage = ({ src, onLoadCallback, ...props }: any) => {
@@ -99,6 +101,8 @@ export const TextureEditor = forwardRef<
       watermarkOpacity = 0.15,
       showWatermarkOverlay = false,
       stickerMaterial,
+      labelFinishes = [],
+      extraFinishes = [],
     },
     ref,
   ) => {
@@ -109,6 +113,57 @@ export const TextureEditor = forwardRef<
     const watermarkLayerRef = useRef<Konva.Layer>(null);
     const [watermarkImage] = useImage(watermarkUrl, "anonymous");
     const IMAGE_BASE_SIZE = width;
+
+    // Derived finish area (falls back to full canvas when UV bounds missing)
+    const finishArea = React.useMemo(() => {
+      const baseSize = 1024; // Matches internal canvas coord system
+      if (!uvBounds) {
+        return {
+          x: baseSize / 2,
+          y: baseSize / 2,
+          width: baseSize,
+          height: baseSize,
+        };
+      }
+
+      const uvW = uvBounds.max[0] - uvBounds.min[0];
+      const uvH = uvBounds.max[1] - uvBounds.min[1];
+      const uvCenterX = uvBounds.center[0];
+      const uvCenterY = uvBounds.center[1];
+
+      return {
+        x: uvCenterX * baseSize,
+        y: (1 - uvCenterY) * baseSize,
+        width: uvW * baseSize,
+        height: uvH * baseSize,
+      };
+    }, [uvBounds]);
+
+    const foilGradientStops = React.useMemo(
+      () => [
+        0,
+        "#c08f2f",
+        0.2,
+        "#e0c674",
+        0.45,
+        "#fff3c6",
+        0.55,
+        "#e0c674",
+        1,
+        "#c08f2f",
+      ],
+      [],
+    );
+
+    const raisedShadow = React.useMemo(
+      () => ({
+        shadowColor: "rgba(0,0,0,0.55)",
+        shadowBlur: 18,
+        shadowOpacity: 0.5,
+        shadowOffset: { x: 0, y: 4 },
+      }),
+      [],
+    );
 
     // Calculate central text position based on UV bounds or fallback to center
     const textLayout = React.useMemo(() => {
@@ -212,6 +267,9 @@ export const TextureEditor = forwardRef<
         imageLoadCounter,
         showWatermarkOverlay,
         uvBounds,
+        labelFinishes,
+        extraFinishes,
+        stickerMaterial,
       });
 
       if (signature === lastSignatureRef.current) {
@@ -348,6 +406,22 @@ export const TextureEditor = forwardRef<
               if (layer.visible === false) return null;
               const isSelected = layer.id === selectedLayerId;
 
+              const applyRaised = extraFinishes.includes("3D Raised UV");
+              const applyFoil = extraFinishes.includes("Spot Foil");
+
+              const getTextFillProps = () => {
+                if (!applyFoil) {
+                  return { fill: layer.color || "black" };
+                }
+
+                return {
+                  fillLinearGradientStartPoint: { x: -200, y: 0 },
+                  fillLinearGradientEndPoint: { x: 200, y: 0 },
+                  fillLinearGradientColorStops: foilGradientStops,
+                  fillAfterStrokeEnabled: true,
+                } as const;
+              };
+
               // Layer props - NO draggable, we use 3D drag only
               const sharedProps = {
                 id: layer.id,
@@ -364,22 +438,43 @@ export const TextureEditor = forwardRef<
               if (layer.type === "image") {
                 const { width: baseW, height: baseH } = getImageBaseSize(layer);
                 return (
-                  <URLImage
-                    key={layer.id}
-                    src={layer.content}
-                    width={baseW}
-                    height={baseH}
-                    offsetX={baseW / 2}
-                    offsetY={baseH / 2}
-                    opacity={layer.opacity ?? 1}
-                    shadowColor="rgba(0,0,0,0.5)"
-                    shadowBlur={8}
-                    shadowOffset={{ x: 2, y: 2 }}
-                    shadowOpacity={0.4}
-                    cornerRadius={8}
-                    onLoadCallback={handleImageLoaded}
-                    {...sharedProps}
-                  />
+                  <KonvaGroup key={layer.id} {...sharedProps}>
+                    <URLImage
+                      src={layer.content}
+                      width={baseW}
+                      height={baseH}
+                      offsetX={baseW / 2}
+                      offsetY={baseH / 2}
+                      opacity={layer.opacity ?? 1}
+                      shadowColor={
+                        applyRaised
+                          ? raisedShadow.shadowColor
+                          : "rgba(0,0,0,0.5)"
+                      }
+                      shadowBlur={applyRaised ? raisedShadow.shadowBlur : 8}
+                      shadowOffset={
+                        applyRaised ? raisedShadow.shadowOffset : { x: 2, y: 2 }
+                      }
+                      shadowOpacity={
+                        applyRaised ? raisedShadow.shadowOpacity : 0.4
+                      }
+                      cornerRadius={8}
+                      onLoadCallback={handleImageLoaded}
+                    />
+                    {applyFoil && (
+                      <KonvaRect
+                        width={baseW}
+                        height={baseH}
+                        offsetX={baseW / 2}
+                        offsetY={baseH / 2}
+                        fillLinearGradientStartPoint={{ x: -baseW / 2, y: 0 }}
+                        fillLinearGradientEndPoint={{ x: baseW / 2, y: 0 }}
+                        fillLinearGradientColorStops={foilGradientStops}
+                        opacity={0.3}
+                        globalCompositeOperation="soft-light"
+                      />
+                    )}
+                  </KonvaGroup>
                 );
               } else {
                 return (
@@ -389,7 +484,7 @@ export const TextureEditor = forwardRef<
                     fontSize={layer.fontSize || 24}
                     fontFamily={layer.fontFamily || "Poppins, sans-serif"}
                     fontStyle="bold"
-                    fill={layer.color || "black"}
+                    {...getTextFillProps()}
                     opacity={layer.opacity ?? 1}
                     align="center"
                     verticalAlign="middle"
@@ -397,16 +492,358 @@ export const TextureEditor = forwardRef<
                       (layer.fontSize || 24) * (layer.content.length * 0.3)
                     }
                     offsetY={(layer.fontSize || 24) / 2}
-                    shadowColor="rgba(0,0,0,0.6)"
-                    shadowBlur={6}
-                    shadowOffset={{ x: 2, y: 2 }}
-                    shadowOpacity={0.5}
+                    shadowColor={
+                      applyRaised ? raisedShadow.shadowColor : "rgba(0,0,0,0.6)"
+                    }
+                    shadowBlur={applyRaised ? raisedShadow.shadowBlur : 6}
+                    shadowOffset={
+                      applyRaised ? raisedShadow.shadowOffset : { x: 2, y: 2 }
+                    }
+                    shadowOpacity={
+                      applyRaised ? raisedShadow.shadowOpacity : 0.5
+                    }
                     {...sharedProps}
                   />
                 );
               }
             })}
           </Layer>
+
+          {/* Finish Overlays (visual only, no 3D material change) */}
+          {(() => {
+            const overlays: Array<{
+              key: string;
+              config: React.ComponentProps<typeof KonvaRect>;
+            }> = [];
+
+            const areaX = finishArea.x;
+            const areaY = finishArea.y;
+            const areaW = finishArea.width;
+            const areaH = finishArea.height;
+
+            const addOverlay = (
+              key: string,
+              config: React.ComponentProps<typeof KonvaRect>,
+            ) => overlays.push({ key, config });
+
+            const hasGloss = labelFinishes.some((f) =>
+              ["Gloss UV", "Gloss Laminated", "Gloss"].includes(f),
+            );
+            const hasSpotGloss = labelFinishes.includes("Spot Gloss");
+            const hasMatte = labelFinishes.includes("Matte Lamination");
+            const hasSoftTouch = labelFinishes.includes("Softouch Lamination");
+            const hasDrip = labelFinishes.includes("Drip Off");
+            const hasSatin = labelFinishes.includes("Satin");
+            const isHolographic =
+              (stickerMaterial || "").toLowerCase() === "holographic";
+
+            if (hasGloss || hasSatin) {
+              addOverlay("gloss", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: { x: -areaW / 2, y: -areaH / 2 },
+                fillLinearGradientEndPoint: { x: areaW / 2, y: areaH / 2 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(255,255,255,0.35)",
+                  0.5,
+                  "rgba(255,255,255,0.1)",
+                  1,
+                  "rgba(255,255,255,0.45)",
+                ],
+                opacity: hasSatin ? 0.2 : 0.35,
+                globalCompositeOperation: "screen",
+                listening: false,
+              });
+              addOverlay("gloss-spec", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: {
+                  x: -areaW / 3,
+                  y: -areaH / 1.5,
+                },
+                fillLinearGradientEndPoint: { x: areaW / 2, y: areaH / 3 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(255,255,255,0)",
+                  0.15,
+                  "rgba(255,255,255,0.55)",
+                  0.3,
+                  "rgba(255,255,255,0)",
+                  0.45,
+                  "rgba(255,255,255,0.35)",
+                  1,
+                  "rgba(255,255,255,0)",
+                ],
+                rotation: 12,
+                opacity: hasSatin ? 0.12 : 0.2,
+                globalCompositeOperation: "screen",
+                listening: false,
+              });
+            }
+
+            if (hasSpotGloss) {
+              addOverlay("spot-gloss", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: { x: -areaW / 2, y: 0 },
+                fillLinearGradientEndPoint: { x: areaW / 2, y: 0 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(255,255,255,0)",
+                  0.15,
+                  "rgba(255,255,255,0.35)",
+                  0.3,
+                  "rgba(255,255,255,0)",
+                  0.45,
+                  "rgba(255,255,255,0.35)",
+                  0.6,
+                  "rgba(255,255,255,0)",
+                  0.75,
+                  "rgba(255,255,255,0.35)",
+                  1,
+                  "rgba(255,255,255,0)",
+                ],
+                opacity: 0.22,
+                rotation: 18,
+                globalCompositeOperation: "screen",
+                listening: false,
+              });
+              addOverlay("spot-gloss-bands", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: { x: -areaW / 2, y: -areaH / 2 },
+                fillLinearGradientEndPoint: { x: areaW / 2, y: areaH / 2 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(255,255,255,0)",
+                  0.1,
+                  "rgba(255,255,255,0.28)",
+                  0.2,
+                  "rgba(255,255,255,0)",
+                  0.3,
+                  "rgba(255,255,255,0.24)",
+                  0.4,
+                  "rgba(255,255,255,0)",
+                  0.5,
+                  "rgba(255,255,255,0.2)",
+                  1,
+                  "rgba(255,255,255,0)",
+                ],
+                rotation: -10,
+                opacity: 0.18,
+                globalCompositeOperation: "screen",
+                listening: false,
+              });
+            }
+
+            if (hasMatte) {
+              addOverlay("matte", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fill: "rgba(0,0,0,0.08)",
+                globalCompositeOperation: "multiply",
+                listening: false,
+              });
+              addOverlay("matte-vignette", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: { x: 0, y: -areaH / 2 },
+                fillLinearGradientEndPoint: { x: 0, y: areaH / 2 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(0,0,0,0.12)",
+                  0.5,
+                  "rgba(0,0,0,0.02)",
+                  1,
+                  "rgba(0,0,0,0.12)",
+                ],
+                opacity: 0.22,
+                globalCompositeOperation: "multiply",
+                listening: false,
+              });
+            }
+
+            if (hasSoftTouch) {
+              addOverlay("soft-touch", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: { x: 0, y: -areaH / 2 },
+                fillLinearGradientEndPoint: { x: 0, y: areaH / 2 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(255,236,240,0.24)",
+                  1,
+                  "rgba(228,228,255,0.24)",
+                ],
+                opacity: 0.35,
+                listening: false,
+              });
+              addOverlay("soft-touch-sheen", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: { x: -areaW / 2, y: 0 },
+                fillLinearGradientEndPoint: { x: areaW / 2, y: 0 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(255,255,255,0.08)",
+                  0.5,
+                  "rgba(255,255,255,0.18)",
+                  1,
+                  "rgba(255,255,255,0.08)",
+                ],
+                opacity: 0.25,
+                globalCompositeOperation: "screen",
+                listening: false,
+              });
+            }
+
+            if (hasDrip) {
+              addOverlay("drip-off", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: { x: -areaW / 2, y: 0 },
+                fillLinearGradientEndPoint: { x: areaW / 2, y: areaH / 2 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(255,255,255,0.18)",
+                  0.5,
+                  "rgba(255,255,255,0)",
+                  1,
+                  "rgba(0,0,0,0.08)",
+                ],
+                opacity: 0.4,
+                listening: false,
+              });
+              addOverlay("drip-off-edge", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: { x: areaW / 2, y: -areaH / 2 },
+                fillLinearGradientEndPoint: { x: -areaW / 2, y: areaH / 2 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(255,255,255,0.2)",
+                  0.4,
+                  "rgba(255,255,255,0)",
+                  1,
+                  "rgba(0,0,0,0.12)",
+                ],
+                opacity: 0.32,
+                globalCompositeOperation: "overlay",
+                listening: false,
+              });
+            }
+
+            if (isHolographic) {
+              addOverlay("holo", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: { x: -areaW / 2, y: -areaH / 2 },
+                fillLinearGradientEndPoint: { x: areaW / 2, y: areaH / 2 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(255,0,138,0.25)",
+                  0.25,
+                  "rgba(0,200,255,0.25)",
+                  0.5,
+                  "rgba(148,0,255,0.25)",
+                  0.75,
+                  "rgba(255,255,0,0.25)",
+                  1,
+                  "rgba(0,255,200,0.25)",
+                ],
+                opacity: 0.28,
+                globalCompositeOperation: "screen",
+                listening: false,
+              });
+              addOverlay("holo-bands", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillLinearGradientStartPoint: { x: -areaW / 2, y: -areaH / 2 },
+                fillLinearGradientEndPoint: { x: areaW / 2, y: areaH / 2 },
+                fillLinearGradientColorStops: [
+                  0,
+                  "rgba(255,255,255,0.15)",
+                  0.25,
+                  "rgba(0,0,0,0)",
+                  0.35,
+                  "rgba(255,255,255,0.2)",
+                  0.45,
+                  "rgba(0,0,0,0)",
+                  0.6,
+                  "rgba(255,255,255,0.18)",
+                  1,
+                  "rgba(0,0,0,0)",
+                ],
+                rotation: 15,
+                opacity: 0.35,
+                globalCompositeOperation: "screen",
+                listening: false,
+              });
+            }
+
+            if (!overlays.length) return null;
+
+            return (
+              <Layer
+                listening={false}
+                scaleX={width / 1024}
+                scaleY={height / 1024}
+              >
+                {overlays.map(({ key, config }) => (
+                  <KonvaRect key={key} {...config} />
+                ))}
+              </Layer>
+            );
+          })()}
 
           {/* Watermark Overlay (exported into texture) */}
           {showWatermarkOverlay && (

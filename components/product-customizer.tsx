@@ -6078,6 +6078,13 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                           showWatermarkOverlay={showWatermarkOverlay}
                           watermarkUrl="/PackTHC Logo.png"
                           watermarkOpacity={0.25}
+                          stickerMaterial={
+                            customization.labelFinish.stickerMaterial
+                          }
+                          labelFinishes={customization.labelFinish.finishes}
+                          extraFinishes={
+                            customization.labelFinish.extraFinishes
+                          }
                         />
                       </div>
                     </div>
@@ -6315,6 +6322,13 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             showWatermarkOverlay={capShowWatermarkOverlay}
                             watermarkUrl="/PackTHC Logo.png"
                             watermarkOpacity={0.25}
+                            stickerMaterial={
+                              customization.labelFinish.stickerMaterial
+                            }
+                            labelFinishes={customization.labelFinish.finishes}
+                            extraFinishes={
+                              customization.labelFinish.extraFinishes
+                            }
                           />
                         </div>
 
@@ -6735,6 +6749,8 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
           showWatermarkOverlay={showWatermarkOverlay}
           uvBounds={uvBounds}
           stickerMaterial={customization.labelFinish.stickerMaterial}
+          labelFinishes={customization.labelFinish.finishes}
+          extraFinishes={customization.labelFinish.extraFinishes}
         />
       </div>
 
