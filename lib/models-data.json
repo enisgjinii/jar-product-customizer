@@ -636,32 +636,38 @@
       {
         "name": "SKU_ CGAC1-8OZ black with black lid",
         "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ black with black lid.glb",
-        "printAreaMeshName": "Cylinder"
+        "printAreaMeshName": "Cylinder",
+        "defaultCapColor": "#cc0000"
       },
       {
         "name": "SKU_ CGAC1-8OZ clear black with black lid",
         "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear black with black lid.glb",
-        "printAreaMeshName": "Cylinder"
+        "printAreaMeshName": "Cylinder",
+        "defaultCapColor": "#cc0000"
       },
       {
         "name": "SKU_ CGAC1-8OZ clear gold with black lid",
         "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear gold with black lid.glb",
-        "printAreaMeshName": "Cylinder"
+        "printAreaMeshName": "Cylinder",
+        "defaultCapColor": "#cc0000"
       },
       {
         "name": "SKU_ CGAC1-8OZ clear with black lid",
         "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear with black lid.glb",
-        "printAreaMeshName": "Cylinder"
+        "printAreaMeshName": "Cylinder",
+        "defaultCapColor": "#cc0000"
       },
       {
         "name": "SKU_ CGAC1-8OZ clear with white lid",
         "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear with white lid.glb",
-        "printAreaMeshName": "Cylinder"
+        "printAreaMeshName": "Cylinder",
+        "defaultCapColor": "#cc0000"
       },
       {
         "name": "SKU_ CGAC1-8OZ white with white lid",
         "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ white with white lid.glb",
-        "printAreaMeshName": "Cylinder"
+        "printAreaMeshName": "Cylinder",
+        "defaultCapColor": "#cc0000"
       }
     ]
   },

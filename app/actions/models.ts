@@ -8,6 +8,7 @@ export type ModelCategory = {
     name: string;
     path: string;
     printAreaMeshName?: string;
+    defaultCapColor?: string;
   }[];
 };
 

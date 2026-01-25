@@ -625,7 +625,7 @@ function Model({
 
   const isCapMeshName = useCallback((name?: string) => {
     const n = (name ?? "").toLowerCase().trim();
-    return n === "circle001"; // Only treat exact Circle001 as cap mesh
+    return n === "circle001" || n === "circle.001"; // Handle both naming conventions
   }, []);
 
   // Determine target mesh (Plane or largest)
@@ -2576,17 +2576,34 @@ export default function ProductCustomizer() {
     setPlacementPrompt(null);
   }, [modelUrl]);
 
-  const handleMeshesDetected = useCallback((meshes: MeshInfo[]) => {
-    const isCapMeshName = (name?: string) => {
-      const n = (name ?? "").toLowerCase().trim();
-      return n === "circle001";
-    };
-    setMeshList(meshes);
-    setSelectedMeshId((prev) =>
-      prev && meshes.some((mesh) => mesh.id === prev) ? prev : null,
-    );
-    setHasCap(meshes.some((mesh) => isCapMeshName(mesh.name)));
-  }, []);
+  const handleMeshesDetected = useCallback(
+    (meshes: MeshInfo[]) => {
+      const isCapMeshName = (name?: string) => {
+        const n = (name ?? "").toLowerCase().trim();
+        return n === "circle001" || n === "circle.001";
+      };
+      setMeshList(meshes);
+      setSelectedMeshId((prev) =>
+        prev && meshes.some((mesh) => mesh.id === prev) ? prev : null,
+      );
+      setHasCap(meshes.some((mesh) => isCapMeshName(mesh.name)));
+
+      // Check for default cap color in selected model
+      const currentModel = allModelsWithCategory.find(
+        (m) => m.path === modelUrl,
+      );
+      if (currentModel?.defaultCapColor) {
+        const capMesh = meshes.find((mesh) => isCapMeshName(mesh.name));
+        if (capMesh) {
+          setMeshColorOverrides((prev) => ({
+            ...prev,
+            [capMesh.id]: currentModel.defaultCapColor!,
+          }));
+        }
+      }
+    },
+    [allModelsWithCategory, modelUrl],
+  );
 
   const handleMeshSelection = useCallback((id: string | null) => {
     setSelectedMeshId(id);
