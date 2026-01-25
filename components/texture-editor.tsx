@@ -113,6 +113,138 @@ export const TextureEditor = forwardRef<
     const watermarkLayerRef = useRef<Konva.Layer>(null);
     const [watermarkImage] = useImage(watermarkUrl, "anonymous");
     const IMAGE_BASE_SIZE = width;
+    const isBrowser = typeof document !== "undefined";
+
+    const noisePattern = React.useMemo(() => {
+      if (!isBrowser || !stickerMaterial) return null;
+      const mat = stickerMaterial.toLowerCase();
+      const canvas = document.createElement("canvas");
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+
+      // Base neutral noise
+      ctx.fillStyle = "rgba(255,255,255,0.02)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < 400; i++) {
+        const x = Math.random() * canvas.width;
+        const y = Math.random() * canvas.height;
+        const alpha = 0.02 + Math.random() * 0.04;
+        ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+
+      if (mat === "holographic") {
+        const grad = ctx.createLinearGradient(
+          0,
+          0,
+          canvas.width,
+          canvas.height,
+        );
+        grad.addColorStop(0, "rgba(255,0,150,0.12)");
+        grad.addColorStop(0.5, "rgba(0,200,255,0.12)");
+        grad.addColorStop(1, "rgba(255,255,0,0.12)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      } else if (mat === "silver" || mat === "foil") {
+        const grad = ctx.createLinearGradient(
+          0,
+          0,
+          canvas.width,
+          canvas.height,
+        );
+        grad.addColorStop(0, "rgba(255,255,255,0.14)");
+        grad.addColorStop(1, "rgba(0,0,0,0.08)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      } else if (mat === "gold") {
+        const grad = ctx.createLinearGradient(
+          0,
+          0,
+          canvas.width,
+          canvas.height,
+        );
+        grad.addColorStop(0, "rgba(255,215,0,0.18)");
+        grad.addColorStop(1, "rgba(160,120,0,0.12)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      return canvas;
+    }, [isBrowser, stickerMaterial]);
+
+    const microNoisePattern = React.useMemo(() => {
+      if (!isBrowser) return null;
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+
+      ctx.fillStyle = "rgba(255,255,255,0.01)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < 250; i++) {
+        const x = Math.random() * canvas.width;
+        const y = Math.random() * canvas.height;
+        const alpha = 0.01 + Math.random() * 0.03;
+        ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+      return canvas;
+    }, [isBrowser]);
+
+    const foilLinePattern = React.useMemo(() => {
+      if (!isBrowser) return null;
+      const canvas = document.createElement("canvas");
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.fillStyle = "rgba(255,255,255,0)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const gradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
+      gradient.addColorStop(0, "rgba(255,255,255,0)");
+      gradient.addColorStop(0.4, "rgba(255,255,255,0.35)");
+      gradient.addColorStop(0.5, "rgba(255,255,255,0)");
+      gradient.addColorStop(0.9, "rgba(255,255,255,0.28)");
+      gradient.addColorStop(1, "rgba(255,255,255,0)");
+
+      ctx.fillStyle = gradient;
+      ctx.rotate((15 * Math.PI) / 180);
+      for (let x = -canvas.width; x < canvas.width * 2; x += 18) {
+        ctx.fillRect(x, 0, 8, canvas.height * 2);
+      }
+      return canvas;
+    }, [isBrowser]);
+
+    const sparklePattern = React.useMemo(() => {
+      if (!isBrowser) return null;
+      const canvas = document.createElement("canvas");
+      canvas.width = 96;
+      canvas.height = 96;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+
+      ctx.fillStyle = "rgba(255,255,255,0)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < 40; i++) {
+        const x = Math.random() * canvas.width;
+        const y = Math.random() * canvas.height;
+        const r = 0.6 + Math.random() * 1.8;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3);
+        const hue = Math.floor(Math.random() * 360);
+        g.addColorStop(0, `hsla(${hue}, 80%, 70%, 0.8)`);
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return canvas;
+    }, [isBrowser]);
 
     // Derived finish area (falls back to full canvas when UV bounds missing)
     const finishArea = React.useMemo(() => {
@@ -306,6 +438,8 @@ export const TextureEditor = forwardRef<
       imageLoadCounter,
       showWatermarkOverlay,
       uvBounds,
+      labelFinishes,
+      extraFinishes,
       stickerMaterial,
     ]);
 
@@ -394,11 +528,29 @@ export const TextureEditor = forwardRef<
                     offsetX={w / 2}
                     offsetY={h / 2}
                     fill={fill}
+                    fillPatternImage={
+                      noisePattern
+                        ? (noisePattern as unknown as HTMLImageElement)
+                        : undefined
+                    }
+                    fillPatternScale={{ x: 1, y: 1 }}
                   />
                 );
               } else {
                 // Fallback: Fill whole area if no bounds known (unlikely if target found)
-                return <KonvaRect width={1024} height={1024} fill={fill} />;
+                return (
+                  <KonvaRect
+                    width={1024}
+                    height={1024}
+                    fill={fill}
+                    fillPatternImage={
+                      noisePattern
+                        ? (noisePattern as unknown as HTMLImageElement)
+                        : undefined
+                    }
+                    fillPatternScale={{ x: 1, y: 1 }}
+                  />
+                );
               }
             })()}
 
@@ -461,6 +613,66 @@ export const TextureEditor = forwardRef<
                       cornerRadius={8}
                       onLoadCallback={handleImageLoaded}
                     />
+                    {(applyFoil || applyRaised) && (
+                      <KonvaRect
+                        width={baseW}
+                        height={baseH}
+                        offsetX={baseW / 2}
+                        offsetY={baseH / 2}
+                        fillLinearGradientStartPoint={{ x: -baseW / 2, y: 0 }}
+                        fillLinearGradientEndPoint={{
+                          x: baseW / 2,
+                          y: baseH / 2,
+                        }}
+                        fillLinearGradientColorStops={[
+                          0,
+                          "rgba(0,0,0,0.18)",
+                          0.5,
+                          "rgba(0,0,0,0)",
+                          1,
+                          "rgba(255,255,255,0.18)",
+                        ]}
+                        opacity={applyFoil ? 0.28 : 0.18}
+                        globalCompositeOperation="overlay"
+                      />
+                    )}
+                    {!applyFoil && (
+                      <KonvaRect
+                        width={baseW}
+                        height={baseH}
+                        offsetX={baseW / 2}
+                        offsetY={baseH / 2}
+                        fillLinearGradientStartPoint={{
+                          x: -baseW / 2,
+                          y: -baseH / 2,
+                        }}
+                        fillLinearGradientEndPoint={{
+                          x: baseW / 2,
+                          y: baseH / 2,
+                        }}
+                        fillLinearGradientColorStops={[
+                          0,
+                          "rgba(255,255,255,0.08)",
+                          0.5,
+                          "rgba(255,255,255,0)",
+                          1,
+                          "rgba(0,0,0,0.12)",
+                        ]}
+                        opacity={0.4}
+                        globalCompositeOperation="overlay"
+                      />
+                    )}
+                    {applyRaised && (
+                      <KonvaRect
+                        width={baseW * 1.02}
+                        height={baseH * 1.02}
+                        offsetX={(baseW * 1.02) / 2}
+                        offsetY={(baseH * 1.02) / 2}
+                        stroke="rgba(255,255,255,0.35)"
+                        strokeWidth={2}
+                        opacity={0.4}
+                      />
+                    )}
                     {applyFoil && (
                       <KonvaRect
                         width={baseW}
@@ -474,36 +686,85 @@ export const TextureEditor = forwardRef<
                         globalCompositeOperation="soft-light"
                       />
                     )}
+                    {applyFoil && foilLinePattern && (
+                      <KonvaRect
+                        width={baseW}
+                        height={baseH}
+                        offsetX={baseW / 2}
+                        offsetY={baseH / 2}
+                        fillPatternImage={
+                          foilLinePattern as unknown as HTMLImageElement
+                        }
+                        fillPatternScale={{ x: 0.6, y: 0.6 }}
+                        rotation={12}
+                        opacity={0.25}
+                        globalCompositeOperation="screen"
+                      />
+                    )}
                   </KonvaGroup>
                 );
               } else {
                 return (
-                  <KonvaText
-                    key={layer.id}
-                    text={layer.content}
-                    fontSize={layer.fontSize || 24}
-                    fontFamily={layer.fontFamily || "Poppins, sans-serif"}
-                    fontStyle="bold"
-                    {...getTextFillProps()}
-                    opacity={layer.opacity ?? 1}
-                    align="center"
-                    verticalAlign="middle"
-                    offsetX={
-                      (layer.fontSize || 24) * (layer.content.length * 0.3)
-                    }
-                    offsetY={(layer.fontSize || 24) / 2}
-                    shadowColor={
-                      applyRaised ? raisedShadow.shadowColor : "rgba(0,0,0,0.6)"
-                    }
-                    shadowBlur={applyRaised ? raisedShadow.shadowBlur : 6}
-                    shadowOffset={
-                      applyRaised ? raisedShadow.shadowOffset : { x: 2, y: 2 }
-                    }
-                    shadowOpacity={
-                      applyRaised ? raisedShadow.shadowOpacity : 0.5
-                    }
-                    {...sharedProps}
-                  />
+                  <KonvaGroup key={layer.id} {...sharedProps}>
+                    {(applyFoil || applyRaised) && (
+                      <KonvaText
+                        text={layer.content}
+                        fontSize={layer.fontSize || 24}
+                        fontFamily={layer.fontFamily || "Poppins, sans-serif"}
+                        fontStyle="bold"
+                        fill={
+                          applyFoil
+                            ? "rgba(255,255,255,0.3)"
+                            : "rgba(0,0,0,0.35)"
+                        }
+                        opacity={0.6}
+                        offsetX={
+                          (layer.fontSize || 24) * (layer.content.length * 0.3)
+                        }
+                        offsetY={(layer.fontSize || 24) / 2}
+                        x={2}
+                        y={-2}
+                        shadowColor={
+                          applyFoil
+                            ? "rgba(255,255,255,0.5)"
+                            : "rgba(0,0,0,0.5)"
+                        }
+                        shadowBlur={applyFoil ? 10 : 8}
+                        shadowOffset={{ x: 0, y: 0 }}
+                        shadowOpacity={applyFoil ? 0.5 : 0.35}
+                      />
+                    )}
+                    <KonvaText
+                      text={layer.content}
+                      fontSize={layer.fontSize || 24}
+                      fontFamily={layer.fontFamily || "Poppins, sans-serif"}
+                      fontStyle="bold"
+                      {...getTextFillProps()}
+                      stroke={
+                        applyFoil ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.35)"
+                      }
+                      strokeWidth={applyFoil ? 2 : applyRaised ? 1.5 : 0.8}
+                      opacity={layer.opacity ?? 1}
+                      align="center"
+                      verticalAlign="middle"
+                      offsetX={
+                        (layer.fontSize || 24) * (layer.content.length * 0.3)
+                      }
+                      offsetY={(layer.fontSize || 24) / 2}
+                      shadowColor={
+                        applyRaised
+                          ? raisedShadow.shadowColor
+                          : "rgba(0,0,0,0.6)"
+                      }
+                      shadowBlur={applyRaised ? raisedShadow.shadowBlur : 6}
+                      shadowOffset={
+                        applyRaised ? raisedShadow.shadowOffset : { x: 2, y: 2 }
+                      }
+                      shadowOpacity={
+                        applyRaised ? raisedShadow.shadowOpacity : 0.5
+                      }
+                    />
+                  </KonvaGroup>
                 );
               }
             })}
@@ -826,6 +1087,59 @@ export const TextureEditor = forwardRef<
                 rotation: 15,
                 opacity: 0.35,
                 globalCompositeOperation: "screen",
+                listening: false,
+              });
+              if (sparklePattern) {
+                addOverlay("holo-sparkle", {
+                  x: areaX,
+                  y: areaY,
+                  width: areaW,
+                  height: areaH,
+                  offsetX: areaW / 2,
+                  offsetY: areaH / 2,
+                  fillPatternImage:
+                    sparklePattern as unknown as HTMLImageElement,
+                  fillPatternScale: { x: 0.9, y: 0.9 },
+                  opacity: 0.28,
+                  globalCompositeOperation: "screen",
+                  listening: false,
+                });
+              }
+            }
+
+            if (
+              (hasSpotGloss || hasGloss || hasSatin || isHolographic) &&
+              foilLinePattern
+            ) {
+              addOverlay("foil-lines", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillPatternImage:
+                  foilLinePattern as unknown as HTMLImageElement,
+                fillPatternScale: { x: 0.8, y: 0.8 },
+                rotation: 18,
+                opacity: 0.14,
+                globalCompositeOperation: "screen",
+                listening: false,
+              });
+            }
+
+            if (microNoisePattern) {
+              addOverlay("micro-noise", {
+                x: areaX,
+                y: areaY,
+                width: areaW,
+                height: areaH,
+                offsetX: areaW / 2,
+                offsetY: areaH / 2,
+                fillPatternImage:
+                  microNoisePattern as unknown as HTMLImageElement,
+                opacity: 0.18,
+                globalCompositeOperation: "overlay",
                 listening: false,
               });
             }
