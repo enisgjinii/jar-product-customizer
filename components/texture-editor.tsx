@@ -57,6 +57,7 @@ interface TextureEditorProps {
   watermarkUrl?: string;
   watermarkOpacity?: number;
   showWatermarkOverlay?: boolean;
+  stickerMaterial?: string;
 }
 
 const URLImage = ({ src, onLoadCallback, ...props }: any) => {
@@ -97,6 +98,7 @@ export const TextureEditor = forwardRef<
       watermarkUrl = "/PackTHC Logo (1).png",
       watermarkOpacity = 0.15,
       showWatermarkOverlay = false,
+      stickerMaterial,
     },
     ref,
   ) => {
@@ -241,7 +243,13 @@ export const TextureEditor = forwardRef<
         });
         return () => cancelAnimationFrame(rafId);
       }
-    }, [layers, imageLoadCounter, showWatermarkOverlay, uvBounds]);
+    }, [
+      layers,
+      imageLoadCounter,
+      showWatermarkOverlay,
+      uvBounds,
+      stickerMaterial,
+    ]);
 
     const checkDeselect = (e: any) => {
       // deselect when clicked on empty area
@@ -291,6 +299,51 @@ export const TextureEditor = forwardRef<
             scaleX={width / 1024}
             scaleY={height / 1024}
           >
+            {/* Sticker Background (behind content) */}
+            {(() => {
+              if (!stickerMaterial) return null;
+              // Map materials to background colors
+              // "Clear" means transparent (no rect)
+              const mat = stickerMaterial.toLowerCase();
+              if (mat === "clear" || mat === "transparent") return null;
+
+              let fill = "#ffffff"; // Default White
+              if (mat === "silver" || mat === "foil") fill = "#e2e2e2";
+              if (mat === "gold") fill = "#ffd700"; // Simple gold approximation
+              if (mat === "black" || mat === "vinyl") fill = "#202020";
+              if (mat === "kraft") fill = "#d2b48c";
+              if (mat === "holographic") fill = "#f0f0f0"; // Hard to simulate in 2D, use light grey
+
+              // If we have UV bounds, use them; otherwise full size
+              if (uvBounds) {
+                // Calculate position and size similar to textLayout
+                const uvW = uvBounds.max[0] - uvBounds.min[0];
+                const uvH = uvBounds.max[1] - uvBounds.min[1];
+                const uvCenterX = uvBounds.center[0];
+                const uvCenterY = uvBounds.center[1];
+
+                const w = uvW * 1024; // Base size is 1024 internally for Konva
+                const h = uvH * 1024;
+                const x = uvCenterX * 1024;
+                const y = (1 - uvCenterY) * 1024; // Flip Y
+
+                return (
+                  <KonvaRect
+                    x={x}
+                    y={y}
+                    width={w}
+                    height={h}
+                    offsetX={w / 2}
+                    offsetY={h / 2}
+                    fill={fill}
+                  />
+                );
+              } else {
+                // Fallback: Fill whole area if no bounds known (unlikely if target found)
+                return <KonvaRect width={1024} height={1024} fill={fill} />;
+              }
+            })()}
+
             {layers.map((layer, i) => {
               if (layer.visible === false) return null;
               const isSelected = layer.id === selectedLayerId;
