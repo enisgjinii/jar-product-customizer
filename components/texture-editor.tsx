@@ -329,6 +329,17 @@ export const TextureEditor = forwardRef<
       };
     }, [uvBounds, width, height]);
 
+    const placeholderSizeText = React.useMemo(() => {
+      if (uvBounds) {
+        const uvW = Math.max(0, uvBounds.max[0] - uvBounds.min[0]);
+        const uvH = Math.max(0, uvBounds.max[1] - uvBounds.min[1]);
+        const areaW = Math.round(uvW * width);
+        const areaH = Math.round(uvH * height);
+        if (areaW > 0 && areaH > 0) return `${areaW} x ${areaH} px`;
+      }
+      return `${width} x ${height} px`;
+    }, [uvBounds, width, height]);
+
     const getImageBaseSize = useCallback(
       (layer: DesignLayer) => {
         const aspect = layer.imageAspect ?? 1;
@@ -1202,7 +1213,7 @@ export const TextureEditor = forwardRef<
                   fill="rgba(0,0,0,0.4)"
                 />
                 <KonvaText
-                  text={`${width} x ${height} px`}
+                  text={placeholderSizeText}
                   x={textLayout.x}
                   y={textLayout.y + textLayout.fontSizeMain * 0.6}
                   offsetX={textLayout.width / 2}
