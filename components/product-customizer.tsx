@@ -1978,7 +1978,7 @@ export default function ProductCustomizer() {
     labelFinish: {
       finishes: [],
       extraFinishes: [],
-      stickerMaterial: "White",
+      stickerMaterial: "Clear",
     },
   });
 
