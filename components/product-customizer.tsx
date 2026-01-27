@@ -371,6 +371,7 @@ type TargetFoundData = {
   uvBounds?: UvBounds;
   modelSize?: THREE.Vector3;
   dielineEdgesUrl?: string | null;
+  modelUrl?: string;
 };
 
 // Function to generate text texture
@@ -442,8 +443,14 @@ function Model({
     uvBounds?: UvBounds;
     modelSize?: THREE.Vector3;
     dielineEdgesUrl?: string | null;
+    modelUrl?: string;
   }) => void;
-  onCapTargetFound?: (data: { uvBounds?: UvBounds }) => void;
+  onCapTargetFound?: (data: {
+    uvBounds?: UvBounds;
+    size?: THREE.Vector3;
+    center?: THREE.Vector3;
+    modelUrl?: string;
+  }) => void;
   meshColorOverrides: Record<string, string>;
   onMeshSelect: (id: string | null) => void;
   onMeshesReady?: (meshes: MeshInfo[]) => void;
@@ -870,6 +877,17 @@ function Model({
 
   useEffect(() => {
     if (!capMesh) return;
+
+    if (!capMesh.geometry.boundingBox) {
+      capMesh.geometry.computeBoundingBox();
+    }
+    const box = capMesh.geometry.boundingBox;
+    const size = box ? new THREE.Vector3() : undefined;
+    const center = box ? new THREE.Vector3() : undefined;
+    if (box && size && center) {
+      box.getSize(size);
+      box.getCenter(center);
+    }
     if (capMesh.userData.uvBounds === undefined) {
       try {
         const tempGeometry = capMesh.geometry.clone();
@@ -883,8 +901,11 @@ function Model({
     }
     onCapTargetFound?.({
       uvBounds: capMesh.userData.uvBounds ?? undefined,
+      size,
+      center,
+      modelUrl,
     });
-  }, [capMesh, onCapTargetFound]);
+  }, [capMesh, onCapTargetFound, modelUrl]);
 
   // Split Effect: Shell Lifecycle (Stable & Idempotent)
   useEffect(() => {
@@ -1485,10 +1506,6 @@ function Model({
           }
         }
 
-        console.log(
-          "[UV DEBUG] Calling onTargetFound with uvMapUrl:",
-          targetMesh.userData.uvMapUrl ? "Present" : "Missing",
-        );
         onTargetFound?.({
           center,
           size,
@@ -1496,6 +1513,7 @@ function Model({
           uvBounds: targetMesh.userData.uvBounds ?? undefined,
           modelSize: originalSize,
           dielineEdgesUrl: targetMesh.userData.dielineEdgesUrl ?? null,
+          modelUrl,
         });
       }
     }
@@ -1717,7 +1735,12 @@ function Scene({
   textureCanvas: HTMLCanvasElement | null;
   capTextureCanvas?: HTMLCanvasElement | null;
   onCapPresenceChange?: (hasCap: boolean) => void;
-  onCapTargetFound?: (data: { uvBounds?: UvBounds }) => void;
+  onCapTargetFound?: (data: {
+    uvBounds?: UvBounds;
+    size?: THREE.Vector3;
+    center?: THREE.Vector3;
+    modelUrl?: string;
+  }) => void;
   onTargetFound?: (data: {
     center: THREE.Vector3;
     size: THREE.Vector3;
@@ -2010,6 +2033,10 @@ export default function ProductCustomizer() {
     "ask" | "main" | "cap"
   >("ask");
   const [capUvBounds, setCapUvBounds] = useState<UvBounds | null>(null);
+  const [capTargetDims, setCapTargetDims] = useState<{
+    center: THREE.Vector3;
+    size: THREE.Vector3;
+  } | null>(null);
 
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
@@ -2458,8 +2485,6 @@ export default function ProductCustomizer() {
 
     // 2. IP-based Currency Detection
     detectUserCurrency().then((currency) => {
-      console.log("Detected user currency:", currency);
-      // Map currency to a likely locale for formatting
       const currencyLocales: Record<string, string> = {
         EUR: "de-DE",
         GBP: "en-GB",
@@ -2693,6 +2718,17 @@ export default function ProductCustomizer() {
   const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null);
   const [dielineEdgesUrl, setDielineEdgesUrl] = useState<string | null>(null);
 
+  // Reset UV-related state when swapping models so placeholder size recomputes per model
+  useEffect(() => {
+    setUvBounds(null);
+    setUvOverlayUrl(null);
+    setDielineEdgesUrl(null);
+    setTargetDims(null);
+    setModelDims(null);
+    setCapUvBounds(null);
+    setCapTargetDims(null);
+  }, [modelUrl]);
+
   // Dieline preview panel (Export step)
   const [isDielinePreviewOpen, setIsDielinePreviewOpen] = useState(false);
   const [dielinePreviewUrl, setDielinePreviewUrl] = useState<string | null>(
@@ -2793,17 +2829,25 @@ export default function ProductCustomizer() {
   );
 
   // Memoized callback to prevent infinite useEffect loop
-  const handleTargetFound = useCallback((data: TargetFoundData) => {
-    console.log(
-      "[UV DEBUG] ProductCustomizer received onTargetFound, uvMapUrl:",
-      data.uvMapUrl ? "Present" : "Missing",
-    );
-    setTargetDims({ center: data.center, size: data.size });
-    if (data.uvMapUrl) setUvOverlayUrl(data.uvMapUrl);
-    if (data.uvBounds) setUvBounds(data.uvBounds);
-    if (data.modelSize) setModelDims(data.modelSize);
-    if (data.dielineEdgesUrl) setDielineEdgesUrl(data.dielineEdgesUrl);
-  }, []);
+  const handleTargetFound = useCallback(
+    (data: TargetFoundData) => {
+      if (data.modelUrl && data.modelUrl !== modelUrl) {
+        return;
+      }
+      console.log("[UV DEBUG] Target found", {
+        modelUrl,
+        uvMap: Boolean(data.uvMapUrl),
+        uvBounds: data.uvBounds,
+        size: data.size,
+      });
+      setTargetDims({ center: data.center, size: data.size });
+      if (data.uvMapUrl) setUvOverlayUrl(data.uvMapUrl);
+      if (data.uvBounds) setUvBounds(data.uvBounds);
+      if (data.modelSize) setModelDims(data.modelSize);
+      if (data.dielineEdgesUrl) setDielineEdgesUrl(data.dielineEdgesUrl);
+    },
+    [modelUrl],
+  );
 
   const defaultLayerCenter = useMemo(() => {
     if (!uvBounds) return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 };
@@ -2828,12 +2872,6 @@ export default function ProductCustomizer() {
 
   // Handlers for Layers
   const addTextLayer = useCallback(() => {
-    console.log(
-      "[LAYER DEBUG] addTextLayer called, uvBounds:",
-      uvBounds,
-      "defaultLayerCenter:",
-      defaultLayerCenter,
-    );
     const id = Math.random().toString(36).substr(2, 9);
     const newLayer: DesignLayer = {
       id,
@@ -5099,7 +5137,6 @@ export default function ProductCustomizer() {
               });
             });
             gl.domElement.addEventListener("webglcontextrestored", () => {
-              console.log("[WebGL] Context restored!");
               toast.success("Graphics restored!");
             });
           }}
@@ -5120,7 +5157,25 @@ export default function ProductCustomizer() {
               textureCanvas={textureCanvas}
               capTextureCanvas={capTextureCanvas}
               onCapPresenceChange={setHasCap}
-              onCapTargetFound={(data) => setCapUvBounds(data.uvBounds ?? null)}
+              onCapTargetFound={(data) => {
+                if (data.modelUrl && data.modelUrl !== modelUrl) {
+                  return;
+                }
+                console.log("[UV DEBUG] Cap target found", {
+                  modelUrl,
+                  uvBounds: data.uvBounds,
+                  size: data.size,
+                });
+                setCapUvBounds(data.uvBounds ?? null);
+                if (data.size) {
+                  setCapTargetDims({
+                    center: data.center ?? new THREE.Vector3(),
+                    size: data.size,
+                  });
+                } else {
+                  setCapTargetDims(null);
+                }
+              }}
               onTargetFound={handleTargetFound}
               meshColorOverrides={meshColorOverrides}
               onMeshSelect={handleMeshSelection}
@@ -6075,6 +6130,12 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                           onTextureUpdate={handleTextureUpdate}
                           uvOverlayUrl={uvOverlayUrl || undefined}
                           uvBounds={uvBounds}
+                          targetSize={(() => {
+                            const size = targetDims?.size ?? modelDims;
+                            return size
+                              ? { x: size.x, y: size.y, z: size.z }
+                              : null;
+                          })()}
                           showWatermarkOverlay={showWatermarkOverlay}
                           watermarkUrl="/PackTHC Logo.png"
                           watermarkOpacity={0.25}
@@ -6319,6 +6380,15 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             onLayerUpdate={updateCapLayer}
                             onTextureUpdate={setCapTextureCanvas}
                             uvBounds={capUvBounds}
+                            targetSize={
+                              capTargetDims?.size
+                                ? {
+                                    x: capTargetDims.size.x,
+                                    y: capTargetDims.size.y,
+                                    z: capTargetDims.size.z,
+                                  }
+                                : null
+                            }
                             showWatermarkOverlay={capShowWatermarkOverlay}
                             watermarkUrl="/PackTHC Logo.png"
                             watermarkOpacity={0.25}
@@ -6748,6 +6818,16 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
           uvOverlayUrl={uvOverlayUrl || undefined}
           showWatermarkOverlay={showWatermarkOverlay}
           uvBounds={uvBounds}
+          targetSize={(() => {
+            const size = targetDims?.size ?? modelDims;
+            return size
+              ? {
+                  x: size.x,
+                  y: size.y,
+                  z: size.z,
+                }
+              : null;
+          })()}
           stickerMaterial={customization.labelFinish.stickerMaterial}
           labelFinishes={customization.labelFinish.finishes}
           extraFinishes={customization.labelFinish.extraFinishes}

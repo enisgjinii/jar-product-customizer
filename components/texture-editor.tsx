@@ -54,6 +54,7 @@ interface TextureEditorProps {
     max: [number, number];
     center: [number, number];
   } | null;
+  targetSize?: { x: number; y: number; z: number } | null;
   watermarkUrl?: string;
   watermarkOpacity?: number;
   showWatermarkOverlay?: boolean;
@@ -97,6 +98,7 @@ export const TextureEditor = forwardRef<
       onTextureUpdate,
       uvOverlayUrl,
       uvBounds,
+      targetSize,
       watermarkUrl = "/PackTHC Logo (1).png",
       watermarkOpacity = 0.15,
       showWatermarkOverlay = false,
@@ -330,15 +332,71 @@ export const TextureEditor = forwardRef<
     }, [uvBounds, width, height]);
 
     const placeholderSizeText = React.useMemo(() => {
+      const computeFromTargetSize = () => {
+        if (!targetSize) return null;
+        const padRatio = 0.06;
+        const canvasW = width;
+        const canvasH = height;
+        const diameter = (Math.abs(targetSize.x) + Math.abs(targetSize.z)) / 2;
+        const labelHeight = Math.abs(targetSize.y);
+        const circumference = Math.PI * Math.max(diameter, 1e-5);
+        const aspect = Math.min(
+          8,
+          Math.max(0.3, circumference / Math.max(labelHeight, 1e-5)),
+        );
+        const maxW = canvasW * (1 - padRatio * 2);
+        const maxH = canvasH * (1 - padRatio * 2);
+        let drawW = maxW;
+        let drawH = drawW / aspect;
+        if (drawH > maxH) {
+          drawH = maxH;
+          drawW = drawH * aspect;
+        }
+        return {
+          w: Math.max(1, Math.round(drawW)),
+          h: Math.max(1, Math.round(drawH)),
+        };
+      };
+
       if (uvBounds) {
         const uvW = Math.max(0, uvBounds.max[0] - uvBounds.min[0]);
         const uvH = Math.max(0, uvBounds.max[1] - uvBounds.min[1]);
         const areaW = Math.round(uvW * width);
         const areaH = Math.round(uvH * height);
+        const fromTarget = computeFromTargetSize();
+        if (uvW >= 0.98 && uvH >= 0.98) {
+          if (fromTarget) return `${fromTarget.w} x ${fromTarget.h} px`;
+          if (areaW > 0 && areaH > 0) return `${areaW} x ${areaH} px`;
+        }
+
+        const isSignificantlySmaller = uvW < 0.98 || uvH < 0.98;
+        if (isSignificantlySmaller && areaW > 0 && areaH > 0) {
+          return `${areaW} x ${areaH} px`;
+        }
+
+        if (fromTarget) return `${fromTarget.w} x ${fromTarget.h} px`;
         if (areaW > 0 && areaH > 0) return `${areaW} x ${areaH} px`;
       }
+
+      const fromTargetFallback = computeFromTargetSize();
+      if (fromTargetFallback)
+        return `${fromTargetFallback.w} x ${fromTargetFallback.h} px`;
+
       return `${width} x ${height} px`;
-    }, [uvBounds, width, height]);
+    }, [uvBounds, targetSize, width, height]);
+
+    useEffect(() => {
+      console.log("[UV DEBUG] Placeholder computed", {
+        placeholderSizeText,
+        uvBounds,
+        targetSize,
+        canvas: { width, height },
+      });
+    }, [placeholderSizeText, uvBounds, targetSize, width, height]);
+
+    useEffect(() => {
+      return;
+    }, [uvBounds, width, height, placeholderSizeText, targetSize]);
 
     const getImageBaseSize = useCallback(
       (layer: DesignLayer) => {
@@ -383,20 +441,9 @@ export const TextureEditor = forwardRef<
       getCanvas: () => stageRef.current?.toCanvas() || null,
     }));
 
-    // Debug: Log uvOverlayUrl once when it changes
     useEffect(() => {
-      if (uvOverlayUrl) {
-        console.log(
-          "[UV DEBUG] TextureEditor uvOverlayUrl received, length:",
-          uvOverlayUrl.length,
-        );
-      }
-    }, [uvOverlayUrl]);
-
-    // Debug: Log layers
-    useEffect(() => {
-      console.log("[LAYER DEBUG] TextureEditor layers:", layers.length);
-    }, [layers]);
+      return;
+    }, [uvOverlayUrl, layers]);
 
     // Use a ref for the callback to prevent infinite loops if the function identity changes
     const onUpdateRef = useRef(onTextureUpdate);
@@ -410,6 +457,8 @@ export const TextureEditor = forwardRef<
         imageLoadCounter,
         showWatermarkOverlay,
         uvBounds,
+        targetSize,
+        placeholderSizeText,
         labelFinishes,
         extraFinishes,
         stickerMaterial,
@@ -449,6 +498,8 @@ export const TextureEditor = forwardRef<
       imageLoadCounter,
       showWatermarkOverlay,
       uvBounds,
+      targetSize,
+      placeholderSizeText,
       labelFinishes,
       extraFinishes,
       stickerMaterial,
