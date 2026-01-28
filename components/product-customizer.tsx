@@ -244,6 +244,25 @@ const LABEL_FINISH_PRIORITY = [
   "Matte Lamination",
 ];
 
+const STICKER_MATERIAL_PRESETS: Record<
+  string,
+  {
+    roughness: number;
+    metalness: number;
+    clearcoat?: number;
+    clearcoatRoughness?: number;
+    envMapIntensity?: number;
+  }
+> = {
+  Clear: { roughness: 0.25, metalness: 0, clearcoat: 0.4 },
+  White: { roughness: 0.45, metalness: 0, clearcoat: 0.2 },
+  Vinyl: { roughness: 0.35, metalness: 0.05, clearcoat: 0.5 },
+  Silver: { roughness: 0.2, metalness: 0.85, envMapIntensity: 1.2 },
+  Holographic: { roughness: 0.25, metalness: 0.6, envMapIntensity: 1.4 },
+  Paper: { roughness: 0.85, metalness: 0 },
+  Matte: { roughness: 0.9, metalness: 0 },
+};
+
 const getLabelFinishMaterialProps = (finishes: string[]) => {
   if (!finishes.length) return DEFAULT_LABEL_FINISH_MATERIAL;
   for (const finish of LABEL_FINISH_PRIORITY) {
@@ -491,6 +510,10 @@ function Model({
   const controlsRef = useRef<any>(controls);
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({});
   const textureRef = useRef<THREE.CanvasTexture | null>(null);
+  const spotMaskRef = useRef<THREE.CanvasTexture | null>(null);
+  const spotInverseMaskRef = useRef<THREE.CanvasTexture | null>(null);
+  const spotMaskCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const spotInverseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const preserveAuthoredShading = useMemo(
     () => modelUrl.includes("/models/30 DRAM GLB/"),
     [modelUrl],
@@ -1047,6 +1070,97 @@ function Model({
     };
   };
 
+  const updateSpotMaskTextures = useCallback(
+    (sourceCanvas: HTMLCanvasElement) => {
+      const width = sourceCanvas.width;
+      const height = sourceCanvas.height;
+      if (!width || !height) return;
+
+      let maskCanvas = spotMaskCanvasRef.current;
+      let inverseCanvas = spotInverseCanvasRef.current;
+
+      if (
+        !maskCanvas ||
+        maskCanvas.width !== width ||
+        maskCanvas.height !== height
+      ) {
+        maskCanvas = document.createElement("canvas");
+        maskCanvas.width = width;
+        maskCanvas.height = height;
+        spotMaskCanvasRef.current = maskCanvas;
+      }
+
+      if (
+        !inverseCanvas ||
+        inverseCanvas.width !== width ||
+        inverseCanvas.height !== height
+      ) {
+        inverseCanvas = document.createElement("canvas");
+        inverseCanvas.width = width;
+        inverseCanvas.height = height;
+        spotInverseCanvasRef.current = inverseCanvas;
+      }
+
+      const maskCtx = maskCanvas.getContext("2d");
+      const inverseCtx = inverseCanvas.getContext("2d");
+      if (!maskCtx || !inverseCtx) return;
+
+      maskCtx.clearRect(0, 0, width, height);
+      inverseCtx.clearRect(0, 0, width, height);
+
+      maskCtx.drawImage(sourceCanvas, 0, 0, width, height);
+      const imageData = maskCtx.getImageData(0, 0, width, height);
+      const data = imageData.data;
+      const inverseData = new Uint8ClampedArray(data.length);
+
+      for (let i = 0; i < data.length; i += 4) {
+        const alpha = data[i + 3] / 255;
+        const value = Math.round(alpha * 255);
+        const invValue = 255 - value;
+        data[i] = value;
+        data[i + 1] = value;
+        data[i + 2] = value;
+        data[i + 3] = 255;
+
+        inverseData[i] = invValue;
+        inverseData[i + 1] = invValue;
+        inverseData[i + 2] = invValue;
+        inverseData[i + 3] = 255;
+      }
+
+      maskCtx.putImageData(imageData, 0, 0);
+      inverseCtx.putImageData(new ImageData(inverseData, width, height), 0, 0);
+
+      if (!spotMaskRef.current) {
+        spotMaskRef.current = new THREE.CanvasTexture(maskCanvas);
+        spotMaskRef.current.colorSpace = THREE.NoColorSpace;
+        spotMaskRef.current.flipY = false;
+        spotMaskRef.current.minFilter = THREE.LinearFilter;
+        spotMaskRef.current.magFilter = THREE.LinearFilter;
+        spotMaskRef.current.wrapS = THREE.ClampToEdgeWrapping;
+        spotMaskRef.current.wrapT = THREE.ClampToEdgeWrapping;
+      } else {
+        spotMaskRef.current.image = maskCanvas;
+      }
+
+      if (!spotInverseMaskRef.current) {
+        spotInverseMaskRef.current = new THREE.CanvasTexture(inverseCanvas);
+        spotInverseMaskRef.current.colorSpace = THREE.NoColorSpace;
+        spotInverseMaskRef.current.flipY = false;
+        spotInverseMaskRef.current.minFilter = THREE.LinearFilter;
+        spotInverseMaskRef.current.magFilter = THREE.LinearFilter;
+        spotInverseMaskRef.current.wrapS = THREE.ClampToEdgeWrapping;
+        spotInverseMaskRef.current.wrapT = THREE.ClampToEdgeWrapping;
+      } else {
+        spotInverseMaskRef.current.image = inverseCanvas;
+      }
+
+      spotMaskRef.current.needsUpdate = true;
+      spotInverseMaskRef.current.needsUpdate = true;
+    },
+    [],
+  );
+
   const lastCapTargetLogRef = useRef<string>("");
 
   useEffect(() => {
@@ -1175,6 +1289,70 @@ function Model({
 
   useEffect(() => {
     if (!targetMesh) return;
+    const shell = targetMesh.children.find((c) => c.name === "DecalShell") as
+      | THREE.Mesh
+      | undefined;
+    if (!shell || !shell.material) return;
+
+    const mat = shell.material as THREE.MeshPhysicalMaterial;
+    const hasSpotGloss =
+      customization.labelFinish.finishes.includes("Spot Gloss");
+    const hasSpotFoil =
+      customization.labelFinish.extraFinishes.includes("Spot Foil");
+    const hasRaisedUV =
+      customization.labelFinish.extraFinishes.includes("3D Raised UV");
+
+    if (!textureCanvas || (!hasSpotGloss && !hasSpotFoil && !hasRaisedUV)) {
+      mat.clearcoatMap = null;
+      mat.metalnessMap = null;
+      mat.roughnessMap = null;
+      mat.bumpMap = null;
+      mat.bumpScale = 0;
+      mat.needsUpdate = true;
+      return;
+    }
+
+    updateSpotMaskTextures(textureCanvas);
+    const spotMask = spotMaskRef.current ?? null;
+    const spotInverse = spotInverseMaskRef.current ?? null;
+
+    if (hasSpotGloss) {
+      mat.clearcoat = Math.max(mat.clearcoat ?? 0, 0.9);
+      mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.2, 0.15);
+      mat.clearcoatMap = spotMask;
+    } else {
+      mat.clearcoatMap = null;
+    }
+
+    if (hasSpotFoil) {
+      mat.metalness = Math.max(mat.metalness ?? 0, 0.9);
+      mat.metalnessMap = spotMask;
+      mat.roughnessMap = spotInverse;
+      mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.2);
+    } else {
+      mat.metalnessMap = null;
+      mat.roughnessMap = null;
+    }
+
+    if (hasRaisedUV) {
+      mat.bumpMap = spotMask;
+      mat.bumpScale = 0.06;
+    } else {
+      mat.bumpMap = null;
+      mat.bumpScale = 0;
+    }
+
+    mat.needsUpdate = true;
+  }, [
+    targetMesh,
+    textureCanvas,
+    customization.labelFinish.finishes,
+    customization.labelFinish.extraFinishes,
+    updateSpotMaskTextures,
+  ]);
+
+  useEffect(() => {
+    if (!targetMesh) return;
 
     const shell = targetMesh.children.find((c) => c.name === "DecalShell") as
       | THREE.Mesh
@@ -1185,13 +1363,23 @@ function Model({
     const finishProps = getLabelFinishMaterialProps(
       customization.labelFinish.finishes,
     );
-    mat.roughness = finishProps.roughness;
-    mat.metalness = finishProps.metalness;
-    mat.clearcoat = finishProps.clearcoat;
-    mat.clearcoatRoughness = finishProps.clearcoatRoughness;
-    mat.envMapIntensity = finishProps.envMapIntensity;
+    const stickerProps =
+      STICKER_MATERIAL_PRESETS[customization.labelFinish.stickerMaterial] ??
+      null;
+
+    mat.roughness = stickerProps?.roughness ?? finishProps.roughness;
+    mat.metalness = stickerProps?.metalness ?? finishProps.metalness;
+    mat.clearcoat = stickerProps?.clearcoat ?? finishProps.clearcoat;
+    mat.clearcoatRoughness =
+      stickerProps?.clearcoatRoughness ?? finishProps.clearcoatRoughness;
+    mat.envMapIntensity =
+      stickerProps?.envMapIntensity ?? finishProps.envMapIntensity;
     mat.needsUpdate = true;
-  }, [customization.labelFinish.finishes, targetMesh]);
+  }, [
+    customization.labelFinish.finishes,
+    customization.labelFinish.stickerMaterial,
+    targetMesh,
+  ]);
 
   // Helper to extract UV wireframe (Outline/Dieline only)
   const extractUVMap = (mesh: THREE.Mesh): string | null => {
@@ -4117,56 +4305,62 @@ export default function ProductCustomizer() {
                 </h4>
                 <div className="rounded-lg border border-gray-100 bg-white p-2">
                   <div className="grid grid-cols-3 gap-2">
-                    {["Holographic", "Silver", "White", "Vinyl", "Clear"].map(
-                      (material) => (
-                        <label
-                          key={material}
-                          className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 transition-colors hover:bg-gray-50"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={
-                              customization.labelFinish.stickerMaterial ===
-                              material
+                    {[
+                      "Holographic",
+                      "Silver",
+                      "White",
+                      "Vinyl",
+                      "Clear",
+                      "Paper",
+                      "Matte",
+                    ].map((material) => (
+                      <label
+                        key={material}
+                        className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 transition-colors hover:bg-gray-50"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={
+                            customization.labelFinish.stickerMaterial ===
+                            material
+                          }
+                          onChange={(e) => {
+                            // Allow unchecking to clear selection, or behave like radio
+                            if (e.target.checked) {
+                              updateCustomization(
+                                {
+                                  labelFinish: {
+                                    ...customization.labelFinish,
+                                    stickerMaterial: material,
+                                  },
+                                },
+                                {
+                                  activateOverride:
+                                    isGlobalMaterialOverrideActive,
+                                },
+                              );
+                            } else {
+                              updateCustomization(
+                                {
+                                  labelFinish: {
+                                    ...customization.labelFinish,
+                                    stickerMaterial: "", // Or default?
+                                  },
+                                },
+                                {
+                                  activateOverride:
+                                    isGlobalMaterialOverrideActive,
+                                },
+                              );
                             }
-                            onChange={(e) => {
-                              // Allow unchecking to clear selection, or behave like radio
-                              if (e.target.checked) {
-                                updateCustomization(
-                                  {
-                                    labelFinish: {
-                                      ...customization.labelFinish,
-                                      stickerMaterial: material,
-                                    },
-                                  },
-                                  {
-                                    activateOverride:
-                                      isGlobalMaterialOverrideActive,
-                                  },
-                                );
-                              } else {
-                                updateCustomization(
-                                  {
-                                    labelFinish: {
-                                      ...customization.labelFinish,
-                                      stickerMaterial: "", // Or default?
-                                    },
-                                  },
-                                  {
-                                    activateOverride:
-                                      isGlobalMaterialOverrideActive,
-                                  },
-                                );
-                              }
-                            }}
-                            className="h-3.5 w-3.5 rounded border-gray-300 text-black accent-black focus:ring-black"
-                          />
-                          <span className="text-[11px] text-gray-700">
-                            {material}
-                          </span>
-                        </label>
-                      ),
-                    )}
+                          }}
+                          className="h-3.5 w-3.5 rounded border-gray-300 text-black accent-black focus:ring-black"
+                        />
+                        <span className="text-[11px] text-gray-700">
+                          {material}
+                        </span>
+                      </label>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -7227,44 +7421,49 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
               </h4>
               <div className="rounded-lg border border-gray-100 bg-white p-2">
                 <div className="grid grid-cols-2 gap-1">
-                  {["Holographic", "Silver", "White", "Vinyl", "Clear"].map(
-                    (material) => (
-                      <label
-                        key={material}
-                        className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 transition-colors hover:bg-gray-50"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={
-                            customization.labelFinish.stickerMaterial ===
-                            material
+                  {[
+                    "Holographic",
+                    "Silver",
+                    "White",
+                    "Vinyl",
+                    "Clear",
+                    "Paper",
+                    "Matte",
+                  ].map((material) => (
+                    <label
+                      key={material}
+                      className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 transition-colors hover:bg-gray-50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={
+                          customization.labelFinish.stickerMaterial === material
+                        }
+                        onChange={(e) => {
+                          // Allow unchecking to clear selection, or behave like radio
+                          if (e.target.checked) {
+                            updateCustomization({
+                              labelFinish: {
+                                ...customization.labelFinish,
+                                stickerMaterial: material,
+                              },
+                            });
+                          } else {
+                            updateCustomization({
+                              labelFinish: {
+                                ...customization.labelFinish,
+                                stickerMaterial: "", // Or default?
+                              },
+                            });
                           }
-                          onChange={(e) => {
-                            // Allow unchecking to clear selection, or behave like radio
-                            if (e.target.checked) {
-                              updateCustomization({
-                                labelFinish: {
-                                  ...customization.labelFinish,
-                                  stickerMaterial: material,
-                                },
-                              });
-                            } else {
-                              updateCustomization({
-                                labelFinish: {
-                                  ...customization.labelFinish,
-                                  stickerMaterial: "", // Or default?
-                                },
-                              });
-                            }
-                          }}
-                          className="h-3.5 w-3.5 rounded border-gray-300 text-black accent-black focus:ring-black"
-                        />
-                        <span className="text-[11px] text-gray-700">
-                          {material}
-                        </span>
-                      </label>
-                    ),
-                  )}
+                        }}
+                        className="h-3.5 w-3.5 rounded border-gray-300 text-black accent-black focus:ring-black"
+                      />
+                      <span className="text-[11px] text-gray-700">
+                        {material}
+                      </span>
+                    </label>
+                  ))}
                 </div>
               </div>
             </div>
