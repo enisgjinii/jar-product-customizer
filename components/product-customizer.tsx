@@ -2717,6 +2717,26 @@ export default function ProductCustomizer() {
   const [uvBounds, setUvBounds] = useState<UvBounds | null>(null);
   const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null);
   const [dielineEdgesUrl, setDielineEdgesUrl] = useState<string | null>(null);
+  const lastTargetSignatureRef = useRef<string>("");
+
+  const vectorsEqual = (a?: THREE.Vector3 | null, b?: THREE.Vector3 | null) => {
+    if (!a && !b) return true;
+    if (!a || !b) return false;
+    return a.x === b.x && a.y === b.y && a.z === b.z;
+  };
+
+  const uvBoundsEqual = (a?: UvBounds | null, b?: UvBounds | null) => {
+    if (!a && !b) return true;
+    if (!a || !b) return false;
+    return (
+      a.min[0] === b.min[0] &&
+      a.min[1] === b.min[1] &&
+      a.max[0] === b.max[0] &&
+      a.max[1] === b.max[1] &&
+      a.center[0] === b.center[0] &&
+      a.center[1] === b.center[1]
+    );
+  };
 
   // Reset UV-related state when swapping models so placeholder size recomputes per model
   useEffect(() => {
@@ -2834,19 +2854,41 @@ export default function ProductCustomizer() {
       if (data.modelUrl && data.modelUrl !== modelUrl) {
         return;
       }
-      console.log("[UV DEBUG] Target found", {
+      const signature = JSON.stringify({
         modelUrl,
-        uvMap: Boolean(data.uvMapUrl),
-        uvBounds: data.uvBounds,
         size: data.size,
+        uvBounds: data.uvBounds,
+        uvMap: Boolean(data.uvMapUrl),
+        dieline: Boolean(data.dielineEdgesUrl),
       });
-      setTargetDims({ center: data.center, size: data.size });
-      if (data.uvMapUrl) setUvOverlayUrl(data.uvMapUrl);
-      if (data.uvBounds) setUvBounds(data.uvBounds);
-      if (data.modelSize) setModelDims(data.modelSize);
-      if (data.dielineEdgesUrl) setDielineEdgesUrl(data.dielineEdgesUrl);
+
+      if (signature === lastTargetSignatureRef.current) {
+        return;
+      }
+      lastTargetSignatureRef.current = signature;
+
+      if (process.env.NEXT_PUBLIC_DEBUG_UV === "true") {
+        console.log("[UV DEBUG] Target found", {
+          modelUrl,
+          uvMap: Boolean(data.uvMapUrl),
+          uvBounds: data.uvBounds,
+          size: data.size,
+        });
+      }
+
+      if (!vectorsEqual(targetDims?.size, data.size)) {
+        setTargetDims({ center: data.center, size: data.size });
+      }
+      if (data.uvMapUrl && uvOverlayUrl !== data.uvMapUrl)
+        setUvOverlayUrl(data.uvMapUrl);
+      if (data.uvBounds && !uvBoundsEqual(uvBounds, data.uvBounds))
+        setUvBounds(data.uvBounds);
+      if (data.modelSize && !vectorsEqual(modelDims, data.modelSize))
+        setModelDims(data.modelSize);
+      if (data.dielineEdgesUrl && dielineEdgesUrl !== data.dielineEdgesUrl)
+        setDielineEdgesUrl(data.dielineEdgesUrl);
     },
-    [modelUrl],
+    [modelUrl, targetDims, uvOverlayUrl, uvBounds, modelDims, dielineEdgesUrl],
   );
 
   const defaultLayerCenter = useMemo(() => {

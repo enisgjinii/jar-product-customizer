@@ -358,34 +358,22 @@ export const TextureEditor = forwardRef<
         };
       };
 
+      const fromTarget = computeFromTargetSize();
+      if (fromTarget) return `${fromTarget.w} x ${fromTarget.h} px`;
+
       if (uvBounds) {
         const uvW = Math.max(0, uvBounds.max[0] - uvBounds.min[0]);
         const uvH = Math.max(0, uvBounds.max[1] - uvBounds.min[1]);
         const areaW = Math.round(uvW * width);
         const areaH = Math.round(uvH * height);
-        const fromTarget = computeFromTargetSize();
-        if (uvW >= 0.98 && uvH >= 0.98) {
-          if (fromTarget) return `${fromTarget.w} x ${fromTarget.h} px`;
-          if (areaW > 0 && areaH > 0) return `${areaW} x ${areaH} px`;
-        }
-
-        const isSignificantlySmaller = uvW < 0.98 || uvH < 0.98;
-        if (isSignificantlySmaller && areaW > 0 && areaH > 0) {
-          return `${areaW} x ${areaH} px`;
-        }
-
-        if (fromTarget) return `${fromTarget.w} x ${fromTarget.h} px`;
         if (areaW > 0 && areaH > 0) return `${areaW} x ${areaH} px`;
       }
-
-      const fromTargetFallback = computeFromTargetSize();
-      if (fromTargetFallback)
-        return `${fromTargetFallback.w} x ${fromTargetFallback.h} px`;
 
       return `${width} x ${height} px`;
     }, [uvBounds, targetSize, width, height]);
 
     useEffect(() => {
+      if (process.env.NEXT_PUBLIC_DEBUG_UV !== "true") return;
       console.log("[UV DEBUG] Placeholder computed", {
         placeholderSizeText,
         uvBounds,
