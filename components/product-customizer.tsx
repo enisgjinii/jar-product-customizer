@@ -1916,11 +1916,11 @@ function Scene({
       const controls = controlsRef.current;
       switch (zoomAction.type) {
         case "in":
-          controls.dollyIn(1.2);
+          controls.dollyOut(1.2);
           controls.update();
           break;
         case "out":
-          controls.dollyOut(1.2);
+          controls.dollyIn(1.2);
           controls.update();
           break;
         case "reset":
@@ -2236,6 +2236,22 @@ export default function ProductCustomizer() {
         modelNameFallbackTextColor ?? "#000000",
       ),
     [targetEffectiveColor, modelNameFallbackTextColor],
+  );
+
+  const mainWatermarkLogo = useMemo(
+    () =>
+      mainAutoTextColor.toLowerCase() === "#ffffff"
+        ? "/PackTHC Logo - WHITE.png"
+        : "/PackTHC Logo - DARK.png",
+    [mainAutoTextColor],
+  );
+
+  const capWatermarkLogo = useMemo(
+    () =>
+      capAutoTextColor.toLowerCase() === "#ffffff"
+        ? "/PackTHC Logo - WHITE.png"
+        : "/PackTHC Logo - DARK.png",
+    [capAutoTextColor],
   );
 
   const textureEditorRef = useRef<any>(null);
@@ -6652,7 +6668,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                           })()}
                           showWatermarkOverlay={showWatermarkOverlay}
                           placeholderTextColor={mainAutoTextColor}
-                          watermarkUrl="/PackTHC Logo.png"
+                          watermarkUrl={mainWatermarkLogo}
                           watermarkOpacity={0.25}
                           stickerMaterial={
                             customization.labelFinish.stickerMaterial
@@ -6906,7 +6922,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             }
                             showWatermarkOverlay={capShowWatermarkOverlay}
                             placeholderTextColor={capAutoTextColor}
-                            watermarkUrl="/PackTHC Logo.png"
+                            watermarkUrl={capWatermarkLogo}
                             watermarkOpacity={0.25}
                             stickerMaterial={
                               customization.labelFinish.stickerMaterial
@@ -7354,6 +7370,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
           uvOverlayUrl={uvOverlayUrl || undefined}
           showWatermarkOverlay={showWatermarkOverlay}
           placeholderTextColor={mainAutoTextColor}
+          watermarkUrl={mainWatermarkLogo}
           uvBounds={uvBounds}
           targetSize={(() => {
             const size = targetDims?.size ?? modelDims;
