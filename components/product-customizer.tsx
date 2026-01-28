@@ -936,6 +936,117 @@ function Model({
     }
   }, [capMesh, capTextureCanvas]);
 
+  const applyPlanarUV = useCallback((geometry: THREE.BufferGeometry) => {
+    if (!geometry.attributes.position) return;
+    geometry.computeBoundingBox();
+    const box = geometry.boundingBox;
+    if (!box) return;
+
+    const positions = geometry.attributes.position as THREE.BufferAttribute;
+    const count = positions.count;
+    const uvArray = new Float32Array(count * 2);
+    const spanX = Math.max(1e-5, box.max.x - box.min.x);
+    const spanZ = Math.max(1e-5, box.max.z - box.min.z);
+
+    for (let i = 0; i < count; i++) {
+      const x = positions.getX(i);
+      const z = positions.getZ(i);
+      uvArray[i * 2] = (x - box.min.x) / spanX;
+      uvArray[i * 2 + 1] = 1 - (z - box.min.z) / spanZ; // Flip V to match canvas
+    }
+
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uvArray, 2));
+    geometry.attributes.uv.needsUpdate = true;
+  }, []);
+
+  const applyPlanarUVAuto = (geometry: THREE.BufferGeometry) => {
+    if (!geometry.attributes.position) return;
+    geometry.computeBoundingBox();
+    const box = geometry.boundingBox;
+    if (!box) return;
+
+    const span = new THREE.Vector3();
+    box.getSize(span);
+    const axes = [span.x, span.y, span.z];
+    const normalAxis = axes.indexOf(Math.min(...axes));
+    const axisA = (normalAxis + 1) % 3;
+    const axisB = (normalAxis + 2) % 3;
+
+    const positions = geometry.attributes.position as THREE.BufferAttribute;
+    const count = positions.count;
+    const uvArray = new Float32Array(count * 2);
+
+    const minA = [box.min.x, box.min.y, box.min.z][axisA];
+    const minB = [box.min.x, box.min.y, box.min.z][axisB];
+    const maxA = [box.max.x, box.max.y, box.max.z][axisA];
+    const maxB = [box.max.x, box.max.y, box.max.z][axisB];
+    const spanA = Math.max(1e-5, maxA - minA);
+    const spanB = Math.max(1e-5, maxB - minB);
+
+    for (let i = 0; i < count; i++) {
+      const x = positions.getX(i);
+      const y = positions.getY(i);
+      const z = positions.getZ(i);
+      const coords = [x, y, z];
+      const a = coords[axisA];
+      const b = coords[axisB];
+      uvArray[i * 2] = (a - minA) / spanA;
+      uvArray[i * 2 + 1] = 1 - (b - minB) / spanB;
+    }
+
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uvArray, 2));
+    geometry.attributes.uv.needsUpdate = true;
+  };
+
+  const ensureGeometryUVs = useCallback(
+    (geometry: THREE.BufferGeometry) => {
+      if (geometry.attributes.uv) return;
+      applyPlanarUV(geometry);
+    },
+    [applyPlanarUV],
+  );
+
+  const computeUvBounds = (mesh: THREE.Mesh): UvBounds | null => {
+    const uvs = mesh.geometry?.attributes?.uv as
+      | THREE.BufferAttribute
+      | undefined;
+    if (!uvs) return null;
+
+    let minU = Infinity;
+    let minV = Infinity;
+    let maxU = -Infinity;
+    let maxV = -Infinity;
+
+    for (let i = 0; i < uvs.count; i++) {
+      const u = uvs.getX(i);
+      const v = uvs.getY(i);
+      if (u < minU) minU = u;
+      if (v < minV) minV = v;
+      if (u > maxU) maxU = u;
+      if (v > maxV) maxV = v;
+    }
+
+    if (
+      !Number.isFinite(minU) ||
+      !Number.isFinite(minV) ||
+      !Number.isFinite(maxU) ||
+      !Number.isFinite(maxV)
+    )
+      return null;
+
+    // Clamp to [0,1] just in case the model has slightly out-of-range UVs
+    minU = Math.max(0, Math.min(1, minU));
+    minV = Math.max(0, Math.min(1, minV));
+    maxU = Math.max(0, Math.min(1, maxU));
+    maxV = Math.max(0, Math.min(1, maxV));
+
+    return {
+      min: [minU, minV],
+      max: [maxU, maxV],
+      center: [(minU + maxU) / 2, (minV + maxV) / 2],
+    };
+  };
+
   const lastCapTargetLogRef = useRef<string>("");
 
   useEffect(() => {
@@ -1034,7 +1145,7 @@ function Model({
         }
       }
     };
-  }, [targetMesh]);
+  }, [targetMesh, ensureGeometryUVs]);
 
   // Split Effect: Texture Update (Dynamic)
   useEffect(() => {
@@ -1145,114 +1256,6 @@ function Model({
     }
     ctx.stroke();
     return canvas.toDataURL();
-  };
-
-  const applyPlanarUV = (geometry: THREE.BufferGeometry) => {
-    if (!geometry.attributes.position) return;
-    geometry.computeBoundingBox();
-    const box = geometry.boundingBox;
-    if (!box) return;
-
-    const positions = geometry.attributes.position as THREE.BufferAttribute;
-    const count = positions.count;
-    const uvArray = new Float32Array(count * 2);
-    const spanX = Math.max(1e-5, box.max.x - box.min.x);
-    const spanZ = Math.max(1e-5, box.max.z - box.min.z);
-
-    for (let i = 0; i < count; i++) {
-      const x = positions.getX(i);
-      const z = positions.getZ(i);
-      uvArray[i * 2] = (x - box.min.x) / spanX;
-      uvArray[i * 2 + 1] = 1 - (z - box.min.z) / spanZ; // Flip V to match canvas
-    }
-
-    geometry.setAttribute("uv", new THREE.BufferAttribute(uvArray, 2));
-    geometry.attributes.uv.needsUpdate = true;
-  };
-
-  const applyPlanarUVAuto = (geometry: THREE.BufferGeometry) => {
-    if (!geometry.attributes.position) return;
-    geometry.computeBoundingBox();
-    const box = geometry.boundingBox;
-    if (!box) return;
-
-    const span = new THREE.Vector3();
-    box.getSize(span);
-    const axes = [span.x, span.y, span.z];
-    const normalAxis = axes.indexOf(Math.min(...axes));
-    const axisA = (normalAxis + 1) % 3;
-    const axisB = (normalAxis + 2) % 3;
-
-    const positions = geometry.attributes.position as THREE.BufferAttribute;
-    const count = positions.count;
-    const uvArray = new Float32Array(count * 2);
-
-    const minA = [box.min.x, box.min.y, box.min.z][axisA];
-    const minB = [box.min.x, box.min.y, box.min.z][axisB];
-    const maxA = [box.max.x, box.max.y, box.max.z][axisA];
-    const maxB = [box.max.x, box.max.y, box.max.z][axisB];
-    const spanA = Math.max(1e-5, maxA - minA);
-    const spanB = Math.max(1e-5, maxB - minB);
-
-    for (let i = 0; i < count; i++) {
-      const x = positions.getX(i);
-      const y = positions.getY(i);
-      const z = positions.getZ(i);
-      const coords = [x, y, z];
-      const a = coords[axisA];
-      const b = coords[axisB];
-      uvArray[i * 2] = (a - minA) / spanA;
-      uvArray[i * 2 + 1] = 1 - (b - minB) / spanB;
-    }
-
-    geometry.setAttribute("uv", new THREE.BufferAttribute(uvArray, 2));
-    geometry.attributes.uv.needsUpdate = true;
-  };
-
-  const ensureGeometryUVs = (geometry: THREE.BufferGeometry) => {
-    if (geometry.attributes.uv) return;
-    applyPlanarUV(geometry);
-  };
-
-  const computeUvBounds = (mesh: THREE.Mesh): UvBounds | null => {
-    const uvs = mesh.geometry?.attributes?.uv as
-      | THREE.BufferAttribute
-      | undefined;
-    if (!uvs) return null;
-
-    let minU = Infinity;
-    let minV = Infinity;
-    let maxU = -Infinity;
-    let maxV = -Infinity;
-
-    for (let i = 0; i < uvs.count; i++) {
-      const u = uvs.getX(i);
-      const v = uvs.getY(i);
-      if (u < minU) minU = u;
-      if (v < minV) minV = v;
-      if (u > maxU) maxU = u;
-      if (v > maxV) maxV = v;
-    }
-
-    if (
-      !Number.isFinite(minU) ||
-      !Number.isFinite(minV) ||
-      !Number.isFinite(maxU) ||
-      !Number.isFinite(maxV)
-    )
-      return null;
-
-    // Clamp to [0,1] just in case the model has slightly out-of-range UVs
-    minU = Math.max(0, Math.min(1, minU));
-    minV = Math.max(0, Math.min(1, minV));
-    maxU = Math.max(0, Math.min(1, maxU));
-    maxV = Math.max(0, Math.min(1, maxV));
-
-    return {
-      min: [minU, minV],
-      max: [maxU, maxV],
-      center: [(minU + maxU) / 2, (minV + maxV) / 2],
-    };
   };
 
   const generateDielineEdges = (mesh: THREE.Mesh, size: number = 1024) => {
@@ -1642,7 +1645,14 @@ function Model({
         });
       }
     }
-  }, [targetMesh, onTargetFound, originalSize, getMeshColorHex, modelUrl]);
+  }, [
+    targetMesh,
+    onTargetFound,
+    originalSize,
+    getMeshColorHex,
+    modelUrl,
+    ensureGeometryUVs,
+  ]);
 
   const handlePointerMissed = useCallback(
     (e: any) => {
@@ -1693,7 +1703,7 @@ function CameraController({ modelUrl }: { modelUrl: string }) {
 }
 
 // AutoResize keeps the WebGL canvas sized to its parent element using ResizeObserver.
-function AutoResize() {
+function AutoResize({ dpr }: { dpr?: number }) {
   const { gl, camera } = useThree();
 
   useEffect(() => {
@@ -1716,10 +1726,10 @@ function AutoResize() {
     const resize = (width: number, height: number) => {
       const w = Math.max(1, Math.floor(width));
       const h = Math.max(1, Math.floor(height));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const effectiveDpr = Math.min(dpr ?? (window.devicePixelRatio || 1), 2);
 
       // Keep GL sized to container
-      gl.setPixelRatio(dpr);
+      gl.setPixelRatio(effectiveDpr);
       gl.setSize(w, h, false);
 
       // Also explicitly set the wrapper size in pixels to avoid it staying at a previous small height
@@ -1780,7 +1790,7 @@ function AutoResize() {
       window.removeEventListener("resize", handleWindow);
       document.removeEventListener("visibilitychange", handleWindow);
     };
-  }, [gl, camera]);
+  }, [gl, camera, dpr]);
 
   return null;
 }
@@ -2154,6 +2164,7 @@ export default function ProductCustomizer() {
     type: "in" | "out" | "reset";
     timestamp: number;
   } | null>(null);
+  const [renderDpr, setRenderDpr] = useState(1.25);
 
   // Top Cap Customization State
   const [hasCap, setHasCap] = useState(false);
@@ -3143,7 +3154,7 @@ export default function ProductCustomizer() {
     } catch {
       setCapTexturePreviewUrl(null);
     }
-  }, [capTextureCanvas]);
+  }, [capTextureCanvas, capTexturePreviewUrl]);
 
   // Ensure the cap gets a placeholder watermark texture when detected
   useEffect(() => {
@@ -3404,7 +3415,7 @@ export default function ProductCustomizer() {
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
     setSelectedLayerId(id);
     // setShowWatermarkOverlay(false);
-  }, [defaultLayerCenter, uvBounds, clampLayerPosition, mainAutoTextColor]);
+  }, [defaultLayerCenter, clampLayerPosition, mainAutoTextColor]);
 
   const handleAddTextRequest = useCallback(() => {
     if (!hasCap && layerPlacementMode === "cap") {
@@ -5616,18 +5627,19 @@ export default function ProductCustomizer() {
       <div className="relative h-full w-full">
         <Canvas
           className="absolute inset-0 h-full w-full"
-          shadows="soft"
+          shadows={isRecording ? "soft" : false}
           flat
           gl={{
-            preserveDrawingBuffer: true,
+            preserveDrawingBuffer: isRecording,
             powerPreference: "high-performance",
-            antialias: true,
+            antialias: isRecording,
+            precision: "mediump",
             stencil: false,
             depth: true,
             alpha: true,
             failIfMajorPerformanceCaveat: false,
           }}
-          dpr={[1, 1.5]}
+          dpr={renderDpr}
           frameloop={isRecording || autoRotate ? "always" : "demand"}
           performance={{ min: 0.5, max: 1, debounce: 200 }}
           onCreated={({ gl }) => {
@@ -5656,7 +5668,12 @@ export default function ProductCustomizer() {
             });
           }}
         >
-          <AutoResize />
+          <PerformanceMonitor
+            onDecline={() => setRenderDpr(1)}
+            onIncline={() => setRenderDpr(1.5)}
+            onFallback={() => setRenderDpr(1)}
+          />
+          <AutoResize dpr={renderDpr} />
           <ThemeBackground
             backgroundSettings={backgroundSettings}
             isRecording={isRecording}
@@ -7034,10 +7051,13 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             Cap Texture Preview
                           </p>
                           {capTexturePreviewUrl ? (
-                            <img
+                            <NextImage
                               src={capTexturePreviewUrl}
                               alt="Cap texture preview"
+                              width={96}
+                              height={96}
                               className="mt-2 h-24 w-24 rounded border border-indigo-100 object-contain"
+                              unoptimized
                             />
                           ) : (
                             <p className="mt-2 text-[10px] text-indigo-400">
