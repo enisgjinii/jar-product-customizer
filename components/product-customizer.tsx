@@ -579,8 +579,7 @@ function Model({
     onMeshesReady?.(meshInfos);
   }, [normalizedScene, onMeshesReady, preserveAuthoredShading]);
 
-  // Update colors and material properties when customization changes
-  useEffect(() => {
+  const applyMeshMaterialOverrides = useCallback(() => {
     Object.values(meshes).forEach((mesh) => {
       if (!mesh.material || Array.isArray(mesh.material)) return;
       const mat = mesh.material as THREE.MeshStandardMaterial;
@@ -621,18 +620,30 @@ function Model({
       }
     });
   }, [
+    meshes,
+    meshColorOverrides,
     customization.color,
     customization.roughness,
     customization.metalness,
-    meshes,
-    meshColorOverrides,
     globalMaterialOverride,
     preserveAuthoredShading,
   ]);
 
+  // Update colors and material properties when customization changes
+  useEffect(() => {
+    applyMeshMaterialOverrides();
+  }, [applyMeshMaterialOverrides]);
+
   const isCapMeshName = useCallback((name?: string) => {
     const n = (name ?? "").toLowerCase().trim();
-    return n === "circle001" || n === "circle.001"; // Handle both naming conventions
+    // More forgiving: allow common cap/top variants
+    return (
+      n === "circle001" ||
+      n === "circle.001" ||
+      n === "circle 001" ||
+      n.includes("cap") ||
+      n.includes("top")
+    );
   }, []);
 
   // Determine target mesh (Plane or largest)
@@ -799,17 +810,17 @@ function Model({
     if (existingShell) return;
 
     const shellGeometry = capMesh.geometry.clone();
-    applyPlanarUV(shellGeometry);
+    applyPlanarUVAuto(shellGeometry);
 
     const shell = new THREE.Mesh(
       shellGeometry,
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshBasicMaterial({
         transparent: true,
         depthWrite: false,
+        depthTest: false,
         polygonOffset: true,
         polygonOffsetFactor: -1,
-        roughness: 0.5,
-        metalness: 0,
+        color: new THREE.Color("#ffffff"),
       }),
     );
     shell.name = "CapShell";
@@ -822,7 +833,7 @@ function Model({
         capMesh.remove(shell);
         shell.geometry.dispose();
         if (shell.material) {
-          const m = shell.material as THREE.MeshPhysicalMaterial;
+          const m = shell.material as THREE.MeshBasicMaterial;
           if (m.map) m.map.dispose();
           m.dispose();
         }
@@ -830,15 +841,20 @@ function Model({
     };
   }, [capMesh]);
 
+  const lastCapTextureLogRef = useRef<string>("");
+
   // Cap Texture Update
   useEffect(() => {
     if (!capMesh || !capTextureCanvas) return;
 
     const applyMap = (mat: THREE.Material) => {
-      const targetMat = mat as THREE.MeshPhysicalMaterial;
+      const targetMat = mat as THREE.MeshBasicMaterial;
       targetMat.transparent = true;
       targetMat.opacity = 1;
       targetMat.side = THREE.DoubleSide;
+      targetMat.toneMapped = false;
+      targetMat.depthTest = false;
+      targetMat.depthWrite = false;
       targetMat.color = new THREE.Color("#ffffff");
       if (!targetMat.map) {
         targetMat.map = new THREE.CanvasTexture(capTextureCanvas);
@@ -855,6 +871,19 @@ function Model({
       targetMat.map.needsUpdate = true;
       targetMat.needsUpdate = true;
     };
+
+    const logSig = `${capMesh.uuid}-${capTextureCanvas.width}x${capTextureCanvas.height}`;
+    if (lastCapTextureLogRef.current !== logSig) {
+      lastCapTextureLogRef.current = logSig;
+      console.log("[CAP] Applying cap texture", {
+        mesh: capMesh.name,
+        hasShell: Boolean(capMesh.children.find((c) => c.name === "CapShell")),
+        canvasSize: {
+          w: capTextureCanvas.width,
+          h: capTextureCanvas.height,
+        },
+      });
+    }
 
     const shell = capMesh.children.find(
       (c) => c.name === "CapShell",
@@ -875,6 +904,8 @@ function Model({
     }
   }, [capMesh, capTextureCanvas]);
 
+  const lastCapTargetLogRef = useRef<string>("");
+
   useEffect(() => {
     if (!capMesh) return;
 
@@ -891,7 +922,7 @@ function Model({
     if (capMesh.userData.uvBounds === undefined) {
       try {
         const tempGeometry = capMesh.geometry.clone();
-        applyPlanarUV(tempGeometry);
+        applyPlanarUVAuto(tempGeometry);
         const tempMesh = new THREE.Mesh(tempGeometry, undefined as any);
         capMesh.userData.uvBounds = computeUvBounds(tempMesh);
         tempGeometry.dispose();
@@ -899,6 +930,23 @@ function Model({
         capMesh.userData.uvBounds = null;
       }
     }
+
+    const logSig = JSON.stringify({
+      modelUrl,
+      uvBounds: capMesh.userData.uvBounds,
+      size: size ? { x: size.x, y: size.y, z: size.z } : null,
+    });
+    if (lastCapTargetLogRef.current !== logSig) {
+      lastCapTargetLogRef.current = logSig;
+      console.log("[CAP] Cap target found", {
+        name: capMesh.name,
+        uvBounds: capMesh.userData.uvBounds,
+        size,
+        center,
+        modelUrl,
+      });
+    }
+
     onCapTargetFound?.({
       uvBounds: capMesh.userData.uvBounds ?? undefined,
       size,
@@ -1081,6 +1129,45 @@ function Model({
       const z = positions.getZ(i);
       uvArray[i * 2] = (x - box.min.x) / spanX;
       uvArray[i * 2 + 1] = 1 - (z - box.min.z) / spanZ; // Flip V to match canvas
+    }
+
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uvArray, 2));
+    geometry.attributes.uv.needsUpdate = true;
+  };
+
+  const applyPlanarUVAuto = (geometry: THREE.BufferGeometry) => {
+    if (!geometry.attributes.position) return;
+    geometry.computeBoundingBox();
+    const box = geometry.boundingBox;
+    if (!box) return;
+
+    const span = new THREE.Vector3();
+    box.getSize(span);
+    const axes = [span.x, span.y, span.z];
+    const normalAxis = axes.indexOf(Math.min(...axes));
+    const axisA = (normalAxis + 1) % 3;
+    const axisB = (normalAxis + 2) % 3;
+
+    const positions = geometry.attributes.position as THREE.BufferAttribute;
+    const count = positions.count;
+    const uvArray = new Float32Array(count * 2);
+
+    const minA = [box.min.x, box.min.y, box.min.z][axisA];
+    const minB = [box.min.x, box.min.y, box.min.z][axisB];
+    const maxA = [box.max.x, box.max.y, box.max.z][axisA];
+    const maxB = [box.max.x, box.max.y, box.max.z][axisB];
+    const spanA = Math.max(1e-5, maxA - minA);
+    const spanB = Math.max(1e-5, maxB - minB);
+
+    for (let i = 0; i < count; i++) {
+      const x = positions.getX(i);
+      const y = positions.getY(i);
+      const z = positions.getZ(i);
+      const coords = [x, y, z];
+      const a = coords[axisA];
+      const b = coords[axisB];
+      uvArray[i * 2] = (a - minA) / spanA;
+      uvArray[i * 2 + 1] = 1 - (b - minB) / spanB;
     }
 
     geometry.setAttribute("uv", new THREE.BufferAttribute(uvArray, 2));
@@ -2028,6 +2115,9 @@ export default function ProductCustomizer() {
   );
   const [capTextureCanvas, setCapTextureCanvas] =
     useState<HTMLCanvasElement | null>(null);
+  const [capTexturePreviewUrl, setCapTexturePreviewUrl] = useState<
+    string | null
+  >(null);
   const [capShowWatermarkOverlay, setCapShowWatermarkOverlay] = useState(true);
   const [layerPlacementMode, setLayerPlacementMode] = useState<
     "ask" | "main" | "cap"
@@ -2040,6 +2130,7 @@ export default function ProductCustomizer() {
 
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
+  const lastCapTargetSignatureRef = useRef<string>("");
   const mainImageInputRef = useRef<HTMLInputElement | null>(null);
   const capImageInputRef = useRef<HTMLInputElement | null>(null);
   const [placementPrompt, setPlacementPrompt] = useState<{
@@ -2047,29 +2138,136 @@ export default function ProductCustomizer() {
   } | null>(null);
 
   // Layer Management for Cap
+  const getCapPlacement = useCallback(() => {
+    if (capUvBounds) {
+      const width = (capUvBounds.max[0] - capUvBounds.min[0]) * 512;
+      const height = (capUvBounds.max[1] - capUvBounds.min[1]) * 512;
+      const minSize = 256;
+      return {
+        x: capUvBounds.center[0] * 512,
+        y: (1 - capUvBounds.center[1]) * 512,
+        width: Math.max(minSize, width),
+        height: Math.max(minSize, height),
+      };
+    }
+    return { x: 256, y: 256, width: 512, height: 512 };
+  }, [capUvBounds]);
+
   const addCapTextLayer = useCallback(() => {
-    const center = capUvBounds
-      ? {
-          x: capUvBounds.center[0] * 512,
-          y: (1 - capUvBounds.center[1]) * 512,
-        }
-      : { x: 256, y: 256 };
+    const placement = getCapPlacement();
+    const fitScale = Math.max(
+      0.8,
+      Math.min(1.5, Math.min(placement.width, placement.height) / 320),
+    );
+
     const newLayer: DesignLayer = {
       id: crypto.randomUUID(),
       type: "text",
       content: "CAP TEXT",
-      x: center.x,
-      y: center.y,
+      x: placement.x,
+      y: placement.y,
       rotation: 0,
-      scale: 1,
+      scale: fitScale,
       color: "#000000",
       fontSize: 100,
       fontFamily: "Inter, sans-serif",
       visible: true,
     };
+    setCapShowWatermarkOverlay(false);
     setCapLayers((prev) => [...prev, newLayer]);
     setSelectedCapLayerId(newLayer.id);
-  }, [capUvBounds]);
+  }, [getCapPlacement]);
+
+  const createSolidCapDataUrl = useCallback((color: string) => {
+    const size = 512;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, size, size);
+    return canvas.toDataURL("image/png");
+  }, []);
+
+  const createDefaultCapCanvas = useCallback(
+    (options: { background: string; text: string; textColor: string }) => {
+      const size = 512;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+
+      ctx.fillStyle = options.background;
+      ctx.fillRect(0, 0, size, size);
+
+      ctx.fillStyle = options.textColor;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 140px Inter, sans-serif";
+      ctx.fillText(options.text, size / 2, size / 2);
+
+      return canvas;
+    },
+    [],
+  );
+
+  const renderCapLayersToCanvas = useCallback(async (layers: DesignLayer[]) => {
+    const size = 512;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    ctx.clearRect(0, 0, size, size);
+
+    const loadImage = (src: string) =>
+      new Promise<HTMLImageElement | null>((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+
+    for (const layer of layers) {
+      if (layer.visible === false) continue;
+      const x = layer.x ?? size / 2;
+      const y = layer.y ?? size / 2;
+      const rotation = ((layer.rotation ?? 0) * Math.PI) / 180;
+      const scale = layer.scale ?? 1;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+      ctx.scale(scale, scale);
+
+      if (layer.type === "image") {
+        const aspect = layer.imageAspect ?? 1;
+        const baseW = aspect >= 1 ? size / aspect : size;
+        const baseH = aspect >= 1 ? size : size * aspect;
+        const img = await loadImage(layer.content);
+        if (img) {
+          ctx.drawImage(img, -baseW / 2, -baseH / 2, baseW, baseH);
+        }
+      } else {
+        const fontSize = layer.fontSize ?? 100;
+        ctx.fillStyle = layer.color ?? "#000000";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = `bold ${fontSize}px ${
+          layer.fontFamily ?? "Inter, sans-serif"
+        }`;
+        ctx.fillText(layer.content ?? "", 0, 0);
+      }
+
+      ctx.restore();
+    }
+
+    return canvas;
+  }, []);
 
   const handleCapImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2079,23 +2277,24 @@ export default function ProductCustomizer() {
         const img = new Image();
         img.onload = () => {
           const aspect = img.width / img.height;
-          const center = capUvBounds
-            ? {
-                x: capUvBounds.center[0] * 512,
-                y: (1 - capUvBounds.center[1]) * 512,
-              }
-            : { x: 256, y: 256 };
+          const placement = getCapPlacement();
+          const baseW = aspect >= 1 ? 512 / aspect : 512;
+          const baseH = aspect >= 1 ? 512 : 512 * aspect;
+          const coverScale =
+            Math.min(placement.width / baseW, placement.height / baseH) * 0.95;
+          const scale = Math.max(0.6, Math.min(2.5, coverScale));
           const newLayer: DesignLayer = {
             id: crypto.randomUUID(),
             type: "image",
             content: event.target?.result as string,
-            x: center.x,
-            y: center.y,
+            x: placement.x,
+            y: placement.y,
             rotation: 0,
-            scale: 0.5,
+            scale,
             imageAspect: aspect,
             visible: true,
           };
+          setCapShowWatermarkOverlay(false);
           setCapLayers((prev) => [...prev, newLayer]);
           setSelectedCapLayerId(newLayer.id);
         };
@@ -2104,6 +2303,49 @@ export default function ProductCustomizer() {
       reader.readAsDataURL(file);
     }
   };
+
+  const handleCapTargetFound = useCallback(
+    (data: {
+      uvBounds?: UvBounds;
+      size?: THREE.Vector3;
+      center?: THREE.Vector3;
+      modelUrl?: string;
+    }) => {
+      if (data.modelUrl && data.modelUrl !== modelUrl) {
+        return;
+      }
+
+      const signature = JSON.stringify({
+        modelUrl: data.modelUrl ?? modelUrl,
+        uvBounds: data.uvBounds,
+        size: data.size
+          ? { x: data.size.x, y: data.size.y, z: data.size.z }
+          : null,
+      });
+
+      if (lastCapTargetSignatureRef.current === signature) {
+        return;
+      }
+      lastCapTargetSignatureRef.current = signature;
+
+      console.log("[CAP] Cap target found", {
+        modelUrl: data.modelUrl ?? modelUrl,
+        uvBounds: data.uvBounds,
+        size: data.size,
+      });
+
+      setCapUvBounds(data.uvBounds ?? null);
+      if (data.size) {
+        setCapTargetDims({
+          center: data.center ?? new THREE.Vector3(),
+          size: data.size,
+        });
+      } else {
+        setCapTargetDims(null);
+      }
+    },
+    [modelUrl],
+  );
 
   const updateCapLayer = (id: string, updates: Partial<DesignLayer>) => {
     setCapLayers((prev) =>
@@ -2677,6 +2919,120 @@ export default function ProductCustomizer() {
       setCapShowWatermarkOverlay(shouldShow);
     }
   }, [capLayers, capShowWatermarkOverlay]);
+
+  useEffect(() => {
+    if (!hasCap) return;
+    if (capLayers.length > 0) return;
+
+    const placement = getCapPlacement();
+    const bg = createSolidCapDataUrl("#ff0000");
+    if (!bg) return;
+
+    const backgroundLayer: DesignLayer = {
+      id: crypto.randomUUID(),
+      type: "image",
+      content: bg,
+      x: placement.x,
+      y: placement.y,
+      rotation: 0,
+      scale: Math.max(
+        1,
+        Math.min(3, Math.max(placement.width, placement.height) / 512),
+      ),
+      imageAspect: 1,
+      visible: true,
+      locked: true,
+      name: "Cap Background",
+    };
+
+    const textScale = Math.max(
+      0.8,
+      Math.min(1.5, Math.min(placement.width, placement.height) / 320),
+    );
+    const textLayer: DesignLayer = {
+      id: crypto.randomUUID(),
+      type: "text",
+      content: "TEST",
+      x: placement.x,
+      y: placement.y,
+      rotation: 0,
+      scale: textScale,
+      color: "#ffffff",
+      fontSize: 100,
+      fontFamily: "Inter, sans-serif",
+      visible: true,
+      name: "Cap Text",
+    };
+
+    const fallbackCanvas = createDefaultCapCanvas({
+      background: "#ff0000",
+      text: "TEST",
+      textColor: "#ffffff",
+    });
+
+    setCapShowWatermarkOverlay(false);
+    setCapLayers([backgroundLayer, textLayer]);
+    setSelectedCapLayerId(textLayer.id);
+    if (fallbackCanvas) {
+      setCapTextureCanvas(fallbackCanvas);
+      setCapTexturePreviewUrl(fallbackCanvas.toDataURL("image/png"));
+    }
+  }, [
+    hasCap,
+    capLayers.length,
+    createSolidCapDataUrl,
+    createDefaultCapCanvas,
+    getCapPlacement,
+  ]);
+
+  useEffect(() => {
+    if (selectedCapLayerId || capLayers.length === 0) return;
+    const preferred =
+      capLayers.find((layer) => layer.type === "text") ?? capLayers[0];
+    if (preferred) {
+      setSelectedCapLayerId(preferred.id);
+    }
+  }, [capLayers, selectedCapLayerId]);
+
+  // Ensure cap canvas stays synced to latest render to avoid missing textures
+  useEffect(() => {
+    if (!hasCap) return;
+    let cancelled = false;
+
+    const render = async () => {
+      const canvas = await renderCapLayersToCanvas(capLayers);
+      if (cancelled || !canvas) return;
+      console.log("[CAP] Rendering cap layers to canvas", {
+        w: canvas.width,
+        h: canvas.height,
+        layers: capLayers.length,
+      });
+      setCapTextureCanvas(canvas);
+      try {
+        setCapTexturePreviewUrl(canvas.toDataURL("image/png"));
+      } catch {
+        setCapTexturePreviewUrl(null);
+      }
+    };
+
+    render();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasCap, capLayers, renderCapLayersToCanvas]);
+
+  useEffect(() => {
+    if (!capTextureCanvas) {
+      if (capTexturePreviewUrl) setCapTexturePreviewUrl(null);
+      return;
+    }
+    try {
+      setCapTexturePreviewUrl(capTextureCanvas.toDataURL("image/png"));
+    } catch {
+      setCapTexturePreviewUrl(null);
+    }
+  }, [capTextureCanvas]);
 
   // Ensure the cap gets a placeholder watermark texture when detected
   useEffect(() => {
@@ -5155,7 +5511,7 @@ export default function ProductCustomizer() {
             failIfMajorPerformanceCaveat: false,
           }}
           dpr={[1, 1.5]}
-          frameloop="demand"
+          frameloop={isRecording || autoRotate ? "always" : "demand"}
           performance={{ min: 0.5, max: 1, debounce: 200 }}
           onCreated={({ gl }) => {
             // Optimized tone mapping for performance
@@ -5199,25 +5555,7 @@ export default function ProductCustomizer() {
               textureCanvas={textureCanvas}
               capTextureCanvas={capTextureCanvas}
               onCapPresenceChange={setHasCap}
-              onCapTargetFound={(data) => {
-                if (data.modelUrl && data.modelUrl !== modelUrl) {
-                  return;
-                }
-                console.log("[UV DEBUG] Cap target found", {
-                  modelUrl,
-                  uvBounds: data.uvBounds,
-                  size: data.size,
-                });
-                setCapUvBounds(data.uvBounds ?? null);
-                if (data.size) {
-                  setCapTargetDims({
-                    center: data.center ?? new THREE.Vector3(),
-                    size: data.size,
-                  });
-                } else {
-                  setCapTargetDims(null);
-                }
-              }}
+              onCapTargetFound={handleCapTargetFound}
               onTargetFound={handleTargetFound}
               meshColorOverrides={meshColorOverrides}
               onMeshSelect={handleMeshSelection}
@@ -6571,6 +6909,23 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                             </p>
                           </div>
                         )}
+
+                        <div className="mt-3 rounded-lg border border-indigo-100 bg-white/70 p-2">
+                          <p className="text-[10px] font-semibold text-indigo-600">
+                            Cap Texture Preview
+                          </p>
+                          {capTexturePreviewUrl ? (
+                            <img
+                              src={capTexturePreviewUrl}
+                              alt="Cap texture preview"
+                              className="mt-2 h-24 w-24 rounded border border-indigo-100 object-contain"
+                            />
+                          ) : (
+                            <p className="mt-2 text-[10px] text-indigo-400">
+                              No cap texture yet.
+                            </p>
+                          )}
+                        </div>
                       </div>
                     </div>
                   )}
