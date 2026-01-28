@@ -817,10 +817,11 @@ function Model({
       new THREE.MeshBasicMaterial({
         transparent: true,
         depthWrite: false,
-        depthTest: false,
+        depthTest: true,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         color: new THREE.Color("#ffffff"),
+        side: THREE.DoubleSide,
       }),
     );
     shell.name = "CapShell";
@@ -853,13 +854,15 @@ function Model({
       targetMat.opacity = 1;
       targetMat.side = THREE.DoubleSide;
       targetMat.toneMapped = false;
-      targetMat.depthTest = false;
+      targetMat.depthTest = true;
       targetMat.depthWrite = false;
       targetMat.color = new THREE.Color("#ffffff");
       if (!targetMat.map) {
         targetMat.map = new THREE.CanvasTexture(capTextureCanvas);
         targetMat.map.colorSpace = THREE.SRGBColorSpace;
         targetMat.map.flipY = false;
+        targetMat.map.center.set(0.5, 0.5);
+        targetMat.map.rotation = -Math.PI / 2;
         targetMat.map.minFilter = THREE.LinearFilter;
         targetMat.map.magFilter = THREE.LinearFilter;
         targetMat.map.wrapS = THREE.ClampToEdgeWrapping;
@@ -867,6 +870,8 @@ function Model({
       } else {
         targetMat.map.image = capTextureCanvas;
         targetMat.map.flipY = false;
+        targetMat.map.center.set(0.5, 0.5);
+        targetMat.map.rotation = -Math.PI / 2;
       }
       targetMat.map.needsUpdate = true;
       targetMat.needsUpdate = true;
@@ -2128,6 +2133,13 @@ export default function ProductCustomizer() {
     size: THREE.Vector3;
   } | null>(null);
 
+  const capAutoTextColor = useMemo(() => {
+    const name = modelUrl.toLowerCase();
+    if (name.includes("black")) return "#ffffff";
+    if (name.includes("white")) return "#000000";
+    return "#ffffff";
+  }, [modelUrl]);
+
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
   const lastCapTargetSignatureRef = useRef<string>("");
@@ -2168,7 +2180,7 @@ export default function ProductCustomizer() {
       y: placement.y,
       rotation: 0,
       scale: fitScale,
-      color: "#000000",
+      color: capAutoTextColor,
       fontSize: 100,
       fontFamily: "Inter, sans-serif",
       visible: true,
@@ -2176,7 +2188,7 @@ export default function ProductCustomizer() {
     setCapShowWatermarkOverlay(false);
     setCapLayers((prev) => [...prev, newLayer]);
     setSelectedCapLayerId(newLayer.id);
-  }, [getCapPlacement]);
+  }, [getCapPlacement, capAutoTextColor]);
 
   const createSolidCapDataUrl = useCallback((color: string) => {
     const size = 512;
@@ -2957,7 +2969,7 @@ export default function ProductCustomizer() {
       y: placement.y,
       rotation: 0,
       scale: textScale,
-      color: "#ffffff",
+      color: capAutoTextColor,
       fontSize: 100,
       fontFamily: "Inter, sans-serif",
       visible: true,
@@ -2967,7 +2979,7 @@ export default function ProductCustomizer() {
     const fallbackCanvas = createDefaultCapCanvas({
       background: "#ff0000",
       text: "TEST",
-      textColor: "#ffffff",
+      textColor: capAutoTextColor,
     });
 
     setCapShowWatermarkOverlay(false);
@@ -2982,6 +2994,7 @@ export default function ProductCustomizer() {
     capLayers.length,
     createSolidCapDataUrl,
     createDefaultCapCanvas,
+    capAutoTextColor,
     getCapPlacement,
   ]);
 
