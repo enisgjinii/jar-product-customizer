@@ -372,6 +372,23 @@ type TargetFoundData = {
   modelSize?: THREE.Vector3;
   dielineEdgesUrl?: string | null;
   modelUrl?: string;
+  meshId?: string;
+  meshName?: string;
+  meshColor?: string;
+};
+
+const getContrastTextColor = (
+  baseColor?: string,
+  fallback: string = "#ffffff",
+) => {
+  if (!baseColor) return fallback;
+  try {
+    const color = new THREE.Color(baseColor);
+    const luminance = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+    return luminance > 0.5 ? "#000000" : "#ffffff";
+  } catch {
+    return fallback;
+  }
 };
 
 // Function to generate text texture
@@ -436,20 +453,15 @@ function Model({
   customization: CustomizationState;
   textureCanvas: HTMLCanvasElement | null;
   capTextureCanvas?: HTMLCanvasElement | null;
-  onTargetFound?: (data: {
-    center: THREE.Vector3;
-    size: THREE.Vector3;
-    uvMapUrl?: string;
-    uvBounds?: UvBounds;
-    modelSize?: THREE.Vector3;
-    dielineEdgesUrl?: string | null;
-    modelUrl?: string;
-  }) => void;
+  onTargetFound?: (data: TargetFoundData) => void;
   onCapTargetFound?: (data: {
     uvBounds?: UvBounds;
     size?: THREE.Vector3;
     center?: THREE.Vector3;
     modelUrl?: string;
+    meshId?: string;
+    meshName?: string;
+    meshColor?: string;
   }) => void;
   meshColorOverrides: Record<string, string>;
   onMeshSelect: (id: string | null) => void;
@@ -495,6 +507,21 @@ function Model({
   >({});
   const TEXTURE_SIZE = 1024;
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
+  const getMeshColorHex = useCallback((mesh: THREE.Mesh) => {
+    const extractColor = (material: any) =>
+      material?.color?.getHexString
+        ? `#${material.color.getHexString()}`
+        : undefined;
+    const material = mesh.material as any;
+    if (Array.isArray(material)) {
+      for (const mat of material) {
+        const color = extractColor(mat);
+        if (color) return color;
+      }
+      return undefined;
+    }
+    return extractColor(material);
+  }, []);
 
   // Refs to prevent stale closures during drag
   const selectedLayerIdRef = useRef(selectedLayerId);
@@ -957,8 +984,11 @@ function Model({
       size,
       center,
       modelUrl,
+      meshId: capMesh.uuid,
+      meshName: capMesh.name,
+      meshColor: getMeshColorHex(capMesh),
     });
-  }, [capMesh, onCapTargetFound, modelUrl]);
+  }, [capMesh, onCapTargetFound, modelUrl, getMeshColorHex]);
 
   // Split Effect: Shell Lifecycle (Stable & Idempotent)
   useEffect(() => {
@@ -1606,10 +1636,13 @@ function Model({
           modelSize: originalSize,
           dielineEdgesUrl: targetMesh.userData.dielineEdgesUrl ?? null,
           modelUrl,
+          meshId: targetMesh.uuid,
+          meshName: targetMesh.name,
+          meshColor: getMeshColorHex(targetMesh),
         });
       }
     }
-  }, [targetMesh, onTargetFound, originalSize]);
+  }, [targetMesh, onTargetFound, originalSize, getMeshColorHex, modelUrl]);
 
   const handlePointerMissed = useCallback(
     (e: any) => {
@@ -2102,6 +2135,16 @@ export default function ProductCustomizer() {
   const [meshColorOverrides, setMeshColorOverrides] = useState<
     Record<string, string>
   >({});
+  const [targetMeshInfo, setTargetMeshInfo] = useState<{
+    id?: string;
+    name?: string;
+    color?: string;
+  } | null>(null);
+  const [capMeshInfo, setCapMeshInfo] = useState<{
+    id?: string;
+    name?: string;
+    color?: string;
+  } | null>(null);
 
   const [isGlobalMaterialOverrideActive, setIsGlobalMaterialOverrideActive] =
     useState(false);
@@ -2133,12 +2176,56 @@ export default function ProductCustomizer() {
     size: THREE.Vector3;
   } | null>(null);
 
-  const capAutoTextColor = useMemo(() => {
+  const modelNameFallbackTextColor = useMemo(() => {
     const name = modelUrl.toLowerCase();
     if (name.includes("black")) return "#ffffff";
     if (name.includes("white")) return "#000000";
-    return "#ffffff";
+    return undefined;
   }, [modelUrl]);
+
+  const capEffectiveColor = useMemo(() => {
+    if (!capMeshInfo?.id) return capMeshInfo?.color;
+    const override = meshColorOverrides[capMeshInfo.id];
+    if (override) return override;
+    if (isGlobalMaterialOverrideActive) return customization.color;
+    return capMeshInfo?.color;
+  }, [
+    capMeshInfo,
+    meshColorOverrides,
+    isGlobalMaterialOverrideActive,
+    customization.color,
+  ]);
+
+  const targetEffectiveColor = useMemo(() => {
+    if (!targetMeshInfo?.id) return targetMeshInfo?.color;
+    const override = meshColorOverrides[targetMeshInfo.id];
+    if (override) return override;
+    if (isGlobalMaterialOverrideActive) return customization.color;
+    return targetMeshInfo?.color;
+  }, [
+    targetMeshInfo,
+    meshColorOverrides,
+    isGlobalMaterialOverrideActive,
+    customization.color,
+  ]);
+
+  const capAutoTextColor = useMemo(
+    () =>
+      getContrastTextColor(
+        capEffectiveColor,
+        modelNameFallbackTextColor ?? "#ffffff",
+      ),
+    [capEffectiveColor, modelNameFallbackTextColor],
+  );
+
+  const mainAutoTextColor = useMemo(
+    () =>
+      getContrastTextColor(
+        targetEffectiveColor,
+        modelNameFallbackTextColor ?? "#000000",
+      ),
+    [targetEffectiveColor, modelNameFallbackTextColor],
+  );
 
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
@@ -2322,6 +2409,9 @@ export default function ProductCustomizer() {
       size?: THREE.Vector3;
       center?: THREE.Vector3;
       modelUrl?: string;
+      meshId?: string;
+      meshName?: string;
+      meshColor?: string;
     }) => {
       if (data.modelUrl && data.modelUrl !== modelUrl) {
         return;
@@ -2355,6 +2445,12 @@ export default function ProductCustomizer() {
       } else {
         setCapTargetDims(null);
       }
+
+      setCapMeshInfo({
+        id: data.meshId,
+        name: data.meshName,
+        color: data.meshColor,
+      });
     },
     [modelUrl],
   );
@@ -2847,6 +2943,8 @@ export default function ProductCustomizer() {
     setMeshList([]);
     setSelectedMeshId(null);
     setMeshColorOverrides({});
+    setTargetMeshInfo(null);
+    setCapMeshInfo(null);
     setIsGlobalMaterialOverrideActive(false);
     setHasCap(false);
     setCapLayers([]);
@@ -3256,6 +3354,12 @@ export default function ProductCustomizer() {
         setModelDims(data.modelSize);
       if (data.dielineEdgesUrl && dielineEdgesUrl !== data.dielineEdgesUrl)
         setDielineEdgesUrl(data.dielineEdgesUrl);
+
+      setTargetMeshInfo({
+        id: data.meshId,
+        name: data.meshName,
+        color: data.meshColor,
+      });
     },
     [modelUrl, targetDims, uvOverlayUrl, uvBounds, modelDims, dielineEdgesUrl],
   );
@@ -3293,14 +3397,14 @@ export default function ProductCustomizer() {
       scale: 1,
       rotation: 0, // No rotation needed - text will appear horizontally on the jar body
       fontSize: 60,
-      color: "#000000",
+      color: mainAutoTextColor,
       fontFamily: "Poppins, sans-serif",
       visible: true,
     };
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
     setSelectedLayerId(id);
     // setShowWatermarkOverlay(false);
-  }, [defaultLayerCenter, uvBounds, clampLayerPosition]);
+  }, [defaultLayerCenter, uvBounds, clampLayerPosition, mainAutoTextColor]);
 
   const handleAddTextRequest = useCallback(() => {
     if (!hasCap && layerPlacementMode === "cap") {
@@ -6530,6 +6634,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                               : null;
                           })()}
                           showWatermarkOverlay={showWatermarkOverlay}
+                          placeholderTextColor={mainAutoTextColor}
                           watermarkUrl="/PackTHC Logo.png"
                           watermarkOpacity={0.25}
                           stickerMaterial={
@@ -6783,6 +6888,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
                                 : null
                             }
                             showWatermarkOverlay={capShowWatermarkOverlay}
+                            placeholderTextColor={capAutoTextColor}
                             watermarkUrl="/PackTHC Logo.png"
                             watermarkOpacity={0.25}
                             stickerMaterial={
@@ -7227,6 +7333,7 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
           onTextureUpdate={setTextureCanvas}
           uvOverlayUrl={uvOverlayUrl || undefined}
           showWatermarkOverlay={showWatermarkOverlay}
+          placeholderTextColor={mainAutoTextColor}
           uvBounds={uvBounds}
           targetSize={(() => {
             const size = targetDims?.size ?? modelDims;

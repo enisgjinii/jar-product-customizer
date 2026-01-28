@@ -58,6 +58,7 @@ interface TextureEditorProps {
   watermarkUrl?: string;
   watermarkOpacity?: number;
   showWatermarkOverlay?: boolean;
+  placeholderTextColor?: string;
   stickerMaterial?: string;
   labelFinishes?: string[];
   extraFinishes?: string[];
@@ -102,6 +103,7 @@ export const TextureEditor = forwardRef<
       watermarkUrl = "/PackTHC Logo (1).png",
       watermarkOpacity = 0.15,
       showWatermarkOverlay = false,
+      placeholderTextColor,
       stickerMaterial,
       labelFinishes = [],
       extraFinishes = [],
@@ -1249,7 +1251,8 @@ export const TextureEditor = forwardRef<
                   fontSize={textLayout.fontSizeMain}
                   fontStyle="bold"
                   align="center"
-                  fill="rgba(0,0,0,0.4)"
+                  fill={placeholderTextColor ?? "#000000"}
+                  opacity={0.4}
                 />
                 <KonvaText
                   text={placeholderSizeText}
@@ -1261,7 +1264,8 @@ export const TextureEditor = forwardRef<
                   fontSize={textLayout.fontSizeSub}
                   fontStyle="bold"
                   align="center"
-                  fill="rgba(0,0,0,0.3)"
+                  fill={placeholderTextColor ?? "#000000"}
+                  opacity={0.3}
                 />
               </KonvaGroup>
             </Layer>
