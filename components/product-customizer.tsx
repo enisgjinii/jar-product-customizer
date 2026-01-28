@@ -2254,6 +2254,14 @@ export default function ProductCustomizer() {
     [capAutoTextColor],
   );
 
+  const uiLogoSrc = useMemo(
+    () =>
+      mainAutoTextColor.toLowerCase() === "#ffffff"
+        ? "/PackTHC Logo - WHITE.png"
+        : "/PackTHC Logo - DARK.png",
+    [mainAutoTextColor],
+  );
+
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
   const lastCapTargetSignatureRef = useRef<string>("");
@@ -3926,6 +3934,7 @@ export default function ProductCustomizer() {
     <MockupLayout
       activeStep={currentStep.id}
       backgroundSettings={backgroundSettings}
+      logoSrc={uiLogoSrc}
       onStepChange={(id) => {
         const idx = STEPS.findIndex((s) => s.id === id);
         if (idx !== -1) setStepIndex(idx);

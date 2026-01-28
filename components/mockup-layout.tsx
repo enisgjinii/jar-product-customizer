@@ -20,6 +20,7 @@ interface MockupLayoutProps {
   children: React.ReactNode;
   leftPanel?: React.ReactNode;
   backgroundSettings?: BackgroundSettings;
+  logoSrc?: string;
 }
 
 export function MockupLayout({
@@ -28,6 +29,7 @@ export function MockupLayout({
   children,
   leftPanel,
   backgroundSettings,
+  logoSrc,
 }: MockupLayoutProps) {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
 
@@ -73,7 +75,11 @@ export function MockupLayout({
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-white">
       {/* Desktop Sidebar */}
-      <SidebarNavigation activeStep={activeStep} onStepChange={onStepChange} />
+      <SidebarNavigation
+        activeStep={activeStep}
+        onStepChange={onStepChange}
+        logoSrc={logoSrc}
+      />
 
       {/* Mobile Bottom Navigation - with panel toggle */}
       <MobileBottomNav
@@ -85,7 +91,7 @@ export function MockupLayout({
         {/* Mobile Header - Logo centered */}
         <div className="flex h-11 items-center justify-center border-b border-gray-100 bg-white md:hidden">
           <Image
-            src="/PackTHC Logo (1).png"
+            src={logoSrc ?? "/PackTHC Logo - DARK.png"}
             alt="PackTHC"
             width={24}
             height={24}

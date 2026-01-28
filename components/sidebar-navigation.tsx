@@ -34,18 +34,20 @@ const sidebarItems: SidebarItem[] = [
 interface SidebarNavigationProps {
   activeStep: string;
   onStepChange: (id: string) => void;
+  logoSrc?: string;
 }
 
 export function SidebarNavigation({
   activeStep,
   onStepChange,
+  logoSrc,
 }: SidebarNavigationProps) {
   return (
     <div className="fixed top-6 left-4 z-40 hidden flex-col items-center gap-3 md:flex">
       {/* Logo positioned above sidebar */}
       <div className="flex flex-col items-center">
         <Image
-          src="/PackTHC Logo (1).png"
+          src={logoSrc ?? "/PackTHC Logo - DARK.png"}
           alt="PackTHC Logo"
           width={56}
           height={56}
