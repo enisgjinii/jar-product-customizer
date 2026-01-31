@@ -125,13 +125,21 @@ import { ViewerSkeleton } from "@/components/skeleton-loaders";
 import { TextureEditor } from "@/components/texture-editor";
 import { UploadSettingsPanel } from "@/components/upload-settings-panel";
 
-import { formatPrice, getCurrencyData } from "@/lib/currency";
+import { getCurrencyData } from "@/lib/currency";
 import { applyDielineOverlay } from "@/lib/dieline";
 
 import { type BackgroundSettings } from "./mockup-layout";
 
-// Preload the default model for better performance
-useGLTF.preload("/models/jar_30ml.glb");
+// Shared DRACO loader instance - reuse across all models for better performance
+const sharedDracoLoader = new DRACOLoader();
+sharedDracoLoader.setDecoderPath(
+  "https://www.gstatic.com/draco/versioned/decoders/1.5.7/",
+);
+sharedDracoLoader.preload();
+
+// Preload common models for better performance
+useGLTF.preload("/models/30 DRAM GLB/30 DRAM CLEAR.glb");
+useGLTF.preload("/models/13 DRAM GLB/13 DRAM CLEAR.glb");
 
 const FONT_FAMILIES = [
   "Poppins, sans-serif",
@@ -449,6 +457,7 @@ function Model({
   customization,
   textureCanvas,
   capTextureCanvas,
+  disableCap,
   onTargetFound,
   onCapTargetFound,
   meshColorOverrides,
@@ -472,6 +481,7 @@ function Model({
   customization: CustomizationState;
   textureCanvas: HTMLCanvasElement | null;
   capTextureCanvas?: HTMLCanvasElement | null;
+  disableCap?: boolean;
   onTargetFound?: (data: TargetFoundData) => void;
   onCapTargetFound?: (data: {
     uvBounds?: UvBounds;
@@ -499,11 +509,7 @@ function Model({
   printAreaMeshName?: string;
 }) {
   const { scene } = useGLTF(modelUrl, true, true, (loader) => {
-    const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath(
-      "https://www.gstatic.com/draco/versioned/decoders/1.5.7/",
-    );
-    (loader as any).setDRACOLoader(dracoLoader);
+    (loader as any).setDRACOLoader(sharedDracoLoader);
   });
   const { camera, raycaster, pointer, controls, invalidate } = useThree();
   const groupRef = useRef<THREE.Group>(null);
@@ -696,6 +702,16 @@ function Model({
     );
   }, []);
 
+  useEffect(() => {
+    if (!normalizedScene) return;
+    normalizedScene.traverse((child: any) => {
+      if (!child?.isMesh) return;
+      if (isCapMeshName(child.name)) {
+        child.visible = !disableCap;
+      }
+    });
+  }, [normalizedScene, isCapMeshName, disableCap]);
+
   // Determine target mesh (Plane or largest)
   const targetMesh = useMemo((): THREE.Mesh | null => {
     let target: THREE.Mesh | null = null;
@@ -803,6 +819,7 @@ function Model({
 
   // Find Cap Mesh (Circle001)
   const capMesh = useMemo((): THREE.Mesh | null => {
+    if (disableCap) return null;
     let namedCircle: THREE.Mesh | null = null;
     const candidates: Array<{
       mesh: THREE.Mesh;
@@ -849,11 +866,11 @@ function Model({
     });
 
     return candidates[0]?.mesh ?? null;
-  }, [normalizedScene, isCapMeshName]);
+  }, [normalizedScene, isCapMeshName, disableCap]);
 
   useEffect(() => {
-    onCapPresenceChange?.(Boolean(capMesh));
-  }, [capMesh, onCapPresenceChange]);
+    onCapPresenceChange?.(disableCap ? false : Boolean(capMesh));
+  }, [capMesh, onCapPresenceChange, disableCap]);
 
   // Cap Shell Lifecycle
   useEffect(() => {
@@ -2035,6 +2052,7 @@ function Scene({
   customization,
   textureCanvas,
   capTextureCanvas,
+  disableCap,
   onCapPresenceChange,
   onCapTargetFound,
   onTargetFound,
@@ -2062,6 +2080,7 @@ function Scene({
   customization: CustomizationState;
   textureCanvas: HTMLCanvasElement | null;
   capTextureCanvas?: HTMLCanvasElement | null;
+  disableCap?: boolean;
   onCapPresenceChange?: (hasCap: boolean) => void;
   onCapTargetFound?: (data: {
     uvBounds?: UvBounds;
@@ -2152,23 +2171,11 @@ function Scene({
       {/* Soft Lighting restored as per request */}
       <ambientLight intensity={0.4} />
       <directionalLight position={[0, 2, 10]} intensity={0.7} castShadow />
-      <Environment
-        files="https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr"
-        background={false}
-        blur={0.3}
-      />
+      <Environment preset="city" background={false} />
 
       {/* 3D Layer Controls Overlay */}
 
-      <Suspense
-        fallback={
-          <Html fullscreen style={{ pointerEvents: "none" }}>
-            <div className="flex h-full w-full items-center justify-center bg-gray-50/50 backdrop-blur-sm">
-              <ViewerSkeleton />
-            </div>
-          </Html>
-        }
-      >
+      <Suspense fallback={null}>
         <group ref={animationGroupRef}>
           <AnimationController
             activeAnimation={activeAnimation}
@@ -2186,6 +2193,7 @@ function Scene({
                   customization={customization}
                   textureCanvas={textureCanvas}
                   capTextureCanvas={capTextureCanvas}
+                  disableCap={disableCap}
                   onTargetFound={onTargetFound}
                   onCapTargetFound={onCapTargetFound}
                   meshColorOverrides={meshColorOverrides}
@@ -3143,6 +3151,12 @@ export default function ProductCustomizer() {
     );
   }, [allModelsWithCategory, modelCategoryFilter]);
 
+  const activeModelConfig = useMemo(
+    () => allModelsWithCategory.find((model) => model.path === modelUrl),
+    [allModelsWithCategory, modelUrl],
+  );
+  const isCapDisabled = Boolean(activeModelConfig?.disableCap);
+
   useEffect(() => {
     if (
       availableCategoryFilters.length > 0 &&
@@ -3166,6 +3180,16 @@ export default function ProductCustomizer() {
       }
     }
   }, [displayModels, modelUrl]);
+
+  // Preload models in current category for faster switching
+  useEffect(() => {
+    if (displayModels.length === 0) return;
+    // Preload first 5 models in the category for instant switching
+    const modelsToPreload = displayModels.slice(0, 5);
+    modelsToPreload.forEach((model) => {
+      useGLTF.preload(model.path);
+    });
+  }, [displayModels]);
 
   useEffect(() => {
     setMeshList([]);
@@ -3191,13 +3215,15 @@ export default function ProductCustomizer() {
       setSelectedMeshId((prev) =>
         prev && meshes.some((mesh) => mesh.id === prev) ? prev : null,
       );
-      setHasCap(meshes.some((mesh) => isCapMeshName(mesh.name)));
+      setHasCap(
+        isCapDisabled ? false : meshes.some((mesh) => isCapMeshName(mesh.name)),
+      );
 
       // Check for default cap color in selected model
       const currentModel = allModelsWithCategory.find(
         (m) => m.path === modelUrl,
       );
-      if (currentModel?.defaultCapColor) {
+      if (!isCapDisabled && currentModel?.defaultCapColor) {
         const capMesh = meshes.find((mesh) => isCapMeshName(mesh.name));
         if (capMesh) {
           setMeshColorOverrides((prev) => ({
@@ -3207,7 +3233,7 @@ export default function ProductCustomizer() {
         }
       }
     },
-    [allModelsWithCategory, modelUrl],
+    [allModelsWithCategory, modelUrl, isCapDisabled],
   );
 
   const handleMeshSelection = useCallback((id: string | null) => {
@@ -4414,18 +4440,6 @@ export default function ProductCustomizer() {
                     </span>
                     <span className="inline-flex items-center rounded-sm bg-green-50 px-1 py-0.5 text-[9px] font-medium text-green-700">
                       {customization.labelFinish.stickerMaterial}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-gray-100 pt-2">
-                    <span className="text-xs font-semibold text-gray-900">
-                      Total Estimate
-                    </span>
-                    <span className="text-sm font-bold text-gray-900">
-                      {new Intl.NumberFormat("en-US", {
-                        style: "currency",
-                        currency: "USD",
-                      }).format(basePrice)}
                     </span>
                   </div>
                 </div>
@@ -5856,7 +5870,7 @@ export default function ProductCustomizer() {
           gl={{
             preserveDrawingBuffer: isRecording,
             powerPreference: "high-performance",
-            antialias: isRecording,
+            antialias: false,
             precision: "mediump",
             stencil: false,
             depth: true,
@@ -5865,7 +5879,7 @@ export default function ProductCustomizer() {
           }}
           dpr={renderDpr}
           frameloop={isRecording || autoRotate ? "always" : "demand"}
-          performance={{ min: 0.5, max: 1, debounce: 200 }}
+          performance={{ min: 0.5, max: 1, debounce: 100 }}
           onCreated={({ gl }) => {
             // Optimized tone mapping for performance
             gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -5909,6 +5923,7 @@ export default function ProductCustomizer() {
                 allModelsWithCategory.find((m) => m.path === modelUrl)
                   ?.printAreaMeshName
               }
+              disableCap={isCapDisabled}
               customization={customization}
               textureCanvas={textureCanvas}
               capTextureCanvas={capTextureCanvas}
@@ -7476,30 +7491,6 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
 
           {/* Add to Cart */}
           <div className="border-border space-y-4 border-t pt-4">
-            <div className="flex items-center justify-between px-1">
-              <div className="space-y-0.5">
-                <p className="text-muted-foreground text-sm font-medium">
-                  Total Price
-                </p>
-                <div className="flex items-center gap-2">
-                  <span className="text-foreground text-2xl font-bold">
-                    {formatPrice(basePrice, locale)}
-                  </span>
-                  <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase">
-                    {getCurrencyData(locale).code}
-                  </span>
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="text-muted-foreground text-[10px] font-semibold tracking-widest uppercase">
-                  Local Price Active
-                </p>
-                <p className="text-primary text-xs font-medium">
-                  Real-time Conversion
-                </p>
-              </div>
-            </div>
-
             <Button
               onClick={handleAddToCart}
               disabled={isAddingToCart}
