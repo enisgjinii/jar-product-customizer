@@ -744,6 +744,7 @@ function Model({
               { key: "plane", type: "contains" as const },
               { key: "cgab1-10mlv3002", type: "contains" as const },
               { key: "cylinder001", type: "exact" as const },
+              { key: "cylinder", type: "exact" as const },
             ];
 
             if (meshName) {
@@ -768,6 +769,10 @@ function Model({
                   break;
                 }
                 if (targetDef.key === "cylinder001" && !namedCylinder) {
+                  namedCylinder = child;
+                  break;
+                }
+                if (targetDef.key === "cylinder" && !namedCylinder) {
                   namedCylinder = child;
                   break;
                 }
