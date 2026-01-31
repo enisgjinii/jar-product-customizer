@@ -1470,11 +1470,16 @@ function Model({
 
   const generateDielineEdges = (mesh: THREE.Mesh, size: number = 1024) => {
     const geom = mesh.geometry;
-    if (!geom) return null;
+    if (!geom) {
+      // Fallback: generate simple rectangular dieline
+      return generateFallbackDieline(size);
+    }
 
     geom.computeBoundingBox();
     const box = geom.boundingBox;
-    if (!box) return null;
+    if (!box) {
+      return generateFallbackDieline(size);
+    }
 
     const dims = new THREE.Vector3();
     box.getSize(dims);
@@ -1485,7 +1490,10 @@ function Model({
 
     const edges = new THREE.EdgesGeometry(geom, 10);
     const pos = edges.attributes.position as THREE.BufferAttribute | undefined;
-    if (!pos || pos.count < 2) return null;
+    if (!pos || pos.count < 2) {
+      // Fallback: generate rectangular dieline from bounding box
+      return generateBoundingBoxDieline(mesh, size);
+    }
 
     let minA = Infinity;
     let maxA = -Infinity;
@@ -1505,7 +1513,9 @@ function Model({
       if (b > maxB) maxB = b;
     }
 
-    if (!Number.isFinite(minA) || !Number.isFinite(minB)) return null;
+    if (!Number.isFinite(minA) || !Number.isFinite(minB)) {
+      return generateBoundingBoxDieline(mesh, size);
+    }
 
     const width = Math.max(0.00001, maxA - minA);
     const height = Math.max(0.00001, maxB - minB);
@@ -1521,7 +1531,7 @@ function Model({
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
+    if (!ctx) return generateFallbackDieline(size);
 
     ctx.clearRect(0, 0, size, size);
     ctx.strokeStyle = "#00a7ff";
@@ -1552,6 +1562,112 @@ function Model({
     }
 
     ctx.stroke();
+    return canvas.toDataURL("image/png");
+  };
+
+  // Fallback: simple rectangular dieline when edge extraction fails
+  const generateFallbackDieline = (size: number = 1024) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    const pad = size * 0.08;
+    const rectW = size - pad * 2;
+    const rectH = size - pad * 2;
+
+    ctx.clearRect(0, 0, size, size);
+
+    // Bleed line (outer)
+    ctx.strokeStyle = "#ff3ea5";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(pad - 10, pad - 10, rectW + 20, rectH + 20);
+
+    // Trim line (middle)
+    ctx.strokeStyle = "#00a7ff";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(pad, pad, rectW, rectH);
+
+    // Safe line (inner, dashed)
+    ctx.strokeStyle = "rgba(0,0,0,0.5)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([12, 8]);
+    ctx.strokeRect(pad + 20, pad + 20, rectW - 40, rectH - 40);
+
+    return canvas.toDataURL("image/png");
+  };
+
+  // Generate dieline from mesh bounding box
+  const generateBoundingBoxDieline = (
+    mesh: THREE.Mesh,
+    size: number = 1024,
+  ) => {
+    const geom = mesh.geometry;
+    if (!geom) return generateFallbackDieline(size);
+
+    geom.computeBoundingBox();
+    const box = geom.boundingBox;
+    if (!box) return generateFallbackDieline(size);
+
+    const dims = new THREE.Vector3();
+    box.getSize(dims);
+
+    // Determine aspect ratio from mesh
+    const axes = [dims.x, dims.y, dims.z];
+    const normalAxis = axes.indexOf(Math.min(...axes));
+    const axisA = (normalAxis + 1) % 3;
+    const axisB = (normalAxis + 2) % 3;
+    const meshWidth = axes[axisA];
+    const meshHeight = axes[axisB];
+    const aspect = meshWidth / Math.max(0.001, meshHeight);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return generateFallbackDieline(size);
+
+    const pad = size * 0.08;
+    const usable = size - pad * 2;
+
+    // Calculate rectangle dimensions maintaining aspect ratio
+    let rectW, rectH;
+    if (aspect >= 1) {
+      rectW = usable;
+      rectH = usable / aspect;
+    } else {
+      rectH = usable;
+      rectW = usable * aspect;
+    }
+
+    const offsetX = (size - rectW) / 2;
+    const offsetY = (size - rectH) / 2;
+
+    ctx.clearRect(0, 0, size, size);
+
+    // Bleed line (outer)
+    ctx.strokeStyle = "#ff3ea5";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(offsetX - 10, offsetY - 10, rectW + 20, rectH + 20);
+
+    // Trim line (middle)
+    ctx.strokeStyle = "#00a7ff";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(offsetX, offsetY, rectW, rectH);
+
+    // Safe line (inner, dashed)
+    ctx.strokeStyle = "rgba(0,0,0,0.5)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([12, 8]);
+    const safeInset = Math.min(rectW, rectH) * 0.08;
+    ctx.strokeRect(
+      offsetX + safeInset,
+      offsetY + safeInset,
+      rectW - safeInset * 2,
+      rectH - safeInset * 2,
+    );
+
     return canvas.toDataURL("image/png");
   };
 
@@ -3850,12 +3966,10 @@ export default function ProductCustomizer() {
       return;
     }
     if (!hasCap || layerPlacementMode === "main") {
-      setShowWatermarkOverlay(true);
       mainImageInputRef.current?.click();
       return;
     }
     if (layerPlacementMode === "cap") {
-      setCapShowWatermarkOverlay(true);
       capImageInputRef.current?.click();
       return;
     }
