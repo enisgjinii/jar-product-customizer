@@ -121,12 +121,17 @@ import {
   type AnimationType,
 } from "@/components/animation-controller";
 import { MockupLayout } from "@/components/mockup-layout";
+import {
+  ModelErrorBoundary,
+  ModelLoadingSkeleton,
+} from "@/components/model-error-boundary";
 import { ViewerSkeleton } from "@/components/skeleton-loaders";
 import { TextureEditor } from "@/components/texture-editor";
 import { UploadSettingsPanel } from "@/components/upload-settings-panel";
 
 import { getCurrencyData } from "@/lib/currency";
 import { applyDielineOverlay } from "@/lib/dieline";
+import { isModelCached, preloadModel } from "@/lib/model-loader";
 
 import { type BackgroundSettings } from "./mockup-layout";
 
@@ -137,9 +142,28 @@ sharedDracoLoader.setDecoderPath(
 );
 sharedDracoLoader.preload();
 
+// Model loading state tracking for retry functionality
+const modelLoadAttempts = new Map<string, number>();
+const MAX_LOAD_RETRIES = 3;
+
+// Enhanced preload with retry tracking
+const preloadWithRetry = (url: string) => {
+  const attempts = modelLoadAttempts.get(url) || 0;
+  if (attempts < MAX_LOAD_RETRIES) {
+    try {
+      useGLTF.preload(url);
+      // Also use our custom preloader for caching
+      preloadModel(url, { maxRetries: 2, timeout: 20000 });
+    } catch (e) {
+      modelLoadAttempts.set(url, attempts + 1);
+      console.warn(`[Preload] Failed attempt ${attempts + 1} for ${url}`);
+    }
+  }
+};
+
 // Preload common models for better performance
-useGLTF.preload("/models/30 DRAM GLB/30 DRAM CLEAR.glb");
-useGLTF.preload("/models/13 DRAM GLB/13 DRAM CLEAR.glb");
+preloadWithRetry("/models/30 DRAM GLB/30 DRAM CLEAR.glb");
+preloadWithRetry("/models/13 DRAM GLB/13 DRAM CLEAR.glb");
 
 const FONT_FAMILIES = [
   "Poppins, sans-serif",
@@ -2473,6 +2497,48 @@ export default function ProductCustomizer() {
     color?: string;
   } | null>(null);
 
+  // Model loading state
+  const [isModelLoading, setIsModelLoading] = useState(false);
+  const [modelLoadProgress, setModelLoadProgress] = useState(0);
+  const modelLoadTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Track model loading state
+  useEffect(() => {
+    setIsModelLoading(true);
+    setModelLoadProgress(0);
+
+    // Simulate progress while loading
+    const startTime = Date.now();
+    const progressInterval = setInterval(() => {
+      const elapsed = Date.now() - startTime;
+      // Logarithmic progress curve - fast start, slow finish
+      const progress = Math.min(90, Math.log10(elapsed / 100 + 1) * 40);
+      setModelLoadProgress(Math.round(progress));
+    }, 100);
+
+    // Set loading timeout
+    modelLoadTimeoutRef.current = setTimeout(() => {
+      setIsModelLoading(false);
+      setModelLoadProgress(100);
+    }, 10000);
+
+    return () => {
+      clearInterval(progressInterval);
+      if (modelLoadTimeoutRef.current) {
+        clearTimeout(modelLoadTimeoutRef.current);
+      }
+    };
+  }, [modelUrl]);
+
+  // Mark loading complete when meshes are ready
+  const handleMeshesReadyWithLoading = useCallback((meshes: MeshInfo[]) => {
+    setIsModelLoading(false);
+    setModelLoadProgress(100);
+    if (modelLoadTimeoutRef.current) {
+      clearTimeout(modelLoadTimeoutRef.current);
+    }
+  }, []);
+
   const [isGlobalMaterialOverrideActive, setIsGlobalMaterialOverrideActive] =
     useState(false);
   const [activeAnimation, setActiveAnimation] = useState<AnimationType>("none");
@@ -3300,12 +3366,37 @@ export default function ProductCustomizer() {
   // Preload models in current category for faster switching
   useEffect(() => {
     if (displayModels.length === 0) return;
-    // Preload first 5 models in the category for instant switching
-    const modelsToPreload = displayModels.slice(0, 5);
+    // Preload first 8 models in the category for instant switching
+    const modelsToPreload = displayModels.slice(0, 8);
     modelsToPreload.forEach((model) => {
-      useGLTF.preload(model.path);
+      // Skip if already cached
+      if (!isModelCached(model.path)) {
+        // Use both preload methods for maximum compatibility
+        preloadWithRetry(model.path);
+      }
     });
   }, [displayModels]);
+
+  // Preload adjacent models when current model changes (smart prefetching)
+  useEffect(() => {
+    const currentIndex = displayModels.findIndex((m) => m.path === modelUrl);
+    if (currentIndex === -1) return;
+
+    // Preload 2 models before and after current for smooth navigation
+    const adjacentIndices = [
+      currentIndex - 2,
+      currentIndex - 1,
+      currentIndex + 1,
+      currentIndex + 2,
+    ].filter((i) => i >= 0 && i < displayModels.length);
+
+    adjacentIndices.forEach((index) => {
+      const model = displayModels[index];
+      if (model && !isModelCached(model.path)) {
+        preloadWithRetry(model.path);
+      }
+    });
+  }, [modelUrl, displayModels]);
 
   useEffect(() => {
     setMeshList([]);
@@ -3335,6 +3426,9 @@ export default function ProductCustomizer() {
         isCapDisabled ? false : meshes.some((mesh) => isCapMeshName(mesh.name)),
       );
 
+      // Mark loading complete
+      handleMeshesReadyWithLoading(meshes);
+
       // Check for default cap color in selected model
       const currentModel = allModelsWithCategory.find(
         (m) => m.path === modelUrl,
@@ -3349,7 +3443,12 @@ export default function ProductCustomizer() {
         }
       }
     },
-    [allModelsWithCategory, modelUrl, isCapDisabled],
+    [
+      allModelsWithCategory,
+      modelUrl,
+      isCapDisabled,
+      handleMeshesReadyWithLoading,
+    ],
   );
 
   const handleMeshSelection = useCallback((id: string | null) => {
@@ -5977,94 +6076,137 @@ export default function ProductCustomizer() {
     >
       {/* 3D Viewer Area with Floating Controls */}
       <div className="relative h-full w-full">
-        <Canvas
-          className="absolute inset-0 h-full w-full"
-          shadows={isRecording ? "soft" : false}
-          flat
-          gl={{
-            preserveDrawingBuffer: isRecording,
-            powerPreference: "high-performance",
-            antialias: false,
-            precision: "mediump",
-            stencil: false,
-            depth: true,
-            alpha: true,
-            failIfMajorPerformanceCaveat: false,
+        <ModelErrorBoundary
+          onRetry={() => {
+            // Force re-render by updating model URL
+            const currentUrl = modelUrl;
+            setModelUrl("");
+            setTimeout(() => setModelUrl(currentUrl), 100);
           }}
-          dpr={renderDpr}
-          frameloop={isRecording || autoRotate ? "always" : "demand"}
-          performance={{ min: 0.5, max: 1, debounce: 100 }}
-          onCreated={({ gl }) => {
-            // Optimized tone mapping for performance
-            gl.toneMapping = THREE.ACESFilmicToneMapping;
-            gl.toneMappingExposure = 1.0;
-            gl.outputColorSpace = THREE.SRGBColorSpace;
-
-            // Allow CSS background to show through when using gradients/images
-            gl.setClearColor(0x000000, 0);
-
-            // Performance optimizations
-            gl.shadowMap.autoUpdate = false;
-            gl.info.autoReset = false;
-
-            // Handle context loss gracefully
-            gl.domElement.addEventListener("webglcontextlost", (e) => {
-              e.preventDefault();
-              console.warn("[WebGL] Context lost, attempting recovery...");
-              toast.error("Graphics reset. Please refresh if issues persist.", {
-                duration: 5000,
-              });
-            });
-            gl.domElement.addEventListener("webglcontextrestored", () => {
-              toast.success("Graphics restored!");
+          onError={(error) => {
+            console.error("[3D Viewer] Error:", error);
+            toast.error("Failed to load 3D model. Retrying...", {
+              duration: 3000,
             });
           }}
         >
-          <PerformanceMonitor
-            onDecline={() => setRenderDpr(1)}
-            onIncline={() => setRenderDpr(1.5)}
-            onFallback={() => setRenderDpr(1)}
-          />
-          <AutoResize dpr={renderDpr} />
-          <ThemeBackground
-            backgroundSettings={backgroundSettings}
-            isRecording={isRecording}
-          />
-          <Bvh firstHitOnly>
-            <Scene
-              modelUrl={modelUrl}
-              printAreaMeshName={
-                allModelsWithCategory.find((m) => m.path === modelUrl)
-                  ?.printAreaMeshName
-              }
-              disableCap={isCapDisabled}
-              customization={customization}
-              textureCanvas={textureCanvas}
-              capTextureCanvas={capTextureCanvas}
-              onCapPresenceChange={setHasCap}
-              onCapTargetFound={handleCapTargetFound}
-              onTargetFound={handleTargetFound}
-              meshColorOverrides={meshColorOverrides}
-              onMeshSelect={handleMeshSelection}
-              onMeshesReady={handleMeshesDetected}
-              currentCategory={currentCategory}
-              autoRotate={autoRotate}
-              layers={layers}
-              selectedLayerId={selectedLayerId}
-              onLayerUpdate={handleLayerUpdate}
-              onLayerDelete={removeLayer}
-              onLayerDuplicate={duplicateLayer}
-              onLayerSelect={setSelectedLayerId}
-              onLayerRotate={handleRotateLayer}
-              globalMaterialOverride={isGlobalMaterialOverrideActive}
-              activeTool={activeTool}
-              activeAnimation={activeAnimation}
-              isRecording={isRecording}
-              zoomAction={zoomAction}
+          <Canvas
+            className="absolute inset-0 h-full w-full"
+            shadows={isRecording ? "soft" : false}
+            flat
+            gl={{
+              preserveDrawingBuffer: isRecording,
+              powerPreference: "high-performance",
+              antialias: false,
+              precision: "mediump",
+              stencil: false,
+              depth: true,
+              alpha: true,
+              failIfMajorPerformanceCaveat: false,
+            }}
+            dpr={renderDpr}
+            frameloop={isRecording || autoRotate ? "always" : "demand"}
+            performance={{ min: 0.5, max: 1, debounce: 100 }}
+            onCreated={({ gl }) => {
+              // Optimized tone mapping for performance
+              gl.toneMapping = THREE.ACESFilmicToneMapping;
+              gl.toneMappingExposure = 1.0;
+              gl.outputColorSpace = THREE.SRGBColorSpace;
+
+              // Allow CSS background to show through when using gradients/images
+              gl.setClearColor(0x000000, 0);
+
+              // Performance optimizations
+              gl.shadowMap.autoUpdate = false;
+              gl.info.autoReset = false;
+
+              // Handle context loss gracefully
+              gl.domElement.addEventListener("webglcontextlost", (e) => {
+                e.preventDefault();
+                console.warn("[WebGL] Context lost, attempting recovery...");
+                toast.error(
+                  "Graphics reset. Please refresh if issues persist.",
+                  {
+                    duration: 5000,
+                  },
+                );
+              });
+              gl.domElement.addEventListener("webglcontextrestored", () => {
+                toast.success("Graphics restored!");
+              });
+            }}
+          >
+            <PerformanceMonitor
+              onDecline={() => setRenderDpr(1)}
+              onIncline={() => setRenderDpr(1.5)}
+              onFallback={() => setRenderDpr(1)}
             />
-          </Bvh>
-          <Preload all />
-        </Canvas>
+            <AutoResize dpr={renderDpr} />
+            <ThemeBackground
+              backgroundSettings={backgroundSettings}
+              isRecording={isRecording}
+            />
+            <Bvh firstHitOnly>
+              <Scene
+                modelUrl={modelUrl}
+                printAreaMeshName={
+                  allModelsWithCategory.find((m) => m.path === modelUrl)
+                    ?.printAreaMeshName
+                }
+                disableCap={isCapDisabled}
+                customization={customization}
+                textureCanvas={textureCanvas}
+                capTextureCanvas={capTextureCanvas}
+                onCapPresenceChange={setHasCap}
+                onCapTargetFound={handleCapTargetFound}
+                onTargetFound={handleTargetFound}
+                meshColorOverrides={meshColorOverrides}
+                onMeshSelect={handleMeshSelection}
+                onMeshesReady={handleMeshesDetected}
+                currentCategory={currentCategory}
+                autoRotate={autoRotate}
+                layers={layers}
+                selectedLayerId={selectedLayerId}
+                onLayerUpdate={handleLayerUpdate}
+                onLayerDelete={removeLayer}
+                onLayerDuplicate={duplicateLayer}
+                onLayerSelect={setSelectedLayerId}
+                onLayerRotate={handleRotateLayer}
+                globalMaterialOverride={isGlobalMaterialOverrideActive}
+                activeTool={activeTool}
+                activeAnimation={activeAnimation}
+                isRecording={isRecording}
+                zoomAction={zoomAction}
+              />
+            </Bvh>
+            <Preload all />
+          </Canvas>
+        </ModelErrorBoundary>
+
+        {/* Model Loading Overlay */}
+        {isModelLoading && (
+          <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-white/80 backdrop-blur-sm transition-opacity duration-300">
+            <div className="flex flex-col items-center gap-3">
+              <div className="relative">
+                <div className="h-12 w-12 animate-spin rounded-full border-4 border-gray-200 border-t-blue-500" />
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <span className="text-sm font-medium text-gray-700">
+                  Loading Model
+                </span>
+                <div className="h-1.5 w-32 overflow-hidden rounded-full bg-gray-200">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-blue-500 to-purple-500 transition-all duration-200"
+                    style={{ width: `${modelLoadProgress}%` }}
+                  />
+                </div>
+                <span className="text-xs text-gray-500">
+                  {modelLoadProgress}%
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Bottom Controls Container */}
         <div className="left-1/2 z-[60] hidden -translate-x-1/2 items-center gap-3 md:absolute md:bottom-8 md:flex">
