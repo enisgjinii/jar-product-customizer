@@ -30,7 +30,6 @@ import {
   OrbitControls,
   PerformanceMonitor,
   PerspectiveCamera,
-  Preload,
   useBounds,
   useGLTF,
 } from "@react-three/drei";
@@ -131,7 +130,6 @@ import { UploadSettingsPanel } from "@/components/upload-settings-panel";
 
 import { getCurrencyData } from "@/lib/currency";
 import { applyDielineOverlay } from "@/lib/dieline";
-import { isModelCached, preloadModel } from "@/lib/model-loader";
 
 import { type BackgroundSettings } from "./mockup-layout";
 
@@ -152,8 +150,6 @@ const preloadWithRetry = (url: string) => {
   if (attempts < MAX_LOAD_RETRIES) {
     try {
       useGLTF.preload(url);
-      // Also use our custom preloader for caching
-      preloadModel(url, { maxRetries: 2, timeout: 20000 });
     } catch (e) {
       modelLoadAttempts.set(url, attempts + 1);
       console.warn(`[Preload] Failed attempt ${attempts + 1} for ${url}`);
@@ -360,11 +356,26 @@ function ThemeBackground({
   isRecording: boolean;
 }) {
   const { scene } = useThree();
+  const backgroundTextureRef = useRef<THREE.Texture | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+
+    const disposeBackgroundTexture = () => {
+      const tex = backgroundTextureRef.current;
+      if (!tex) return;
+      backgroundTextureRef.current = null;
+      tex.dispose();
+    };
+
+    disposeBackgroundTexture();
+
     if (backgroundSettings.type === "solid") {
       scene.background = new THREE.Color(backgroundSettings.value);
-      return;
+      return () => {
+        cancelled = true;
+        disposeBackgroundTexture();
+      };
     }
 
     // Force background into scene only during recording
@@ -373,6 +384,11 @@ function ThemeBackground({
         const loader = new THREE.TextureLoader();
         loader.load(backgroundSettings.value, (texture) => {
           texture.colorSpace = THREE.SRGBColorSpace;
+          if (cancelled) {
+            texture.dispose();
+            return;
+          }
+          backgroundTextureRef.current = texture;
           scene.background = texture;
         });
       } else if (backgroundSettings.type === "gradient") {
@@ -398,12 +414,18 @@ function ThemeBackground({
 
           const texture = new THREE.CanvasTexture(canvas);
           texture.colorSpace = THREE.SRGBColorSpace;
+          backgroundTextureRef.current = texture;
           scene.background = texture;
         }
       }
     } else {
       scene.background = null;
     }
+
+    return () => {
+      cancelled = true;
+      disposeBackgroundTexture();
+    };
   }, [scene, backgroundSettings, isRecording]);
 
   return null;
@@ -484,6 +506,7 @@ function Model({
   disableCap,
   onTargetFound,
   onCapTargetFound,
+  requestUvOverlay,
   meshColorOverrides,
   onMeshSelect,
   onMeshesReady,
@@ -516,6 +539,7 @@ function Model({
     meshName?: string;
     meshColor?: string;
   }) => void;
+  requestUvOverlay?: boolean;
   meshColorOverrides: Record<string, string>;
   onMeshSelect: (id: string | null) => void;
   onMeshesReady?: (meshes: MeshInfo[]) => void;
@@ -537,13 +561,16 @@ function Model({
   });
   const { camera, raycaster, pointer, controls, invalidate } = useThree();
   const groupRef = useRef<THREE.Group>(null);
-  const controlsRef = useRef<any>(controls);
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({});
-  const textureRef = useRef<THREE.CanvasTexture | null>(null);
   const spotMaskRef = useRef<THREE.CanvasTexture | null>(null);
   const spotInverseMaskRef = useRef<THREE.CanvasTexture | null>(null);
   const spotMaskCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const spotInverseCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const uvOverlayUrlRef = useRef<string | null>(null);
+  const uvOverlayGenerationRef = useRef<{
+    modelUrl: string;
+    inFlight: boolean;
+  } | null>(null);
   const preserveAuthoredShading = useMemo(
     () => modelUrl.includes("/models/30 DRAM GLB/"),
     [modelUrl],
@@ -575,6 +602,40 @@ function Model({
     }
     return extractColor(material);
   }, []);
+
+  const revokeObjectUrl = useCallback((url: string | null) => {
+    if (!url) return;
+    if (url.startsWith("blob:")) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const canvasToObjectUrl = useCallback(
+    (canvas: HTMLCanvasElement, type: string = "image/png", quality?: number) =>
+      new Promise<string | null>((resolve) => {
+        if (typeof canvas.toBlob !== "function") {
+          try {
+            resolve(canvas.toDataURL(type, quality));
+          } catch {
+            resolve(null);
+          }
+          return;
+        }
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) return resolve(null);
+            resolve(URL.createObjectURL(blob));
+          },
+          type,
+          quality,
+        );
+      }),
+    [],
+  );
 
   // Refs to prevent stale closures during drag
   const selectedLayerIdRef = useRef(selectedLayerId);
@@ -637,9 +698,9 @@ function Model({
         }
 
         if (mesh.material && !Array.isArray(mesh.material)) {
-          const mat = mesh.material as THREE.MeshStandardMaterial;
-          if (mat && typeof mat.clone === "function") {
-            const cloned = mat.clone();
+          const sourceMat = mesh.material as THREE.MeshStandardMaterial;
+          if (sourceMat && typeof sourceMat.clone === "function") {
+            const cloned = sourceMat.clone();
 
             // Force smooth shading to fix faceted look
             cloned.flatShading = false;
@@ -649,7 +710,7 @@ function Model({
             cloned.needsUpdate = true;
 
             mesh.material = cloned;
-            originalMaterialsRef.current[mesh.uuid] = cloned.clone();
+            originalMaterialsRef.current[mesh.uuid] = sourceMat;
           }
         }
       }
@@ -713,6 +774,31 @@ function Model({
   useEffect(() => {
     applyMeshMaterialOverrides();
   }, [applyMeshMaterialOverrides]);
+
+  // Release generated UV overlay when it isn't needed (saves memory).
+  useEffect(() => {
+    if (requestUvOverlay) return;
+    if (!uvOverlayUrlRef.current) return;
+    revokeObjectUrl(uvOverlayUrlRef.current);
+    uvOverlayUrlRef.current = null;
+    uvOverlayGenerationRef.current = null;
+  }, [requestUvOverlay, revokeObjectUrl]);
+
+  // Cleanup GPU resources on unmount.
+  useEffect(() => {
+    return () => {
+      revokeObjectUrl(uvOverlayUrlRef.current);
+      uvOverlayUrlRef.current = null;
+      uvOverlayGenerationRef.current = null;
+
+      spotMaskRef.current?.dispose();
+      spotInverseMaskRef.current?.dispose();
+      spotMaskRef.current = null;
+      spotInverseMaskRef.current = null;
+      spotMaskCanvasRef.current = null;
+      spotInverseCanvasRef.current = null;
+    };
+  }, [revokeObjectUrl]);
 
   const isCapMeshName = useCallback((name?: string) => {
     const n = (name ?? "").toLowerCase().trim();
@@ -1427,69 +1513,73 @@ function Model({
     targetMesh,
   ]);
 
-  // Helper to extract UV wireframe (Outline/Dieline only)
-  const extractUVMap = (mesh: THREE.Mesh): string | null => {
-    if (!mesh.geometry) return null;
+  // Lightweight UV overlay: draw UV bounds rectangle (fast + low memory).
+  const renderUvOverlayCanvas = (
+    mesh: THREE.Mesh,
+    size: number = 512,
+  ): HTMLCanvasElement | null => {
     const geom = mesh.geometry;
-    const uvs = geom.attributes.uv;
-    const index = geom.index;
-    if (!uvs) return null;
+    const uvs = geom?.attributes?.uv as THREE.BufferAttribute | undefined;
+    if (!geom || !uvs) return null;
 
-    const size = 1024;
+    let minU = Infinity;
+    let minV = Infinity;
+    let maxU = -Infinity;
+    let maxV = -Infinity;
+
+    for (let i = 0; i < uvs.count; i++) {
+      const u = uvs.getX(i);
+      const v = uvs.getY(i);
+      if (u < minU) minU = u;
+      if (v < minV) minV = v;
+      if (u > maxU) maxU = u;
+      if (v > maxV) maxV = v;
+    }
+
+    if (
+      !Number.isFinite(minU) ||
+      !Number.isFinite(minV) ||
+      !Number.isFinite(maxU) ||
+      !Number.isFinite(maxV)
+    ) {
+      return null;
+    }
+
+    minU = Math.max(0, Math.min(1, minU));
+    minV = Math.max(0, Math.min(1, minV));
+    maxU = Math.max(0, Math.min(1, maxU));
+    maxV = Math.max(0, Math.min(1, maxV));
+
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
 
-    ctx.strokeStyle = "rgba(100, 100, 255, 0.8)"; // Blue for visibility
-    ctx.lineWidth = 2;
+    const x = minU * size;
+    const y = (1 - maxV) * size; // keep legacy UV->canvas mapping
+    const w = (maxU - minU) * size;
+    const h = (maxV - minV) * size;
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.strokeStyle = "rgba(100, 100, 255, 0.85)";
+    ctx.lineWidth = Math.max(2, Math.round(size * 0.004));
+    ctx.setLineDash([Math.max(8, size * 0.02), Math.max(6, size * 0.015)]);
+    ctx.strokeRect(x, y, w, h);
+
+    // Center marker for quick visual alignment
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    ctx.setLineDash([]);
+    ctx.lineWidth = Math.max(1, Math.round(size * 0.002));
     ctx.beginPath();
-
-    // Draw logic
-    const drawLine = (a: number, b: number) => {
-      const ax = uvs.getX(a) * size;
-      const ay = (1 - uvs.getY(a)) * size; // Flip Y for canvas
-      const bx = uvs.getX(b) * size;
-      const by = (1 - uvs.getY(b)) * size;
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
-    };
-
-    if (index) {
-      // Indexed geometry: Count edges to find boundaries
-      const edgeCounts = new Map<string, number>();
-      const addEdge = (a: number, b: number) => {
-        const key = a < b ? `${a}_${b}` : `${b}_${a}`;
-        edgeCounts.set(key, (edgeCounts.get(key) || 0) + 1);
-      };
-
-      for (let i = 0; i < index.count; i += 3) {
-        const a = index.getX(i);
-        const b = index.getX(i + 1);
-        const c = index.getX(i + 2);
-        addEdge(a, b);
-        addEdge(b, c);
-        addEdge(c, a);
-      }
-
-      // Draw only boundary edges (count === 1)
-      edgeCounts.forEach((count, key) => {
-        if (count === 1) {
-          const [a, b] = key.split("_").map(Number);
-          drawLine(a, b);
-        }
-      });
-    } else {
-      // Non-indexed: Fallback to full wireframe (rare)
-      for (let i = 0; i < uvs.count; i += 3) {
-        drawLine(i, i + 1);
-        drawLine(i + 1, i + 2);
-        drawLine(i + 2, i);
-      }
-    }
+    ctx.moveTo(cx - size * 0.02, cy);
+    ctx.lineTo(cx + size * 0.02, cy);
+    ctx.moveTo(cx, cy - size * 0.02);
+    ctx.lineTo(cx, cy + size * 0.02);
     ctx.stroke();
-    return canvas.toDataURL();
+
+    return canvas;
   };
 
   const generateDielineEdges = (mesh: THREE.Mesh, size: number = 1024) => {
@@ -1937,64 +2027,98 @@ function Model({
     return () => window.removeEventListener("pointerup", handlePointerUp);
   }, [onDragStateChange, controls]);
 
-  // Report target dims & extract UVs
+  // Report target dims & UV bounds (and generate overlays on demand).
   useEffect(() => {
-    if (targetMesh && targetMesh.geometry) {
-      targetMesh.geometry.computeBoundingBox();
-      const box = targetMesh.geometry.boundingBox;
-      if (box) {
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        const center = new THREE.Vector3();
-        box.getCenter(center);
+    if (!targetMesh?.geometry) return;
 
-        // Ensure UVs exist (fallback planar projection) before generating overlays
-        ensureGeometryUVs(targetMesh.geometry);
+    targetMesh.geometry.computeBoundingBox();
+    const box = targetMesh.geometry.boundingBox;
+    if (!box) return;
 
-        // Generate UV Map overlay if not already done
-        if (targetMesh.userData.uvMapUrl === undefined) {
-          try {
-            targetMesh.userData.uvMapUrl = extractUVMap(targetMesh);
-          } catch (e) {
-            console.error("Failed to extract UVs", e);
-            targetMesh.userData.uvMapUrl = null;
-          }
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+
+    ensureGeometryUVs(targetMesh.geometry);
+
+    let bounds = targetMesh.userData.uvBounds as UvBounds | null | undefined;
+    if (bounds === undefined) {
+      try {
+        bounds = computeUvBounds(targetMesh);
+      } catch {
+        bounds = null;
+      }
+      targetMesh.userData.uvBounds = bounds;
+    }
+
+    onTargetFound?.({
+      center,
+      size,
+      uvMapUrl: requestUvOverlay
+        ? (uvOverlayUrlRef.current ?? undefined)
+        : undefined,
+      uvBounds: bounds ?? undefined,
+      modelSize: originalSize,
+      modelUrl,
+      meshId: targetMesh.uuid,
+      meshName: targetMesh.name,
+      meshColor: getMeshColorHex(targetMesh),
+    });
+
+    if (!requestUvOverlay) return;
+    if (uvOverlayUrlRef.current) return;
+
+    const generation = uvOverlayGenerationRef.current;
+    if (generation?.modelUrl === modelUrl && generation.inFlight) return;
+    uvOverlayGenerationRef.current = { modelUrl, inFlight: true };
+
+    let cancelled = false;
+    const win = window as any;
+
+    const run = async () => {
+      try {
+        const overlayCanvas = renderUvOverlayCanvas(targetMesh, 512);
+        if (!overlayCanvas) return;
+
+        const url = await canvasToObjectUrl(overlayCanvas, "image/png");
+        if (cancelled || !url) {
+          if (cancelled) revokeObjectUrl(url);
+          return;
         }
 
-        // Compute UV bounds for centering new layers
-        if (targetMesh.userData.uvBounds === undefined) {
-          try {
-            targetMesh.userData.uvBounds = computeUvBounds(targetMesh);
-          } catch {
-            targetMesh.userData.uvBounds = null;
-          }
-        }
-
-        if (targetMesh.userData.dielineEdgesUrl === undefined) {
-          try {
-            targetMesh.userData.dielineEdgesUrl = generateDielineEdges(
-              targetMesh,
-              TEXTURE_SIZE,
-            );
-          } catch {
-            targetMesh.userData.dielineEdgesUrl = null;
-          }
-        }
-
+        uvOverlayUrlRef.current = url;
         onTargetFound?.({
           center,
           size,
-          uvMapUrl: targetMesh.userData.uvMapUrl,
-          uvBounds: targetMesh.userData.uvBounds ?? undefined,
+          uvMapUrl: url,
+          uvBounds: bounds ?? undefined,
           modelSize: originalSize,
-          dielineEdgesUrl: targetMesh.userData.dielineEdgesUrl ?? null,
           modelUrl,
           meshId: targetMesh.uuid,
           meshName: targetMesh.name,
           meshColor: getMeshColorHex(targetMesh),
         });
+      } finally {
+        if (uvOverlayGenerationRef.current?.modelUrl === modelUrl) {
+          uvOverlayGenerationRef.current.inFlight = false;
+        }
       }
-    }
+    };
+
+    const handle: number =
+      typeof win.requestIdleCallback === "function"
+        ? win.requestIdleCallback(run, { timeout: 800 })
+        : window.setTimeout(run, 0);
+
+    return () => {
+      cancelled = true;
+      if (typeof win.cancelIdleCallback === "function") {
+        win.cancelIdleCallback(handle);
+      } else {
+        window.clearTimeout(handle);
+      }
+    };
   }, [
     targetMesh,
     onTargetFound,
@@ -2002,6 +2126,9 @@ function Model({
     getMeshColorHex,
     modelUrl,
     ensureGeometryUVs,
+    requestUvOverlay,
+    canvasToObjectUrl,
+    revokeObjectUrl,
   ]);
 
   const handlePointerMissed = useCallback(
@@ -2196,6 +2323,7 @@ function Scene({
   onCapPresenceChange,
   onCapTargetFound,
   onTargetFound,
+  requestUvOverlay,
   meshColorOverrides,
   onMeshSelect,
   onMeshesReady,
@@ -2236,6 +2364,7 @@ function Scene({
     modelSize?: THREE.Vector3;
     dielineEdgesUrl?: string | null;
   }) => void;
+  requestUvOverlay?: boolean;
   meshColorOverrides: Record<string, string>;
   onMeshSelect: (id: string | null) => void;
   onMeshesReady?: (meshes: MeshInfo[]) => void;
@@ -2336,6 +2465,7 @@ function Scene({
                   disableCap={disableCap}
                   onTargetFound={onTargetFound}
                   onCapTargetFound={onCapTargetFound}
+                  requestUvOverlay={requestUvOverlay}
                   meshColorOverrides={meshColorOverrides}
                   onMeshSelect={onMeshSelect}
                   onMeshesReady={onMeshesReady}
@@ -2501,6 +2631,41 @@ export default function ProductCustomizer() {
   const [isModelLoading, setIsModelLoading] = useState(false);
   const [modelLoadProgress, setModelLoadProgress] = useState(0);
   const modelLoadTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const preloadedModelUrlsRef = useRef<Set<string>>(new Set());
+  const [modelPreloadCount, setModelPreloadCount] = useState(2);
+  const [enableBvh, setEnableBvh] = useState(true);
+
+  useEffect(() => {
+    // Keep memory usage reasonable on low-end devices / data saver modes.
+    try {
+      const nav = navigator as any;
+      const deviceMemory =
+        typeof nav?.deviceMemory === "number" ? nav.deviceMemory : undefined;
+      const saveData = Boolean(nav?.connection?.saveData);
+      const isMobile = window.matchMedia("(max-width: 767px)").matches;
+
+      if (saveData) {
+        setModelPreloadCount(2);
+        setEnableBvh(false);
+        return;
+      }
+      if (isMobile) {
+        setModelPreloadCount(2);
+        setEnableBvh(false);
+        return;
+      }
+      if (typeof deviceMemory === "number" && deviceMemory <= 4) {
+        setModelPreloadCount(3);
+        setEnableBvh(false);
+        return;
+      }
+      setModelPreloadCount(6);
+      setEnableBvh(true);
+    } catch {
+      setModelPreloadCount(3);
+      setEnableBvh(false);
+    }
+  }, []);
 
   // Track model loading state
   useEffect(() => {
@@ -3366,37 +3531,36 @@ export default function ProductCustomizer() {
   // Preload models in current category for faster switching
   useEffect(() => {
     if (displayModels.length === 0) return;
-    // Preload first 8 models in the category for instant switching
-    const modelsToPreload = displayModels.slice(0, 8);
+    if (modelPreloadCount <= 0) return;
+    const modelsToPreload = displayModels.slice(0, modelPreloadCount);
     modelsToPreload.forEach((model) => {
-      // Skip if already cached
-      if (!isModelCached(model.path)) {
-        // Use both preload methods for maximum compatibility
-        preloadWithRetry(model.path);
-      }
+      if (preloadedModelUrlsRef.current.has(model.path)) return;
+      preloadedModelUrlsRef.current.add(model.path);
+      preloadWithRetry(model.path);
     });
-  }, [displayModels]);
+  }, [displayModels, modelPreloadCount]);
 
   // Preload adjacent models when current model changes (smart prefetching)
   useEffect(() => {
     const currentIndex = displayModels.findIndex((m) => m.path === modelUrl);
     if (currentIndex === -1) return;
 
-    // Preload 2 models before and after current for smooth navigation
-    const adjacentIndices = [
-      currentIndex - 2,
-      currentIndex - 1,
-      currentIndex + 1,
-      currentIndex + 2,
-    ].filter((i) => i >= 0 && i < displayModels.length);
+    const radius = modelPreloadCount <= 2 ? 1 : 2;
+    const adjacentIndices = Array.from({ length: radius }, (_, i) => [
+      currentIndex - (i + 1),
+      currentIndex + (i + 1),
+    ])
+      .flat()
+      .filter((i) => i >= 0 && i < displayModels.length);
 
     adjacentIndices.forEach((index) => {
       const model = displayModels[index];
-      if (model && !isModelCached(model.path)) {
-        preloadWithRetry(model.path);
-      }
+      if (!model) return;
+      if (preloadedModelUrlsRef.current.has(model.path)) return;
+      preloadedModelUrlsRef.current.add(model.path);
+      preloadWithRetry(model.path);
     });
-  }, [modelUrl, displayModels]);
+  }, [modelUrl, displayModels, modelPreloadCount]);
 
   useEffect(() => {
     setMeshList([]);
@@ -3685,37 +3849,86 @@ export default function ProductCustomizer() {
     setCapTargetDims(null);
   }, [modelUrl]);
 
+  // Free large overlay URLs when the user isn't actively editing.
+  useEffect(() => {
+    if (currentStep.id === "decor") return;
+    if (!uvOverlayUrl) return;
+    setUvOverlayUrl(null);
+  }, [currentStep.id, uvOverlayUrl]);
+
   // Dieline preview panel (Export step)
   const [isDielinePreviewOpen, setIsDielinePreviewOpen] = useState(false);
   const [dielinePreviewUrl, setDielinePreviewUrl] = useState<string | null>(
     null,
   );
+  const dielinePreviewObjectUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+
+    const clearOwnedPreviewUrl = () => {
+      const prev = dielinePreviewObjectUrlRef.current;
+      if (!prev) return;
+      dielinePreviewObjectUrlRef.current = null;
+      if (prev.startsWith("blob:")) {
+        try {
+          URL.revokeObjectURL(prev);
+        } catch {
+          // ignore
+        }
+      }
+    };
+
     if (!isDielinePreviewOpen) {
+      clearOwnedPreviewUrl();
       setDielinePreviewUrl(null);
       return;
     }
 
     if (dielineEdgesUrl) {
+      clearOwnedPreviewUrl();
       setDielinePreviewUrl(dielineEdgesUrl);
       return;
     }
 
     if (!textureCanvas) {
+      clearOwnedPreviewUrl();
       setDielinePreviewUrl(null);
       return;
     }
 
+    clearOwnedPreviewUrl();
     const composed = applyDielineOverlay(textureCanvas, uvBounds, undefined, {
       modelSize: modelDims,
       targetSize: targetDims?.size ?? null,
     });
-    try {
-      setDielinePreviewUrl(composed.toDataURL("image/png"));
-    } catch {
-      setDielinePreviewUrl(null);
+
+    if (typeof composed.toBlob !== "function") {
+      try {
+        setDielinePreviewUrl(composed.toDataURL("image/png"));
+      } catch {
+        setDielinePreviewUrl(null);
+      }
+      return;
     }
+
+    composed.toBlob((blob) => {
+      if (!blob) {
+        setDielinePreviewUrl(null);
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      if (cancelled) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      dielinePreviewObjectUrlRef.current = url;
+      setDielinePreviewUrl(url);
+    }, "image/png");
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     isDielinePreviewOpen,
     textureCanvas,
@@ -3724,6 +3937,21 @@ export default function ProductCustomizer() {
     targetDims,
     dielineEdgesUrl,
   ]);
+
+  useEffect(() => {
+    return () => {
+      const prev = dielinePreviewObjectUrlRef.current;
+      if (!prev) return;
+      dielinePreviewObjectUrlRef.current = null;
+      if (prev.startsWith("blob:")) {
+        try {
+          URL.revokeObjectURL(prev);
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, []);
 
   const getLayerSize = useCallback(
     (layer: DesignLayer) => {
@@ -6146,7 +6374,42 @@ export default function ProductCustomizer() {
               backgroundSettings={backgroundSettings}
               isRecording={isRecording}
             />
-            <Bvh firstHitOnly>
+            {enableBvh ? (
+              <Bvh firstHitOnly>
+                <Scene
+                  modelUrl={modelUrl}
+                  printAreaMeshName={
+                    allModelsWithCategory.find((m) => m.path === modelUrl)
+                      ?.printAreaMeshName
+                  }
+                  disableCap={isCapDisabled}
+                  customization={customization}
+                  textureCanvas={textureCanvas}
+                  capTextureCanvas={capTextureCanvas}
+                  onCapPresenceChange={setHasCap}
+                  onCapTargetFound={handleCapTargetFound}
+                  onTargetFound={handleTargetFound}
+                  requestUvOverlay={currentStep.id === "decor"}
+                  meshColorOverrides={meshColorOverrides}
+                  onMeshSelect={handleMeshSelection}
+                  onMeshesReady={handleMeshesDetected}
+                  currentCategory={currentCategory}
+                  autoRotate={autoRotate}
+                  layers={layers}
+                  selectedLayerId={selectedLayerId}
+                  onLayerUpdate={handleLayerUpdate}
+                  onLayerDelete={removeLayer}
+                  onLayerDuplicate={duplicateLayer}
+                  onLayerSelect={setSelectedLayerId}
+                  onLayerRotate={handleRotateLayer}
+                  globalMaterialOverride={isGlobalMaterialOverrideActive}
+                  activeTool={activeTool}
+                  activeAnimation={activeAnimation}
+                  isRecording={isRecording}
+                  zoomAction={zoomAction}
+                />
+              </Bvh>
+            ) : (
               <Scene
                 modelUrl={modelUrl}
                 printAreaMeshName={
@@ -6160,6 +6423,7 @@ export default function ProductCustomizer() {
                 onCapPresenceChange={setHasCap}
                 onCapTargetFound={handleCapTargetFound}
                 onTargetFound={handleTargetFound}
+                requestUvOverlay={currentStep.id === "decor"}
                 meshColorOverrides={meshColorOverrides}
                 onMeshSelect={handleMeshSelection}
                 onMeshesReady={handleMeshesDetected}
@@ -6178,8 +6442,7 @@ export default function ProductCustomizer() {
                 isRecording={isRecording}
                 zoomAction={zoomAction}
               />
-            </Bvh>
-            <Preload all />
+            )}
           </Canvas>
         </ModelErrorBoundary>
 
