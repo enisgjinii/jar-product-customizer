@@ -6968,7 +6968,7 @@ export default function ProductCustomizer() {
                       onChange={(e) => setAiPrompt(e.target.value)}
                       placeholder="Describe the design you want to generate...
 
-Example: A modern minimalist pattern with geometric shapes in gold and navy blue"
+  Example: A modern minimalist pattern with geometric shapes in gold and navy blue"
                       className="bg-background border-border mb-3 min-h-[80px] w-full resize-none rounded-md border p-2 text-sm"
                     />
                     <Button
@@ -8300,16 +8300,16 @@ Example: A modern minimalist pattern with geometric shapes in gold and navy blue
 }
 
 /* Temporarily commented out useGLTF.preload
-useGLTF.preload(
-  "/models/30 DRAM GLB/30 DRAM CLEAR.glb",
-  true,
-  true,
-  (loader) => {
-    const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath(
-      "https://www.gstatic.com/draco/versioned/decoders/1.5.7/",
-    );
-    (loader as any).setDRACOLoader(dracoLoader);
-  },
-);
-*/
+  useGLTF.preload(
+    "/models/30 DRAM GLB/30 DRAM CLEAR.glb",
+    true,
+    true,
+    (loader) => {
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath(
+        "https://www.gstatic.com/draco/versioned/decoders/1.5.7/",
+      );
+      (loader as any).setDRACOLoader(dracoLoader);
+    },
+  );
+  */
