@@ -2620,6 +2620,244 @@ export default function ProductCustomizer() {
     );
   }, []);
 
+  // ==========================================
+  // AUTO-LOAD 3D MODEL BASED ON SHOPIFY PRODUCT DATA
+  // ==========================================
+  useEffect(() => {
+    if (!shopifyProduct.title && !shopifyProduct.handle) return;
+
+    const productText = (
+      shopifyProduct.title ||
+      shopifyProduct.handle ||
+      ""
+    ).toLowerCase();
+
+    // Model matching patterns based on product name
+    const modelPatterns = [
+      // DRAM vials
+      {
+        pattern: /6\s*dram/i,
+        folder: "6 DRAM GLB",
+        defaultFile: "6 DRAM CLEAR.glb",
+      },
+      {
+        pattern: /13\s*dram/i,
+        folder: "13 DRAM GLB",
+        defaultFile: "13 DRAM CLEAR.glb",
+      },
+      {
+        pattern: /19\s*dram/i,
+        folder: "19 DRAM GLB",
+        defaultFile: "19 DRAM CLEAR.glb",
+      },
+      {
+        pattern: /30\s*dram/i,
+        folder: "30 DRAM GLB",
+        defaultFile: "30 DRAM CLEAR.glb",
+      },
+      {
+        pattern: /60\s*dram/i,
+        folder: "60 DRAM GLB",
+        defaultFile: "60 DRAM CLEAR.glb",
+      },
+      {
+        pattern: /90\s*dram/i,
+        folder: "90 DRAM GLB",
+        defaultFile: "90 DRAM CLEAR.glb",
+      },
+
+      // Aviator series
+      {
+        pattern: /aviator.*1\s*oz|1oz.*aviator/i,
+        folder: "Aviator Container 1OZ",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*2\s*oz|2oz.*aviator/i,
+        folder: "Aviator Container 2OZ",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*3\s*oz|3oz.*aviator/i,
+        folder: "Aviator Container 3OZ",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*4\s*oz|4oz.*aviator/i,
+        folder: "Aviator Container 4OZ",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*5\s*oz|5oz.*aviator/i,
+        folder: "Aviator Container 50Z",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*6\s*oz|6oz.*aviator/i,
+        folder: "Aviator Container 6OZ",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*8\s*oz|8oz.*aviator/i,
+        folder: "Aviator Container 8OZ",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*xl|xl.*aviator/i,
+        folder: "Aviator xl Container",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*tube/i,
+        folder: "Aviator Tubes glb",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*bottle/i,
+        folder: "Aviator Bottle glb",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*base/i,
+        folder: "Aviator Base Bottles glb",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*shot/i,
+        folder: "Aviator shot bottles",
+        defaultFile: null,
+      },
+      {
+        pattern: /aviator.*cartridge/i,
+        folder: "Aviator Cartridge Containers glb",
+        defaultFile: null,
+      },
+
+      // Spiral series
+      {
+        pattern: /spiral.*container/i,
+        folder: "sprial container glb",
+        defaultFile: null,
+      },
+      {
+        pattern: /spiral.*thick/i,
+        folder: "sprial thick wall containers glb",
+        defaultFile: null,
+      },
+      {
+        pattern: /spiral.*xl/i,
+        folder: "sprial xl containers glb",
+        defaultFile: null,
+      },
+      {
+        pattern: /spiral.*tube/i,
+        folder: "sprial tubes glb",
+        defaultFile: null,
+      },
+      {
+        pattern: /spiral.*bottle/i,
+        folder: "sprial bottles glb",
+        defaultFile: null,
+      },
+      {
+        pattern: /spiral.*cartridge/i,
+        folder: "sprial cartridge containers glb",
+        defaultFile: null,
+      },
+
+      // Unicorn bottles
+      {
+        pattern: /unicorn.*bottle/i,
+        folder: "unicorn bottles glb",
+        defaultFile: null,
+      },
+      {
+        pattern: /unicorn.*reducer/i,
+        folder: "Unicorn Bottle Reducer glb",
+        defaultFile: null,
+      },
+
+      // Pouch containers
+      { pattern: /pouch/i, folder: "pouch container glb", defaultFile: null },
+    ];
+
+    // Find matching pattern
+    let matchedModel = null;
+    for (const { pattern, folder, defaultFile } of modelPatterns) {
+      if (pattern.test(productText)) {
+        matchedModel = { folder, defaultFile };
+        break;
+      }
+    }
+
+    if (!matchedModel) {
+      console.log("No model pattern matched for product:", productText);
+      return;
+    }
+
+    // Try to find color variant in product name
+    const colorPatterns = [
+      { pattern: /black/i, file: "BLACK" },
+      { pattern: /white/i, file: "WHITE" },
+      { pattern: /clear/i, file: "CLEAR" },
+      { pattern: /green/i, file: "GREEN" },
+      { pattern: /blue/i, file: "BLUE" },
+      { pattern: /red/i, file: "RED" },
+      { pattern: /gray|grey/i, file: "GRAY" },
+      { pattern: /gold|golden/i, file: "GOLDEN" },
+      { pattern: /aqua/i, file: "AQUA" },
+      { pattern: /pink/i, file: "PINK" },
+      { pattern: /purple/i, file: "PURPLE" },
+    ];
+
+    let colorFile = null;
+    for (const { pattern, file } of colorPatterns) {
+      if (pattern.test(productText)) {
+        colorFile = file;
+        break;
+      }
+    }
+
+    // Build the model path
+    let modelPath = "";
+    if (matchedModel.defaultFile && !colorFile) {
+      // Use default file if no color specified
+      modelPath = `/models/${matchedModel.folder}/${matchedModel.defaultFile}`;
+    } else if (colorFile) {
+      // Try to find a file with the color
+      // Pattern: "FOLDER_NAME COLOR.glb" or similar
+      const folderBase = matchedModel.folder
+        .replace(" glb", "")
+        .replace(" GLB", "")
+        .trim();
+      modelPath = `/models/${matchedModel.folder}/${folderBase} ${colorFile}.glb`;
+    } else if (matchedModel.defaultFile) {
+      modelPath = `/models/${matchedModel.folder}/${matchedModel.defaultFile}`;
+    }
+
+    if (modelPath) {
+      console.log("🎯 Auto-loading model for Shopify product:", {
+        product: shopifyProduct.title,
+        matchedFolder: matchedModel.folder,
+        detectedColor: colorFile,
+        modelPath,
+      });
+      setModelUrl(modelPath);
+
+      // Extract category name from folder
+      const categoryName = matchedModel.folder
+        .replace(" glb", "")
+        .replace(" GLB", "")
+        .trim();
+      setCurrentCategory(categoryName);
+
+      toast.success(`Loaded ${shopifyProduct.title} model!`, {
+        icon: "🎨",
+        duration: 3000,
+      });
+    }
+  }, [shopifyProduct.title, shopifyProduct.handle]);
+
   useEffect(() => {
     const normalized = normalizeModelUrl(modelUrl);
     if (normalized && normalized !== modelUrl) {
