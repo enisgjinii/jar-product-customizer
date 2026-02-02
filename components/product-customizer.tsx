@@ -3866,7 +3866,13 @@ export default function ProductCustomizer() {
   }, [availableCategoryFilters, modelCategoryFilter]);
 
   // Auto-select first model if none selected or current not in list
+  // SKIP this when a Shopify product is loaded to prevent overwriting the matched model
   useEffect(() => {
+    // Don't auto-select if we have a Shopify product - the Shopify matcher handles this
+    if (shopifyProduct.title || shopifyProduct.handle) {
+      return;
+    }
+
     if (displayModels.length > 0) {
       const currentModelInList = displayModels.find((m) => m.path === modelUrl);
       if (!currentModelInList) {
@@ -3874,7 +3880,7 @@ export default function ProductCustomizer() {
         setCurrentCategory(displayModels[0].categoryName);
       }
     }
-  }, [displayModels, modelUrl]);
+  }, [displayModels, modelUrl, shopifyProduct.title, shopifyProduct.handle]);
 
   // Preload models in current category for faster switching
   useEffect(() => {
