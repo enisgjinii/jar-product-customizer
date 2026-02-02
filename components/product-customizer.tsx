@@ -2577,9 +2577,66 @@ const normalizeModelUrl = (url?: string) => {
 export default function ProductCustomizer() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [modelUrl, setModelUrl] = useState(
-    "/models/30 DRAM GLB/30 DRAM CLEAR.glb",
-  );
+
+  // Check for Shopify product EARLY to determine initial model
+  const shopifyTitle = searchParams.get("title")
+    ? decodeURIComponent(searchParams.get("title")!)
+    : null;
+  const shopifyHandle = searchParams.get("product");
+
+  // Function to get initial model URL based on Shopify product (if present)
+  const getInitialModelUrl = () => {
+    const productText = (shopifyTitle || shopifyHandle || "").toLowerCase();
+    if (!productText) return "/models/30 DRAM GLB/30 DRAM CLEAR.glb";
+
+    // Quick DRAM matching for initial state
+    const dramMatch = productText.match(/(\d+)\s*dram/i);
+    if (dramMatch) {
+      const size = dramMatch[1];
+      const colorMap: Record<string, string> = {
+        black: "BLACK",
+        white: "WHITE",
+        clear: "CLEAR",
+        green: "GREEN",
+        blue: "BLUE",
+        red: "RED",
+        gray: "GRAY",
+        grey: "GRAY",
+        golden: "GOLDEN",
+        gold: "GOLDEN",
+        aqua: "AQUA",
+        pink: "PINK",
+        purple: "PURPLE",
+      };
+      let color = "CLEAR";
+      for (const [key, value] of Object.entries(colorMap)) {
+        if (productText.includes(key)) {
+          color = value;
+          break;
+        }
+      }
+
+      // Handle file naming differences
+      if (size === "30") {
+        const fileMap: Record<string, string> = {
+          BLACK: "30 DRAM BLACK - FIXED.glb",
+          WHITE: "30 DRAM WHITE-FIXED.glb",
+          GREEN: "30 DRAM GREEN - FIXED.glb",
+          BLUE: "30 DRAM BLUE - FIXED.glb",
+          AQUA: "30 DRAM AQUA BLUE - FIXED.glb",
+          GRAY: "30 DRAM GRAY - FIXED.glb",
+          GOLDEN: "30 DRAM GOLDEN-FIXED-5.glb",
+          RED: "30 DRAM RED - FIXED .glb",
+          CLEAR: "30 DRAM CLEAR.glb",
+        };
+        return `/models/30 DRAM GLB/${fileMap[color] || fileMap.CLEAR}`;
+      }
+      return `/models/${size} DRAM GLB/${size} DRAM ${color}.glb`;
+    }
+    return "/models/30 DRAM GLB/30 DRAM CLEAR.glb";
+  };
+
+  const [modelUrl, setModelUrl] = useState(getInitialModelUrl);
   const [currentCategory, setCurrentCategory] = useState<string>("default");
   const [isUploading, setIsUploading] = useState(false);
   const [isAddingToCart, setIsAddingToCart] = useState(false);
@@ -3725,9 +3782,12 @@ export default function ProductCustomizer() {
         }
       }
 
-      // Load Session (only if no share link)
+      // Load Session (only if no share link AND no Shopify product)
+      // Skip session restore if we have a Shopify product - the Shopify matcher handles the model
+      const hasShopifyProduct =
+        searchParams.get("title") || searchParams.get("product");
       const savedSession = localStorage.getItem("productCustomizerSession");
-      if (savedSession) {
+      if (savedSession && !hasShopifyProduct) {
         try {
           const session = JSON.parse(savedSession);
           // valid if less than 7 days old
