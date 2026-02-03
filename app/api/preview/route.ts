@@ -91,7 +91,10 @@ export async function GET(request: NextRequest) {
       const base64Data = preview.image.split(",")[1];
       const imageBuffer = Buffer.from(base64Data, "base64");
 
-      return new NextResponse(imageBuffer, {
+      // Convert Buffer to Uint8Array for NextResponse compatibility
+      const uint8Array = new Uint8Array(imageBuffer);
+
+      return new NextResponse(uint8Array, {
         headers: {
           "Content-Type": "image/png",
           "Cache-Control": "public, max-age=86400",
