@@ -4829,14 +4829,6 @@ export default function ProductCustomizer() {
           : `${meshColorCount} parts colored`;
     }
 
-    // Add design layers count if any
-    if (designLayers && designLayers.length > 0) {
-      customizationProperties["Custom Design"] =
-        designLayers.length === 1
-          ? "1 design element"
-          : `${designLayers.length} design elements`;
-    }
-
     console.log("Sending to Shopify cart:", {
       variantId: shopifyProduct.variantId,
       properties: customizationProperties,
