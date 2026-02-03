@@ -5116,29 +5116,6 @@ export default function ProductCustomizer() {
             </a>
           )}
         </div>
-        {/* Debug Info - Remove in production */}
-        {shopifyDebug.productText && (
-          <div className="mx-auto mt-2 max-w-7xl rounded border border-yellow-400 bg-yellow-50 p-2 text-xs">
-            <p className="font-bold text-yellow-800">🔧 Debug Info:</p>
-            <p>
-              <strong>Product Text:</strong> {shopifyDebug.productText}
-            </p>
-            <p>
-              <strong>Matched Folder:</strong>{" "}
-              {shopifyDebug.matchedFolder || "None"}
-            </p>
-            <p>
-              <strong>Detected Color:</strong>{" "}
-              {shopifyDebug.detectedColor || "None"}
-            </p>
-            <p>
-              <strong>Model Path:</strong> {shopifyDebug.modelPath || "None"}
-            </p>
-            <p>
-              <strong>Current Model URL:</strong> {modelUrl}
-            </p>
-          </div>
-        )}
       </div>
     );
   };
