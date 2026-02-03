@@ -4741,7 +4741,20 @@ export default function ProductCustomizer() {
   const handleAddToCart = async () => {
     setIsAddingToCart(true);
 
-    // Capture final texture as image for reference
+    // Capture the 3D canvas as an image for the cart
+    const threeCanvas = document.querySelector("canvas");
+    let canvasImageUrl = "";
+
+    if (threeCanvas) {
+      try {
+        // Capture the 3D scene as a high-quality image
+        canvasImageUrl = threeCanvas.toDataURL("image/png", 1.0);
+      } catch (err) {
+        console.error("Failed to capture 3D canvas:", err);
+      }
+    }
+
+    // Also capture texture canvas for reference
     const textureDataUrl = textureCanvas?.toDataURL();
 
     // Build customization properties for Shopify cart
@@ -4770,10 +4783,15 @@ export default function ProductCustomizer() {
         JSON.stringify(meshColorOverrides);
     }
 
-    // Add preview image if available
+    // Add 3D canvas preview image
+    if (canvasImageUrl) {
+      customizationProperties["_3d_preview_image"] = canvasImageUrl;
+    }
+
+    // Add texture preview image if available
     if (textureDataUrl) {
-      customizationProperties["_preview_image"] =
-        textureDataUrl.substring(0, 500) + "..."; // Truncate for cart
+      customizationProperties["_texture_preview"] =
+        textureDataUrl.substring(0, 500) + "...";
     }
 
     // Add timestamp
@@ -4782,6 +4800,7 @@ export default function ProductCustomizer() {
 
     // ==========================================
     // IF EMBEDDED IN SHOPIFY IFRAME - SEND MESSAGE TO PARENT
+    // Add to cart WITHOUT redirecting to checkout
     // ==========================================
     if (isEmbeddedInShopify && shopifyProduct.variantId) {
       try {
@@ -4790,14 +4809,17 @@ export default function ProductCustomizer() {
             type: "addToCart",
             variantId: shopifyProduct.variantId,
             quantity: 1,
-            properties: customizationProperties,
-            redirectToCart: true,
+            properties: {
+              ...customizationProperties,
+              _customized_image: canvasImageUrl, // The 3D canvas image
+            },
+            redirectToCart: false, // Don't redirect to checkout, just add to cart
           },
           "*",
         );
 
         setIsAddingToCart(false);
-        toast.success("Adding customized product to cart...");
+        toast.success("Added to cart! You can continue shopping.");
         return;
       } catch (error) {
         console.error("Failed to send message to Shopify parent:", error);
@@ -4841,7 +4863,7 @@ export default function ProductCustomizer() {
         totalPrice: basePrice,
         currency: getCurrencyData(locale).code,
         exports: {
-          imageUrl: textureDataUrl, // Save texture map
+          imageUrl: canvasImageUrl || textureDataUrl, // Use 3D canvas image first, fallback to texture
           timestamp: Date.now(),
         },
       },
@@ -5122,7 +5144,6 @@ export default function ProductCustomizer() {
 
   return (
     <>
-      <ShopifyProductBanner />
       <MockupLayout
         activeStep={currentStep.id}
         backgroundSettings={backgroundSettings}
