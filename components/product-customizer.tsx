@@ -4783,16 +4783,8 @@ export default function ProductCustomizer() {
         JSON.stringify(meshColorOverrides);
     }
 
-    // Add 3D canvas preview image
-    if (canvasImageUrl) {
-      customizationProperties["_3d_preview_image"] = canvasImageUrl;
-    }
-
-    // Add texture preview image if available
-    if (textureDataUrl) {
-      customizationProperties["_texture_preview"] =
-        textureDataUrl.substring(0, 500) + "...";
-    }
+    // Note: We don't add the base64 image to cart properties as Shopify has a 255 char limit per property
+    // The image will be stored separately via the exports system
 
     // Add timestamp
     customizationProperties["_customization_timestamp"] =
@@ -4809,10 +4801,7 @@ export default function ProductCustomizer() {
             type: "addToCart",
             variantId: shopifyProduct.variantId,
             quantity: 1,
-            properties: {
-              ...customizationProperties,
-              _customized_image: canvasImageUrl, // The 3D canvas image
-            },
+            properties: customizationProperties, // Don't include large base64 images
             redirectToCart: false, // Don't redirect to checkout, just add to cart
           },
           "*",
