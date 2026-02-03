@@ -4758,37 +4758,38 @@ export default function ProductCustomizer() {
     const textureDataUrl = textureCanvas?.toDataURL();
 
     // Build customization properties for Shopify cart
+    // Note: Each property value must be under 255 characters
+    // Note: Property keys starting with underscore are sometimes reserved
     const customizationProperties: Record<string, string> = {
-      "Jar Color": customization.color,
-      Material: customization.material,
-      Roughness: customization.roughness.toString(),
-      Metalness: customization.metalness.toString(),
-      "Model Category": currentCategory,
-      Model: modelUrl.split("/").pop() || modelUrl,
+      "Jar Color": customization.color || "Default",
+      Material: customization.material || "standard",
+      "Model Category": currentCategory || "Custom",
+      Model: (modelUrl.split("/").pop() || "custom").substring(0, 100),
+      Customized: "Yes",
+      "Customization Date": new Date().toLocaleDateString(),
     };
 
-    // Add label finish if selected
+    // Add label finish if selected (keep it short)
     if (customization.labelFinish?.finishes?.length > 0) {
       customizationProperties["Label Finish"] =
-        customization.labelFinish.finishes.join(", ");
+        customization.labelFinish.finishes.slice(0, 3).join(", ");
     }
     if (customization.labelFinish?.stickerMaterial) {
       customizationProperties["Sticker Material"] =
         customization.labelFinish.stickerMaterial;
     }
 
-    // Add mesh color overrides
-    if (Object.keys(meshColorOverrides).length > 0) {
-      customizationProperties["_mesh_colors"] =
-        JSON.stringify(meshColorOverrides);
+    // Add mesh color overrides summary (keep short)
+    const meshColorCount = Object.keys(meshColorOverrides).length;
+    if (meshColorCount > 0) {
+      customizationProperties["Custom Colors"] =
+        `${meshColorCount} part(s) customized`;
     }
 
-    // Note: We don't add the base64 image to cart properties as Shopify has a 255 char limit per property
-    // The image will be stored separately via the exports system
-
-    // Add timestamp
-    customizationProperties["_customization_timestamp"] =
-      new Date().toISOString();
+    console.log("Sending to Shopify cart:", {
+      variantId: shopifyProduct.variantId,
+      properties: customizationProperties,
+    });
 
     // ==========================================
     // IF EMBEDDED IN SHOPIFY IFRAME - SEND MESSAGE TO PARENT
