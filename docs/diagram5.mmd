@@ -1,0 +1,37 @@
+graph TB
+    Order["📋 SHOPIFY ADMIN<br/>ORDER #12345"]
+    Customer["👤 Customer: John Doe<br/>📧 john@example.com<br/>📅 Date: Feb 3, 2026"]
+    
+    subgraph LINEITEM["📦 LINE ITEM"]
+        Product["60 DRAM POP TOP VIAL<br/>1/2OZ - SILVER<br/>Clear Storage Jar"]
+        Image["🖼️ Product Image"]
+        SKU["SKU: A1-43<br/>Qty: 1<br/>Price: $31.95"]
+    end
+    
+    subgraph CUSTOM["🎨 CUSTOMIZATION DETAILS<br/>Line Item Properties"]
+        Color["🎨 Jar Color: Stone Gray"]
+        Material["📦 Material: Matte"]
+        Model["📋 Model Type: 60 DRAM"]
+        ModelFile["📁 Model: 60 DRAM CLEAR"]
+        Sticker["🏷️ Sticker Type: Clear"]
+        Parts["✨ Custom Parts: 2 colored"]
+        Preview["👁️ Preview Image:<br/>Click to view design"]
+    end
+    
+    subgraph TOTALS["💰 TOTALS"]
+        Subtotal["Subtotal: $31.95"]
+        Shipping["Shipping: $5.00"]
+        Total["TOTAL: $36.95"]
+    end
+    
+    subgraph ACTIONS["⚙️ ACTIONS"]
+        Fulfill["📦 Fulfill Items"]
+        Email["📧 Email Customer"]
+        Print["🖨️ Print Order"]
+    end
+    
+    Order --> Customer
+    Customer --> LINEITEM
+    LINEITEM --> CUSTOM
+    CUSTOM --> TOTALS
+    TOTALS --> ACTIONS

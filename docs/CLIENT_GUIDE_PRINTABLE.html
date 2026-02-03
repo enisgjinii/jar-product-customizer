@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PackTHC 3D Product Customizer - Client Guide</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 2cm;
+        }
+        
+        * {
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 40px;
+            background: white;
+        }
+        
+        .cover-page {
+            text-align: center;
+            padding: 100px 40px;
+            border: 3px solid #004A26;
+            border-radius: 20px;
+            margin-bottom: 60px;
+            page-break-after: always;
+        }
+        
+        .cover-logo {
+            font-size: 48px;
+            font-weight: bold;
+            color: #004A26;
+            margin-bottom: 20px;
+        }
+        
+        .cover-title {
+            font-size: 32px;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .cover-subtitle {
+            font-size: 18px;
+            color: #666;
+            margin-bottom: 40px;
+        }
+        
+        .cover-date {
+            font-size: 14px;
+            color: #999;
+        }
+        
+        h1 {
+            color: #004A26;
+            border-bottom: 3px solid #004A26;
+            padding-bottom: 10px;
+            page-break-after: avoid;
+        }
+        
+        h2 {
+            color: #004A26;
+            margin-top: 40px;
+            page-break-after: avoid;
+        }
+        
+        h3 {
+            color: #333;
+            margin-top: 30px;
+        }
+        
+        .highlight-box {
+            background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+            border-left: 5px solid #004A26;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 0 10px 10px 0;
+        }
+        
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            margin: 20px 0;
+        }
+        
+        .feature-card {
+            background: #f8f9fa;
+            border: 1px solid #e0e0e0;
+            border-radius: 10px;
+            padding: 20px;
+        }
+        
+        .feature-card h4 {
+            color: #004A26;
+            margin: 0 0 10px 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .feature-card p {
+            margin: 0;
+            font-size: 14px;
+            color: #666;
+        }
+        
+        .icon {
+            font-size: 24px;
+        }
+        
+        .flow-diagram {
+            background: #f8f9fa;
+            border: 2px solid #e0e0e0;
+            border-radius: 15px;
+            padding: 30px;
+            margin: 30px 0;
+            text-align: center;
+        }
+        
+        .flow-step {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 15px;
+            margin: 0 10px;
+        }
+        
+        .flow-icon {
+            width: 60px;
+            height: 60px;
+            background: #004A26;
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+        
+        .flow-arrow {
+            font-size: 30px;
+            color: #004A26;
+            display: inline-block;
+            vertical-align: middle;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        
+        th {
+            background: #004A26;
+            color: white;
+            padding: 12px;
+            text-align: left;
+        }
+        
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        
+        tr:nth-child(even) {
+            background: #f8f9fa;
+        }
+        
+        .order-example {
+            background: white;
+            border: 2px solid #004A26;
+            border-radius: 10px;
+            padding: 25px;
+            margin: 20px 0;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        
+        .order-header {
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 15px;
+            margin-bottom: 15px;
+        }
+        
+        .order-property {
+            display: flex;
+            padding: 8px 0;
+            border-bottom: 1px dashed #e0e0e0;
+        }
+        
+        .order-property-name {
+            flex: 1;
+            color: #666;
+        }
+        
+        .order-property-value {
+            flex: 2;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .page-break {
+            page-break-before: always;
+        }
+        
+        .toc {
+            background: #f8f9fa;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 40px;
+        }
+        
+        .toc h2 {
+            margin-top: 0;
+        }
+        
+        .toc ol {
+            list-style: none;
+            padding: 0;
+            counter-reset: toc-counter;
+        }
+        
+        .toc li {
+            counter-increment: toc-counter;
+            padding: 8px 0;
+            border-bottom: 1px dotted #ccc;
+        }
+        
+        .toc li::before {
+            content: counter(toc-counter) ". ";
+            color: #004A26;
+            font-weight: bold;
+        }
+        
+        .architecture-box {
+            background: linear-gradient(to bottom, #f0f0f0, #e8e8e8);
+            border: 2px solid #333;
+            border-radius: 15px;
+            padding: 25px;
+            margin: 20px 0;
+            text-align: center;
+        }
+        
+        .system-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        
+        .system-box {
+            flex: 1;
+            background: white;
+            border: 2px solid #004A26;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .system-box h4 {
+            margin: 0 0 10px 0;
+            color: #004A26;
+        }
+        
+        .system-box ul {
+            text-align: left;
+            margin: 0;
+            padding-left: 20px;
+            font-size: 13px;
+        }
+        
+        .arrow-down {
+            text-align: center;
+            font-size: 30px;
+            color: #004A26;
+            margin: 10px 0;
+        }
+        
+        .badge {
+            display: inline-block;
+            background: #004A26;
+            color: white;
+            padding: 3px 10px;
+            border-radius: 15px;
+            font-size: 12px;
+            margin-left: 10px;
+        }
+
+        .faq-item {
+            margin: 20px 0;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+        
+        .faq-q {
+            font-weight: bold;
+            color: #004A26;
+            margin-bottom: 10px;
+        }
+        
+        .faq-a {
+            color: #333;
+        }
+
+        .footer {
+            margin-top: 60px;
+            padding-top: 20px;
+            border-top: 2px solid #e0e0e0;
+            text-align: center;
+            color: #999;
+            font-size: 12px;
+        }
+
+        @media print {
+            body {
+                padding: 0;
+            }
+            .page-break {
+                page-break-before: always;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- COVER PAGE -->
+    <div class="cover-page">
+        <div class="cover-logo">PACK<span style="color:#2e7d32">THC</span></div>
+        <div class="cover-title">3D Product Customizer</div>
+        <div class="cover-subtitle">Complete Client Guide</div>
+        <div style="margin: 40px 0;">
+            <svg width="120" height="120" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="55" fill="none" stroke="#004A26" stroke-width="3"/>
+                <rect x="40" y="35" width="40" height="50" rx="5" fill="#004A26"/>
+                <ellipse cx="60" cy="30" rx="20" ry="8" fill="#004A26"/>
+                <text x="60" y="70" text-anchor="middle" fill="white" font-size="16" font-weight="bold">3D</text>
+            </svg>
+        </div>
+        <div class="cover-date">February 2026 | Version 1.0</div>
+    </div>
+
+    <!-- TABLE OF CONTENTS -->
+    <div class="toc">
+        <h2>📋 Table of Contents</h2>
+        <ol>
+            <li>What is the 3D Product Customizer?</li>
+            <li>How Does It Work?</li>
+            <li>Customer Journey</li>
+            <li>System Architecture</li>
+            <li>Key Features</li>
+            <li>Order Fulfillment</li>
+            <li>Frequently Asked Questions</li>
+        </ol>
+    </div>
+
+    <!-- SECTION 1 -->
+    <h1>1. What is the 3D Product Customizer?</h1>
+    
+    <div class="highlight-box">
+        <strong>In Simple Terms:</strong> The 3D Product Customizer is an interactive tool that lets your customers see, rotate, and customize your jar products in realistic 3D before they buy.
+    </div>
+
+    <h3>Why It Matters for Your Business</h3>
+    
+    <table>
+        <tr>
+            <th>Without Customizer</th>
+            <th>With Customizer</th>
+        </tr>
+        <tr>
+            <td>❌ Customers guess what products look like</td>
+            <td>✅ Customers see exact 3D previews</td>
+        </tr>
+        <tr>
+            <td>❌ High return rates due to unmet expectations</td>
+            <td>✅ Lower returns - customers know what they're getting</td>
+        </tr>
+        <tr>
+            <td>❌ Generic product photos only</td>
+            <td>✅ Personalized preview images saved to cart</td>
+        </tr>
+        <tr>
+            <td>❌ Email back-and-forth for custom colors</td>
+            <td>✅ Self-service customization - instant!</td>
+        </tr>
+        <tr>
+            <td>❌ Limited product options</td>
+            <td>✅ Unlimited color & material combinations</td>
+        </tr>
+    </table>
+
+    <!-- SECTION 2 -->
+    <h1 class="page-break">2. How Does It Work?</h1>
+
+    <h3>The Simple 4-Step Process</h3>
+    
+    <div class="flow-diagram">
+        <div class="flow-step">
+            <div class="flow-icon">1</div>
+            <div><strong>VISIT</strong></div>
+            <div style="font-size:12px;color:#666">Customer finds a product</div>
+        </div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-step">
+            <div class="flow-icon">2</div>
+            <div><strong>CUSTOMIZE</strong></div>
+            <div style="font-size:12px;color:#666">Colors, materials, designs</div>
+        </div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-step">
+            <div class="flow-icon">3</div>
+            <div><strong>PREVIEW</strong></div>
+            <div style="font-size:12px;color:#666">Rotate and examine in 3D</div>
+        </div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-step">
+            <div class="flow-icon">4</div>
+            <div><strong>BUY</strong></div>
+            <div style="font-size:12px;color:#666">Add to cart and checkout</div>
+        </div>
+    </div>
+
+    <h3>What Happens Behind the Scenes</h3>
+    
+    <div class="architecture-box">
+        <h4 style="margin:0 0 20px 0;">System Overview</h4>
+        
+        <div class="system-row">
+            <div class="system-box">
+                <h4>🛍️ Shopify Store</h4>
+                <p style="font-size:12px;color:#666;margin:0">packthc.com</p>
+                <ul>
+                    <li>Product catalog</li>
+                    <li>Shopping cart</li>
+                    <li>Checkout & payments</li>
+                    <li>Order management</li>
+                </ul>
+            </div>
+            <div class="system-box">
+                <h4>🎮 3D Configurator</h4>
+                <p style="font-size:12px;color:#666;margin:0">Vercel Cloud</p>
+                <ul>
+                    <li>3D rendering engine</li>
+                    <li>28 jar models</li>
+                    <li>Color & material system</li>
+                    <li>Preview image API</li>
+                </ul>
+            </div>
+            <div class="system-box">
+                <h4>👤 Customer</h4>
+                <p style="font-size:12px;color:#666;margin:0">Web Browser</p>
+                <ul>
+                    <li>Views 3D models</li>
+                    <li>Selects options</li>
+                    <li>Creates designs</li>
+                    <li>Places orders</li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="arrow-down">↕️ All connected seamlessly via the internet</div>
+    </div>
+
+    <!-- SECTION 3 -->
+    <h1 class="page-break">3. Customer Journey</h1>
+
+    <h3>Step-by-Step Walkthrough</h3>
+
+    <div style="display:flex;gap:20px;margin:20px 0;">
+        <div style="flex:0 0 50px;text-align:center;">
+            <div style="width:50px;height:50px;background:#004A26;color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:bold;">1</div>
+        </div>
+        <div style="flex:1;">
+            <h4 style="margin:0 0 5px 0;">Browse Products</h4>
+            <p style="margin:0;color:#666;">Customer visits PackTHC.com and browses products normally. Each product page displays the product details and price.</p>
+        </div>
+    </div>
+
+    <div style="display:flex;gap:20px;margin:20px 0;">
+        <div style="flex:0 0 50px;text-align:center;">
+            <div style="width:50px;height:50px;background:#004A26;color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:bold;">2</div>
+        </div>
+        <div style="flex:1;">
+            <h4 style="margin:0 0 5px 0;">Click "Configure This Product"</h4>
+            <p style="margin:0;color:#666;">A green button appears on customizable product pages. Clicking it opens the full 3D customization experience.</p>
+        </div>
+    </div>
+
+    <div style="display:flex;gap:20px;margin:20px 0;">
+        <div style="flex:0 0 50px;text-align:center;">
+            <div style="width:50px;height:50px;background:#004A26;color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:bold;">3</div>
+        </div>
+        <div style="flex:1;">
+            <h4 style="margin:0 0 5px 0;">Customize in 3D</h4>
+            <p style="margin:0;color:#666;">The configurator shows a sidebar with options and a 3D preview. Customers can change colors, materials, add text/logos, and see changes in real-time.</p>
+        </div>
+    </div>
+
+    <div style="display:flex;gap:20px;margin:20px 0;">
+        <div style="flex:0 0 50px;text-align:center;">
+            <div style="width:50px;height:50px;background:#004A26;color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:bold;">4</div>
+        </div>
+        <div style="flex:1;">
+            <h4 style="margin:0 0 5px 0;">Add to Cart</h4>
+            <p style="margin:0;color:#666;">When satisfied, customer clicks "Add to Cart". The system captures a preview image and saves all customization details.</p>
+        </div>
+    </div>
+
+    <div style="display:flex;gap:20px;margin:20px 0;">
+        <div style="flex:0 0 50px;text-align:center;">
+            <div style="width:50px;height:50px;background:#004A26;color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:bold;">5</div>
+        </div>
+        <div style="flex:1;">
+            <h4 style="margin:0 0 5px 0;">Cart Shows Custom Preview</h4>
+            <p style="margin:0;color:#666;">The shopping cart displays the custom 3D preview image with a "Customized" badge, along with all the selected options.</p>
+        </div>
+    </div>
+
+    <div style="display:flex;gap:20px;margin:20px 0;">
+        <div style="flex:0 0 50px;text-align:center;">
+            <div style="width:50px;height:50px;background:#004A26;color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:bold;">6</div>
+        </div>
+        <div style="flex:1;">
+            <h4 style="margin:0 0 5px 0;">Checkout & Order</h4>
+            <p style="margin:0;color:#666;">Standard Shopify checkout. Customer pays, you receive the order with full customization details visible.</p>
+        </div>
+    </div>
+
+    <!-- SECTION 4 -->
+    <h1 class="page-break">4. Key Features</h1>
+
+    <div class="feature-grid">
+        <div class="feature-card">
+            <h4><span class="icon">🎨</span> Color Picker</h4>
+            <p>Unlimited color options with a professional color picker. Includes presets, saved colors, and color harmony suggestions.</p>
+        </div>
+        <div class="feature-card">
+            <h4><span class="icon">📦</span> Material Options</h4>
+            <p>Choose from Standard, Matte, or Glossy finishes. Each material looks realistic in the 3D preview.</p>
+        </div>
+        <div class="feature-card">
+            <h4><span class="icon">🏺</span> 28 Jar Models</h4>
+            <p>Pre-loaded with 28 different container models, organized by size (6 DRAM to 90 DRAM).</p>
+        </div>
+        <div class="feature-card">
+            <h4><span class="icon">🔄</span> 360° Preview</h4>
+            <p>Customers can rotate the model freely, zoom in/out, and examine every detail before purchasing.</p>
+        </div>
+        <div class="feature-card">
+            <h4><span class="icon">✏️</span> Add Text & Logos</h4>
+            <p>Upload images, add custom text, and position designs on the jar using the Decor tools.</p>
+        </div>
+        <div class="feature-card">
+            <h4><span class="icon">💾</span> Export Previews</h4>
+            <p>Download preview images in high quality. Great for approvals or social sharing.</p>
+        </div>
+        <div class="feature-card">
+            <h4><span class="icon">🛒</span> Cart Integration</h4>
+            <p>All customization details and preview images are saved to the Shopify cart automatically.</p>
+        </div>
+        <div class="feature-card">
+            <h4><span class="icon">📱</span> Mobile Friendly</h4>
+            <p>Works on phones, tablets, and desktop computers. Responsive design for all screen sizes.</p>
+        </div>
+    </div>
+
+    <!-- SECTION 5 -->
+    <h1 class="page-break">5. Order Fulfillment</h1>
+
+    <h3>What You See When an Order Comes In</h3>
+
+    <p>When a customer orders a customized product, here's exactly what you'll see in your Shopify Admin:</p>
+
+    <div class="order-example">
+        <div class="order-header">
+            <h4 style="margin:0;color:#004A26;">Order #12345</h4>
+            <p style="margin:5px 0 0 0;color:#666;">February 3, 2026 • John Doe</p>
+        </div>
+        
+        <div style="display:flex;gap:20px;margin-bottom:20px;">
+            <div style="width:100px;height:100px;background:#f0f0f0;border-radius:10px;display:flex;align-items:center;justify-content:center;">
+                <span style="font-size:40px;">🏺</span>
+            </div>
+            <div>
+                <h4 style="margin:0;">60 DRAM POP TOP VIAL - 1/2OZ - SILVER</h4>
+                <p style="margin:5px 0;color:#666;">Clear Storage Jar - (75 Count)</p>
+                <p style="margin:0;font-weight:bold;">$31.95</p>
+            </div>
+        </div>
+
+        <h4 style="color:#004A26;margin-bottom:10px;">📋 Customization Details</h4>
+        
+        <div class="order-property">
+            <span class="order-property-name">🎨 Jar Color:</span>
+            <span class="order-property-value">Stone Gray</span>
+        </div>
+        <div class="order-property">
+            <span class="order-property-name">📦 Material:</span>
+            <span class="order-property-value">Matte</span>
+        </div>
+        <div class="order-property">
+            <span class="order-property-name">📋 Model Type:</span>
+            <span class="order-property-value">60 DRAM</span>
+        </div>
+        <div class="order-property">
+            <span class="order-property-name">📁 Model:</span>
+            <span class="order-property-value">60 DRAM CLEAR</span>
+        </div>
+        <div class="order-property">
+            <span class="order-property-name">🏷️ Sticker Type:</span>
+            <span class="order-property-value">Clear</span>
+        </div>
+        <div class="order-property">
+            <span class="order-property-name">✨ Custom Parts:</span>
+            <span class="order-property-value">2 parts colored</span>
+        </div>
+    </div>
+
+    <div class="highlight-box">
+        <strong>💡 Key Points:</strong>
+        <ul style="margin:10px 0 0 0;">
+            <li>All customization choices are visible in the order details</li>
+            <li>Preview image link available if customer customized</li>
+            <li>Standard Shopify fulfillment workflow applies</li>
+            <li>No special training needed - just read the properties!</li>
+        </ul>
+    </div>
+
+    <!-- SECTION 6 -->
+    <h1 class="page-break">6. Frequently Asked Questions</h1>
+
+    <h3>For Your Customers</h3>
+
+    <div class="faq-item">
+        <div class="faq-q">Q: How do I customize a product?</div>
+        <div class="faq-a">A: Click the "Configure This Product" button on any product page, then use the sidebar tools to change colors, materials, and add designs.</div>
+    </div>
+
+    <div class="faq-item">
+        <div class="faq-q">Q: Can I upload my own logo?</div>
+        <div class="faq-a">A: Yes! Use the Decor section to upload images in PNG, JPG, or SVG format. You can resize and position them on the jar.</div>
+    </div>
+
+    <div class="faq-item">
+        <div class="faq-q">Q: Will my customization be saved?</div>
+        <div class="faq-a">A: Yes, all your choices are saved when you add to cart. They appear in your order for the fulfillment team.</div>
+    </div>
+
+    <h3>For You (Store Owner)</h3>
+
+    <div class="faq-item">
+        <div class="faq-q">Q: Where do I see customer customizations?</div>
+        <div class="faq-a">A: In Shopify Admin → Orders. Each line item shows the customization properties (Jar Color, Material, etc.).</div>
+    </div>
+
+    <div class="faq-item">
+        <div class="faq-q">Q: Can I add more 3D models?</div>
+        <div class="faq-a">A: Yes! New models can be added by your developer. They just need to upload .glb files to the configurator.</div>
+    </div>
+
+    <div class="faq-item">
+        <div class="faq-q">Q: What if the configurator goes down?</div>
+        <div class="faq-a">A: Customers can still buy products normally through your store. The configurator is an optional enhancement.</div>
+    </div>
+
+    <div class="faq-item">
+        <div class="faq-q">Q: How reliable is it?</div>
+        <div class="faq-a">A: The configurator is hosted on Vercel with 99.9% uptime. It loads quickly and works on all modern browsers.</div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="footer">
+        <p><strong>PackTHC 3D Product Customizer</strong></p>
+        <p>Document Version 1.0 | February 2026</p>
+        <p>For technical support, contact your development team.</p>
+    </div>
+
+</body>
+</html>
