@@ -354,10 +354,6 @@
         "path": "/models/Aviator Bottle glb/30ML AVIATOR CR BOTTLE BLACK WITH BLACK .glb"
       },
       {
-        "name": "30ML AVIATOR CR BOTTLE CLEAR WITH BLACK ",
-        "path": "/models/Aviator Bottle glb/30ML AVIATOR CR BOTTLE CLEAR WITH BLACK .glb"
-      },
-      {
         "name": "30ML AVIATOR CR BOTTLE CLEAR WITH WHITE ",
         "path": "/models/Aviator Bottle glb/30ML AVIATOR CR BOTTLE CLEAR WITH WHITE .glb"
       },
@@ -576,10 +572,6 @@
         "path": "/models/Aviator Container 50Z/SKU_ CGAC1-5OZ black with black lid.glb"
       },
       {
-        "name": "SKU_ CGAC1-5OZ clear amber with black lid",
-        "path": "/models/Aviator Container 50Z/SKU_ CGAC1-5OZ clear amber with black lid.glb"
-      },
-      {
         "name": "SKU_ CGAC1-5OZ clear black with black lid",
         "path": "/models/Aviator Container 50Z/SKU_ CGAC1-5OZ clear black with black lid.glb"
       },
@@ -635,39 +627,27 @@
     "models": [
       {
         "name": "SKU_ CGAC1-8OZ black with black lid",
-        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ black with black lid.glb",
-        "printAreaMeshName": "Cylinder",
-        "defaultCapColor": "#cc0000"
+        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ black with black lid.glb"
       },
       {
         "name": "SKU_ CGAC1-8OZ clear black with black lid",
-        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear black with black lid.glb",
-        "printAreaMeshName": "Cylinder",
-        "defaultCapColor": "#cc0000"
+        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear black with black lid.glb"
       },
       {
         "name": "SKU_ CGAC1-8OZ clear gold with black lid",
-        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear gold with black lid.glb",
-        "printAreaMeshName": "Cylinder",
-        "defaultCapColor": "#cc0000"
+        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear gold with black lid.glb"
       },
       {
         "name": "SKU_ CGAC1-8OZ clear with black lid",
-        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear with black lid.glb",
-        "printAreaMeshName": "Cylinder",
-        "defaultCapColor": "#cc0000"
+        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear with black lid.glb"
       },
       {
         "name": "SKU_ CGAC1-8OZ clear with white lid",
-        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear with white lid.glb",
-        "printAreaMeshName": "Cylinder",
-        "defaultCapColor": "#cc0000"
+        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ clear with white lid.glb"
       },
       {
         "name": "SKU_ CGAC1-8OZ white with white lid",
-        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ white with white lid.glb",
-        "printAreaMeshName": "Cylinder",
-        "defaultCapColor": "#cc0000"
+        "path": "/models/Aviator Container 8OZ/SKU_ CGAC1-8OZ white with white lid.glb"
       }
     ]
   },
@@ -1003,20 +983,8 @@
         "path": "/models/sprial bottles glb/16.5ML SPIRAL CR BOTTLE clear with black.glb"
       },
       {
-        "name": "16.5ML SPIRAL CR BOTTLE clear with white",
-        "path": "/models/sprial bottles glb/16.5ML SPIRAL CR BOTTLE clear with white.glb"
-      },
-      {
-        "name": "16.5ML SPIRAL CR BOTTLE white with white",
-        "path": "/models/sprial bottles glb/16.5ML SPIRAL CR BOTTLE white with white.glb"
-      },
-      {
         "name": "20ML SPIRAL CR BOTTLE black with black",
         "path": "/models/sprial bottles glb/20ML SPIRAL CR BOTTLE black with black.glb"
-      },
-      {
-        "name": "20ML SPIRAL CR BOTTLE clear with black",
-        "path": "/models/sprial bottles glb/20ML SPIRAL CR BOTTLE clear with black.glb"
       },
       {
         "name": "20ML SPIRAL CR BOTTLE clear with white",
@@ -1337,10 +1305,6 @@
       {
         "name": "95MM SPIRAL CR TUBE clear with black lid",
         "path": "/models/sprial tubes glb/95MM SPIRAL CR TUBE clear with black lid.glb"
-      },
-      {
-        "name": "95MM SPIRAL CR TUBE clear with white lid",
-        "path": "/models/sprial tubes glb/95MM SPIRAL CR TUBE clear with white lid.glb"
       },
       {
         "name": "95MM SPIRAL CR TUBE white with white lid",
@@ -1668,10 +1632,6 @@
       {
         "name": "30ML PET UNICORN BOTTLE clear black with black lid",
         "path": "/models/unicorn bottles glb/30ML PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "30ML PET UNICORN BOTTLE clear gold with black lid",
-        "path": "/models/unicorn bottles glb/30ML PET UNICORN BOTTLE clear gold with black lid.glb"
       },
       {
         "name": "30ML PET UNICORN BOTTLE clear with black lid",

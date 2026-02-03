@@ -4,8 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-// @ts-ignore
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 
 import {
   type LoadError,

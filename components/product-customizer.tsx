@@ -83,11 +83,8 @@ import {
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import * as THREE from "three";
-// @ts-ignore
-// @ts-ignore
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
-// @ts-ignore
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
 // @ts-ignore
 

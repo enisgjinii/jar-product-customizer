@@ -3,10 +3,8 @@
  * Provides faster model loading with progressive loading and error recovery
  */
 import * as THREE from "three";
-// @ts-ignore
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
-// @ts-ignore
-import { GLTF, GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 // Global cache for loaded models
 const modelCache = new Map<string, GLTF>();
@@ -203,9 +201,9 @@ function loadWithTimeout(
           });
         }
       },
-      (error: Error) => {
+      (err: unknown) => {
         clearTimeout(timeoutId);
-        reject(error);
+        reject(err instanceof Error ? err : new Error(String(err)));
       },
     );
   });

@@ -52,7 +52,7 @@ import {
 } from "lucide-react";
 import * as THREE from "three";
 // @ts-ignore
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
 import { Button } from "@/components/ui/button";
