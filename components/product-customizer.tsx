@@ -4744,11 +4744,36 @@ export default function ProductCustomizer() {
     // Capture the 3D canvas as an image for the cart
     const threeCanvas = document.querySelector("canvas");
     let canvasImageUrl = "";
+    let previewUrl = "";
 
     if (threeCanvas) {
       try {
         // Capture the 3D scene as a high-quality image
-        canvasImageUrl = threeCanvas.toDataURL("image/png", 1.0);
+        canvasImageUrl = threeCanvas.toDataURL("image/png", 0.9);
+
+        // Upload the preview image to get a shareable URL
+        try {
+          const response = await fetch("/api/preview", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              image: canvasImageUrl,
+              metadata: {
+                color: customization.color,
+                material: customization.material,
+                model: modelUrl,
+              },
+            }),
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            previewUrl = data.previewUrl;
+            console.log("Preview uploaded:", previewUrl);
+          }
+        } catch (uploadErr) {
+          console.error("Failed to upload preview:", uploadErr);
+        }
       } catch (err) {
         console.error("Failed to capture 3D canvas:", err);
       }
@@ -4806,6 +4831,11 @@ export default function ProductCustomizer() {
       Model: formatModelName(modelUrl),
     };
 
+    // Add preview image URL if available (key starting with _ is hidden from customer but used by cart template)
+    if (previewUrl) {
+      customizationProperties["_preview_url"] = previewUrl;
+    }
+
     // Add label finish if selected (keep it short)
     if (customization.labelFinish?.finishes?.length > 0) {
       const finishes = customization.labelFinish.finishes
@@ -4831,6 +4861,7 @@ export default function ProductCustomizer() {
 
     console.log("Sending to Shopify cart:", {
       variantId: shopifyProduct.variantId,
+      previewUrl: previewUrl,
       properties: customizationProperties,
     });
 
