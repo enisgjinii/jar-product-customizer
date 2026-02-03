@@ -4760,30 +4760,81 @@ export default function ProductCustomizer() {
     // Build customization properties for Shopify cart
     // Note: Each property value must be under 255 characters
     // Note: Property keys starting with underscore are sometimes reserved
+
+    // Format the color nicely - convert hex to a readable name or keep short hex
+    const formatColor = (color: string) => {
+      if (!color) return "Default";
+      // Common color mappings
+      const colorNames: Record<string, string> = {
+        "#ffffff": "White",
+        "#000000": "Black",
+        "#ff0000": "Red",
+        "#00ff00": "Green",
+        "#0000ff": "Blue",
+        "#ffff00": "Yellow",
+        "#d1d5db": "Stone Gray",
+        "#D1D5DB": "Stone Gray",
+        "#c0c0c0": "Silver",
+        "#808080": "Gray",
+        "#ffd700": "Gold",
+      };
+      const lowerColor = color.toLowerCase();
+      return colorNames[lowerColor] || color.toUpperCase();
+    };
+
+    // Clean up model name - remove file extension and format nicely
+    const formatModelName = (url: string) => {
+      const fileName = url.split("/").pop() || "Custom Model";
+      return fileName
+        .replace(/\.(glb|gltf)$/i, "")
+        .replace(/[-_]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    };
+
     const customizationProperties: Record<string, string> = {
-      "Jar Color": customization.color || "Default",
-      Material: customization.material || "standard",
-      "Model Category": currentCategory || "Custom",
-      Model: (modelUrl.split("/").pop() || "custom").substring(0, 100),
-      Customized: "Yes",
-      "Customization Date": new Date().toLocaleDateString(),
+      "Jar Color": formatColor(customization.color),
+      Material:
+        customization.material === "standard"
+          ? "Standard"
+          : customization.material === "matte"
+            ? "Matte"
+            : customization.material === "glossy"
+              ? "Glossy"
+              : customization.material || "Standard",
+      "Model Type": currentCategory || "Custom",
+      Model: formatModelName(modelUrl),
     };
 
     // Add label finish if selected (keep it short)
     if (customization.labelFinish?.finishes?.length > 0) {
-      customizationProperties["Label Finish"] =
-        customization.labelFinish.finishes.slice(0, 3).join(", ");
+      const finishes = customization.labelFinish.finishes
+        .map((f: string) => f.charAt(0).toUpperCase() + f.slice(1))
+        .slice(0, 3)
+        .join(", ");
+      customizationProperties["Label Finish"] = finishes;
     }
     if (customization.labelFinish?.stickerMaterial) {
-      customizationProperties["Sticker Material"] =
-        customization.labelFinish.stickerMaterial;
+      const material = customization.labelFinish.stickerMaterial;
+      customizationProperties["Sticker Type"] =
+        material.charAt(0).toUpperCase() + material.slice(1);
     }
 
     // Add mesh color overrides summary (keep short)
     const meshColorCount = Object.keys(meshColorOverrides).length;
     if (meshColorCount > 0) {
-      customizationProperties["Custom Colors"] =
-        `${meshColorCount} part(s) customized`;
+      customizationProperties["Custom Parts"] =
+        meshColorCount === 1
+          ? "1 part colored"
+          : `${meshColorCount} parts colored`;
+    }
+
+    // Add design layers count if any
+    if (designLayers && designLayers.length > 0) {
+      customizationProperties["Custom Design"] =
+        designLayers.length === 1
+          ? "1 design element"
+          : `${designLayers.length} design elements`;
     }
 
     console.log("Sending to Shopify cart:", {
