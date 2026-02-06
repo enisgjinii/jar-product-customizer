@@ -401,14 +401,17 @@ export const TextureEditor = forwardRef<
 
     const watermarkItems = React.useMemo(() => {
       const items: Array<{ x: number; y: number; flipped: boolean }> = [];
-      const stepX = 200;
-      const stepY = 140;
+      const stepX = 320;
+      const stepY = 240;
       let rowIndex = 0;
 
-      for (let y = -height; y <= height * 2; y += stepY) {
-        for (let x = -width; x <= width * 2; x += stepX) {
-          // Alternate flipped text (rotated 180deg) for visual variety
-          items.push({ x, y, flipped: rowIndex % 2 === 1 });
+      for (let y = -height * 0.5; y <= height * 1.5; y += stepY) {
+        for (let x = -width * 0.5; x <= width * 1.5; x += stepX) {
+          items.push({
+            x: x + (rowIndex % 2 === 1 ? stepX * 0.5 : 0),
+            y,
+            flipped: false,
+          });
         }
         rowIndex++;
       }
@@ -1219,21 +1222,21 @@ export const TextureEditor = forwardRef<
               scaleX={width / 1024}
               scaleY={height / 1024}
             >
-              {/* Repeating Logo Pattern */}
+              {/* Subtle Repeating Logo Pattern */}
               {watermarkImage && (
-                <KonvaGroup rotation={-25} opacity={watermarkOpacity}>
+                <KonvaGroup rotation={-20} opacity={watermarkOpacity * 0.5}>
                   {watermarkItems.map((pos, idx) => (
                     <KonvaImage
                       key={`wm-${idx}`}
                       image={watermarkImage}
                       x={pos.x}
                       y={pos.y}
-                      width={120}
+                      width={80}
                       height={
-                        120 * (watermarkImage.height / watermarkImage.width)
+                        80 * (watermarkImage.height / watermarkImage.width)
                       }
                       rotation={pos.flipped ? 180 : 0}
-                      opacity={0.8}
+                      opacity={0.4}
                     />
                   ))}
                 </KonvaGroup>

@@ -112,8 +112,8 @@ export function MockupLayout({
 
           {/* Desktop Floating Left Panel */}
           {leftPanel && (
-            <div className="pointer-events-none absolute top-[5.75rem] left-24 z-20 hidden h-auto max-h-[calc(100vh-6rem)] w-72 flex-col md:flex">
-              <div className="pointer-events-auto h-fit max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border border-black/5 bg-white/95 p-4 shadow-xl shadow-black/5 backdrop-blur-sm">
+            <div className="pointer-events-none absolute top-[5.75rem] left-[5.5rem] z-20 hidden h-auto max-h-[calc(100vh-6rem)] w-64 flex-col md:flex lg:left-24 lg:w-72">
+              <div className="pointer-events-auto h-fit max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border border-black/5 bg-white/95 p-3 shadow-xl shadow-black/5 backdrop-blur-sm lg:p-4">
                 {leftPanel}
               </div>
             </div>

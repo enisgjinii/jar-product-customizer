@@ -129,22 +129,22 @@ export const MATERIAL_LIBRARY: Record<string, MaterialPreset> = {
       envMapIntensity: 0.8,
     },
   },
-  metallic: {
-    name: "Metallic",
-    type: "metallic",
-    properties: {
-      roughness: 0.3,
-      metalness: 0.95,
-      envMapIntensity: 1,
-    },
-  },
-  brushedMetal: {
-    name: "Brushed Metal",
-    type: "metallic",
+  frosted: {
+    name: "Frosted",
+    type: "standard",
     properties: {
       roughness: 0.6,
-      metalness: 0.9,
-      envMapIntensity: 0.7,
+      metalness: 0,
+      envMapIntensity: 0.4,
+    },
+  },
+  clearPlastic: {
+    name: "Clear Plastic",
+    type: "standard",
+    properties: {
+      roughness: 0.15,
+      metalness: 0,
+      envMapIntensity: 0.9,
     },
   },
 };

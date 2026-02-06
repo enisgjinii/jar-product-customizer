@@ -21,12 +21,12 @@ interface SidebarItem {
 }
 
 const sidebarItems: SidebarItem[] = [
+  { id: "upload", icon: Upload, label: "Upload" },
   { id: "color", icon: Palette, label: "Color" },
   { id: "material", icon: Layers, label: "Material" },
   { id: "finish", icon: Wand2, label: "Finish" },
   { id: "models", icon: Box, label: "Models" },
   { id: "background", icon: Wallpaper, label: "Background" },
-  { id: "decor", icon: Sparkles, label: "Decor" },
   { id: "export", icon: Download, label: "Export" },
   { id: "ai_design", icon: Bot, label: "AI" },
 ];
@@ -43,7 +43,7 @@ export function SidebarNavigation({
   logoSrc,
 }: SidebarNavigationProps) {
   return (
-    <div className="fixed top-6 left-4 z-40 hidden flex-col items-center gap-3 md:flex">
+    <div className="fixed top-6 left-2 z-40 hidden flex-col items-center gap-3 md:flex lg:left-4">
       {/* Logo positioned above sidebar */}
       <div className="flex flex-col items-center">
         <Image

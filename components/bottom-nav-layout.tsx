@@ -104,8 +104,9 @@ interface MeshInfo {
 
 const MATERIAL_PRESETS = [
   { id: "standard", name: "Standard", roughness: 0.5, metalness: 0.5 },
-  { id: "metallic", name: "Metallic", roughness: 0.2, metalness: 0.9 },
+  { id: "glossy", name: "Glossy", roughness: 0.15, metalness: 0.1 },
   { id: "matte", name: "Matte", roughness: 0.8, metalness: 0 },
+  { id: "frosted", name: "Frosted", roughness: 0.6, metalness: 0 },
 ];
 
 const COLOR_OPTIONS = [
@@ -124,10 +125,10 @@ const COLOR_OPTIONS = [
 ];
 
 const STEPS = [
+  { id: "upload", label: "Upload", icon: Upload },
   { id: "models", label: "Models", icon: Box },
   { id: "color", label: "Color", icon: Palette },
   { id: "material", label: "Material", icon: Layers },
-  { id: "decor", label: "Decor", icon: ImageIcon },
   { id: "export", label: "Export", icon: Download },
 ];
 
@@ -415,8 +416,8 @@ export function BottomNavLayout({
               </div>
             )}
 
-            {/* DECOR STEP */}
-            {activeStep === "decor" && (
+            {/* UPLOAD STEP */}
+            {activeStep === "upload" && (
               <div className="space-y-4">
                 <div className="flex gap-2">
                   <Button

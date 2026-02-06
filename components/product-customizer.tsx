@@ -301,6 +301,20 @@ const getLabelFinishMaterialProps = (finishes: string[]) => {
   return DEFAULT_LABEL_FINISH_MATERIAL;
 };
 
+// Dieline dimensions per model category (width x height in mm)
+const DIELINE_DIMENSIONS: Record<
+  string,
+  { width: number; height: number; label: string }
+> = {
+  "6 DRAM GLB": { width: 125, height: 32, label: "6 DRAM" },
+  "13 DRAM GLB": { width: 175, height: 37, label: "13 DRAM" },
+  "13 DRAM GLB NEW": { width: 175, height: 37, label: "13 DRAM" },
+  "19 DRAM GLB": { width: 210, height: 40, label: "19 DRAM" },
+  "30 DRAM GLB": { width: 285, height: 42, label: "30 DRAM" },
+  "60 DRAM GLB": { width: 330, height: 55, label: "60 DRAM" },
+  default: { width: 285, height: 42, label: "Standard" },
+};
+
 interface DesignLayer {
   id: string;
   type: "text" | "image";
@@ -520,6 +534,7 @@ function Model({
   activeAnimation,
   isRecording,
   printAreaMeshName,
+  capRotationAngle,
 }: {
   modelUrl: string;
   customization: CustomizationState;
@@ -552,6 +567,7 @@ function Model({
   activeAnimation: AnimationType;
   isRecording: boolean;
   printAreaMeshName?: string;
+  capRotationAngle?: number;
 }) {
   const { scene } = useGLTF(modelUrl, true, true, (loader) => {
     (loader as any).setDRACOLoader(sharedDracoLoader);
@@ -979,6 +995,14 @@ function Model({
     onCapPresenceChange?.(disableCap ? false : Boolean(capMesh));
   }, [capMesh, onCapPresenceChange, disableCap]);
 
+  // Apply cap rotation angle (open/close animation)
+  useEffect(() => {
+    if (!capMesh || capRotationAngle === undefined) return;
+    const radians = (capRotationAngle * Math.PI) / 180;
+    capMesh.rotation.x = radians;
+    invalidate();
+  }, [capMesh, capRotationAngle, invalidate]);
+
   // Cap Shell Lifecycle
   useEffect(() => {
     if (!capMesh) return;
@@ -1365,6 +1389,7 @@ function Model({
       new THREE.MeshPhysicalMaterial({
         transparent: true,
         depthWrite: false,
+        side: THREE.FrontSide, // FrontSide only to prevent mirrored text on transparent bottles
         polygonOffset: true,
         polygonOffsetFactor: -1,
         roughness: DEFAULT_LABEL_FINISH_MATERIAL.roughness,
@@ -1403,8 +1428,10 @@ function Model({
         mat.map = new THREE.CanvasTexture(textureCanvas);
         mat.map.colorSpace = THREE.SRGBColorSpace;
         mat.map.flipY = false;
+        mat.map.generateMipmaps = true;
         mat.map.magFilter = THREE.LinearFilter;
-        mat.map.minFilter = THREE.LinearFilter;
+        mat.map.minFilter = THREE.LinearMipmapLinearFilter;
+        mat.map.anisotropy = 4;
         mat.map.wrapS = THREE.ClampToEdgeWrapping;
         mat.map.wrapT = THREE.ClampToEdgeWrapping;
       } else {
@@ -2339,6 +2366,7 @@ function Scene({
   isRecording,
   zoomAction,
   printAreaMeshName,
+  capRotationAngle,
 }: {
   modelUrl: string;
   printAreaMeshName?: string;
@@ -2379,6 +2407,7 @@ function Scene({
   activeAnimation: AnimationType;
   isRecording: boolean;
   zoomAction: { type: "in" | "out" | "reset"; timestamp: number } | null;
+  capRotationAngle?: number;
 }) {
   const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default;
   const { size } = useThree();
@@ -2424,10 +2453,18 @@ function Scene({
         enablePan={activeTool === "hand"}
         enableZoom={true}
         enableRotate={activeTool === "select"}
+        enableDamping={true}
+        dampingFactor={0.08}
+        minPolarAngle={0}
+        maxPolarAngle={Math.PI}
         mouseButtons={{
           LEFT: activeTool === "hand" ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
           MIDDLE: THREE.MOUSE.DOLLY,
           RIGHT: activeTool === "hand" ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
+        }}
+        touches={{
+          ONE: activeTool === "hand" ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE,
+          TWO: THREE.TOUCH.DOLLY_ROTATE,
         }}
         autoRotate={autoRotate}
         autoRotateSpeed={2}
@@ -2477,6 +2514,7 @@ function Scene({
                   globalMaterialOverride={globalMaterialOverride}
                   activeAnimation={activeAnimation}
                   isRecording={isRecording}
+                  capRotationAngle={capRotationAngle}
                 />
               </group>
             </Center>
@@ -2489,8 +2527,8 @@ function Scene({
 }
 
 const MATERIAL_PRESETS = [
-  { id: "standard", name: "Standard", roughness: 0.5, metalness: 0.5 },
-  { id: "metallic", name: "Metallic", roughness: 0.2, metalness: 0.9 },
+  { id: "standard", name: "Standard", roughness: 0.5, metalness: 0 },
+  { id: "glossy", name: "Glossy", roughness: 0.1, metalness: 0 },
   { id: "matte", name: "Matte", roughness: 0.8, metalness: 0 },
 ];
 
@@ -2533,13 +2571,18 @@ const MATERIALS = [
   { id: "standard", label: "Standard", roughness: 0.5, metalness: 0.0 },
   { id: "matte", label: "Matte", roughness: 1.0, metalness: 0.0 },
   { id: "glossy", label: "Glossy", roughness: 0.1, metalness: 0.0 },
-  { id: "metallic", label: "Metallic", roughness: 0.2, metalness: 1.0 },
-  { id: "chrome", label: "Chrome", roughness: 0.0, metalness: 1.0 },
-  { id: "brushed", label: "Brushed", roughness: 0.5, metalness: 0.8 },
-  { id: "satin", label: "Satin", roughness: 0.3, metalness: 0.2 },
-  { id: "ceramic", label: "Ceramic", roughness: 0.1, metalness: 0.1 },
+  { id: "satin", label: "Satin", roughness: 0.3, metalness: 0.0 },
+  { id: "frosted", label: "Frosted", roughness: 0.6, metalness: 0.0 },
+  { id: "translucent", label: "Translucent", roughness: 0.2, metalness: 0.0 },
+  { id: "soft_touch", label: "Soft Touch", roughness: 0.85, metalness: 0.0 },
+  {
+    id: "hard_plastic",
+    label: "Hard Plastic",
+    roughness: 0.4,
+    metalness: 0.05,
+  },
+  { id: "ceramic", label: "Ceramic", roughness: 0.1, metalness: 0.05 },
   { id: "rubber", label: "Rubber", roughness: 0.9, metalness: 0.0 },
-  { id: "hard_plastic", label: "Hard Plastic", roughness: 0.4, metalness: 0.1 },
 ];
 
 const MODEL_PRESETS: Record<
@@ -3116,6 +3159,13 @@ export default function ProductCustomizer() {
   } | null>(null);
   const [renderDpr, setRenderDpr] = useState(1.25);
 
+  // 2D Dieline Editor Mode
+  const [isDielineEditorOpen, setIsDielineEditorOpen] = useState(false);
+  const dielineEditorRef = useRef<any>(null);
+
+  // Cap Rotation State
+  const [capRotationAngle, setCapRotationAngle] = useState(0);
+
   // Top Cap Customization State
   const [hasCap, setHasCap] = useState(false);
   const [capLayers, setCapLayers] = useState<DesignLayer[]>([]);
@@ -3677,12 +3727,12 @@ export default function ProductCustomizer() {
   const [stepIndex, setStepIndex] = useState(0); // Current step index
 
   const STEPS = [
+    { id: "upload", label: "Upload" },
     { id: "color", label: "Color" },
     { id: "material", label: "Material" },
     { id: "finish", label: "Finish" },
     { id: "models", label: "Models" },
     { id: "background", label: "Background" },
-    { id: "decor", label: "Decor" },
     { id: "export", label: "Export" },
     { id: "ai_design", label: "AI Design" },
   ];
@@ -3881,6 +3931,11 @@ export default function ProductCustomizer() {
       .filter((category) => category.models.length > 0);
   }, [modelCategories, searchQuery]);
 
+  // Current dieline dimensions based on model category
+  const currentDielineDims = useMemo(() => {
+    return DIELINE_DIMENSIONS[currentCategory] || DIELINE_DIMENSIONS.default;
+  }, [currentCategory]);
+
   const availableCategoryFilters = useMemo(
     () => modelCategories.map((category) => category.name),
     [modelCategories],
@@ -4049,7 +4104,7 @@ export default function ProductCustomizer() {
     : customization.color;
 
   // Design/Texture Layers State
-  const TEXTURE_SIZE = 1024;
+  const TEXTURE_SIZE = 2048; // Higher resolution for less texture stretching
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
   // Layers state moved to top
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
@@ -4262,7 +4317,7 @@ export default function ProductCustomizer() {
 
   // Free large overlay URLs when the user isn't actively editing.
   useEffect(() => {
-    if (currentStep.id === "decor") return;
+    if (currentStep.id === "upload") return;
     if (!uvOverlayUrl) return;
     setUvOverlayUrl(null);
   }, [currentStep.id, uvOverlayUrl]);
@@ -4607,6 +4662,7 @@ export default function ProductCustomizer() {
     };
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
     setSelectedLayerId(id);
+    setIsDielineEditorOpen(true);
     // setShowWatermarkOverlay(false);
 
     const img = new Image();
@@ -5294,45 +5350,74 @@ export default function ProductCustomizer() {
                         "Matte Lamination",
                         "Spot Gloss",
                         "Gloss",
-                      ].map((finish) => (
-                        <label
-                          key={finish}
-                          className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 transition-colors hover:bg-gray-50"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={customization.labelFinish.finishes.includes(
-                              finish,
-                            )}
-                            onChange={(e) => {
-                              const newFinishes = e.target.checked
-                                ? [
-                                    ...customization.labelFinish.finishes,
+                      ].map((finish) => {
+                        // Mutual exclusivity groups: selecting one unchecks conflicting ones
+                        const GLOSS_GROUP = [
+                          "Gloss UV",
+                          "Gloss Laminated",
+                          "Spot Gloss",
+                          "Gloss",
+                        ];
+                        const MATTE_GROUP = [
+                          "Drip Off",
+                          "Softouch Lamination",
+                          "Matte Lamination",
+                        ];
+                        const isGloss = GLOSS_GROUP.includes(finish);
+                        const isMatte = MATTE_GROUP.includes(finish);
+                        const conflictGroup = isGloss
+                          ? MATTE_GROUP
+                          : isMatte
+                            ? GLOSS_GROUP
+                            : [];
+
+                        return (
+                          <label
+                            key={finish}
+                            className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 transition-colors hover:bg-gray-50"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={customization.labelFinish.finishes.includes(
+                                finish,
+                              )}
+                              onChange={(e) => {
+                                let newFinishes: string[];
+                                if (e.target.checked) {
+                                  // Remove conflicting finishes and add the new one
+                                  newFinishes = [
+                                    ...customization.labelFinish.finishes.filter(
+                                      (f) => !conflictGroup.includes(f),
+                                    ),
                                     finish,
-                                  ]
-                                : customization.labelFinish.finishes.filter(
-                                    (f) => f !== finish,
-                                  );
-                              updateCustomization(
-                                {
-                                  labelFinish: {
-                                    ...customization.labelFinish,
-                                    finishes: newFinishes,
+                                  ];
+                                } else {
+                                  newFinishes =
+                                    customization.labelFinish.finishes.filter(
+                                      (f) => f !== finish,
+                                    );
+                                }
+                                updateCustomization(
+                                  {
+                                    labelFinish: {
+                                      ...customization.labelFinish,
+                                      finishes: newFinishes,
+                                    },
                                   },
-                                },
-                                {
-                                  activateOverride:
-                                    isGlobalMaterialOverrideActive,
-                                },
-                              );
-                            }}
-                            className="h-3.5 w-3.5 rounded border-gray-300 text-black accent-black focus:ring-black"
-                          />
-                          <span className="text-[11px] text-gray-700">
-                            {finish}
-                          </span>
-                        </label>
-                      ))}
+                                  {
+                                    activateOverride:
+                                      isGlobalMaterialOverrideActive,
+                                  },
+                                );
+                              }}
+                              className="h-3.5 w-3.5 rounded border-gray-300 text-black accent-black focus:ring-black"
+                            />
+                            <span className="text-[11px] text-gray-700">
+                              {finish}
+                            </span>
+                          </label>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -5909,8 +5994,8 @@ export default function ProductCustomizer() {
               </div>
             )}
 
-            {/* DECOR / UPLOAD STEP */}
-            {currentStep.id === "decor" && (
+            {/* UPLOAD STEP */}
+            {currentStep.id === "upload" && (
               <div className="space-y-6">
                 <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
                   <div className="flex items-center justify-between">
@@ -5957,6 +6042,55 @@ export default function ProductCustomizer() {
                   )}
                 </div>
 
+                {/* Cap Rotation Control */}
+                {hasCap && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-[11px] font-semibold text-slate-700">
+                        Cap Open / Rotation
+                      </Label>
+                      <span className="text-[10px] font-semibold text-slate-500">
+                        {capRotationAngle}°
+                      </span>
+                    </div>
+                    <div className="mt-2">
+                      <Slider
+                        value={[capRotationAngle]}
+                        min={0}
+                        max={120}
+                        step={1}
+                        onValueChange={([val]) => setCapRotationAngle(val)}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 flex-1 text-[10px]"
+                        onClick={() => setCapRotationAngle(0)}
+                      >
+                        Closed
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 flex-1 text-[10px]"
+                        onClick={() => setCapRotationAngle(45)}
+                      >
+                        Half Open
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 flex-1 text-[10px]"
+                        onClick={() => setCapRotationAngle(90)}
+                      >
+                        Full Open
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleAddImageRequest}
@@ -5993,7 +6127,35 @@ export default function ProductCustomizer() {
                   onChange={handleCapImageUpload}
                 />
 
-                {/* Decor Actions */}
+                {/* Open 2D Dieline Editor */}
+                <Button
+                  variant={isDielineEditorOpen ? "default" : "outline"}
+                  onClick={() => setIsDielineEditorOpen(!isDielineEditorOpen)}
+                  className={`h-10 w-full text-xs font-semibold ${isDielineEditorOpen ? "bg-black text-white hover:bg-gray-900" : ""}`}
+                >
+                  <PencilLine className="mr-2 h-4 w-4" />
+                  {isDielineEditorOpen
+                    ? "Close Dieline Editor"
+                    : "Open 2D Dieline Editor"}
+                </Button>
+
+                {/* Dieline Info */}
+                <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-semibold text-blue-700">
+                      Canvas Size
+                    </span>
+                    <span className="text-[10px] font-bold text-blue-900">
+                      {currentDielineDims.width}mm × {currentDielineDims.height}
+                      mm
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[9px] text-blue-600">
+                    {currentDielineDims.label} label dieline
+                  </p>
+                </div>
+
+                {/* Upload Actions */}
                 <div className="grid grid-cols-2 gap-2">
                   <Button
                     variant="outline"
@@ -6931,8 +7093,179 @@ export default function ProductCustomizer() {
           </div>
         }
       >
+        {/* 2D Dieline Editor View (when active) */}
+        {isDielineEditorOpen && currentStep.id === "upload" && (
+          <div className="absolute inset-0 z-30 flex flex-col bg-gray-50">
+            {/* Dieline Editor Header */}
+            <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2">
+              <div className="flex items-center gap-3">
+                <h3 className="text-sm font-bold text-gray-900">
+                  2D Dieline Editor
+                </h3>
+                <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600">
+                  {currentDielineDims.label} — {currentDielineDims.width}mm ×{" "}
+                  {currentDielineDims.height}mm
+                </span>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-2 text-xs"
+                onClick={() => setIsDielineEditorOpen(false)}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                Back to 3D View
+              </Button>
+            </div>
+
+            {/* Dieline Canvas Area + PiP Preview */}
+            <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#f0f0f0] p-4">
+              {/* Dieline dimension labels */}
+              <div className="relative">
+                {/* Width label (top) */}
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap">
+                  <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                    ← {currentDielineDims.width}mm →
+                  </span>
+                </div>
+                {/* Height label (right) */}
+                <div className="absolute top-1/2 -right-14 -translate-y-1/2 rotate-90 whitespace-nowrap">
+                  <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                    ← {currentDielineDims.height}mm →
+                  </span>
+                </div>
+                {/* Main Canvas */}
+                <div
+                  className="border-2 border-dashed border-gray-300 bg-white shadow-lg"
+                  style={{
+                    width: Math.min(
+                      700,
+                      typeof window !== "undefined"
+                        ? window.innerWidth - 400
+                        : 700,
+                    ),
+                    height: Math.min(
+                      700,
+                      typeof window !== "undefined"
+                        ? window.innerWidth - 400
+                        : 700,
+                    ),
+                    overflow: "hidden",
+                    position: "relative",
+                  }}
+                >
+                  <div
+                    style={{
+                      transform: `scale(${Math.min(700, typeof window !== "undefined" ? window.innerWidth - 400 : 700) / TEXTURE_SIZE})`,
+                      transformOrigin: "top left",
+                      width: TEXTURE_SIZE,
+                      height: TEXTURE_SIZE,
+                      position: "relative",
+                      zIndex: 5,
+                    }}
+                  >
+                    <TextureEditor
+                      ref={dielineEditorRef}
+                      width={TEXTURE_SIZE}
+                      height={TEXTURE_SIZE}
+                      layers={layers}
+                      selectedLayerId={selectedLayerId}
+                      onLayerSelect={setSelectedLayerId}
+                      onLayerUpdate={handleLayerUpdate}
+                      onTextureUpdate={handleTextureUpdate}
+                      uvOverlayUrl={uvOverlayUrl || undefined}
+                      uvBounds={uvBounds}
+                      targetSize={(() => {
+                        const size = targetDims?.size ?? modelDims;
+                        return size
+                          ? { x: size.x, y: size.y, z: size.z }
+                          : null;
+                      })()}
+                      showWatermarkOverlay={showWatermarkOverlay}
+                      placeholderTextColor={mainAutoTextColor}
+                      watermarkUrl={mainWatermarkLogo}
+                      watermarkOpacity={0.25}
+                      stickerMaterial={
+                        customization.labelFinish.stickerMaterial
+                      }
+                      labelFinishes={customization.labelFinish.finishes}
+                      extraFinishes={customization.labelFinish.extraFinishes}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Picture-in-Picture 3D Preview */}
+              <div className="absolute right-4 bottom-4 z-40 overflow-hidden rounded-xl border-2 border-white bg-white shadow-2xl">
+                <div className="relative" style={{ width: 240, height: 200 }}>
+                  <Canvas
+                    className="absolute inset-0"
+                    flat
+                    gl={{
+                      powerPreference: "high-performance",
+                      antialias: false,
+                      precision: "mediump",
+                      stencil: false,
+                      depth: true,
+                      alpha: true,
+                    }}
+                    dpr={1}
+                    frameloop="always"
+                  >
+                    <AutoResize dpr={1} />
+                    <ThemeBackground
+                      backgroundSettings={backgroundSettings}
+                      isRecording={false}
+                    />
+                    <Scene
+                      modelUrl={modelUrl}
+                      printAreaMeshName={
+                        allModelsWithCategory.find((m) => m.path === modelUrl)
+                          ?.printAreaMeshName
+                      }
+                      disableCap={isCapDisabled}
+                      customization={customization}
+                      textureCanvas={textureCanvas}
+                      capTextureCanvas={capTextureCanvas}
+                      onCapPresenceChange={() => {}}
+                      onCapTargetFound={() => {}}
+                      onTargetFound={() => {}}
+                      requestUvOverlay={false}
+                      meshColorOverrides={meshColorOverrides}
+                      onMeshSelect={() => {}}
+                      onMeshesReady={() => {}}
+                      currentCategory={currentCategory}
+                      autoRotate={true}
+                      layers={layers}
+                      selectedLayerId={null}
+                      onLayerUpdate={() => {}}
+                      onLayerDelete={() => {}}
+                      onLayerDuplicate={() => {}}
+                      onLayerSelect={() => {}}
+                      onLayerRotate={() => {}}
+                      globalMaterialOverride={isGlobalMaterialOverrideActive}
+                      activeTool="select"
+                      activeAnimation="none"
+                      isRecording={false}
+                      zoomAction={null}
+                      capRotationAngle={capRotationAngle}
+                    />
+                  </Canvas>
+                  <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2">
+                    <span className="rounded bg-black/50 px-2 py-0.5 text-[9px] font-medium text-white">
+                      Live Preview
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* 3D Viewer Area with Floating Controls */}
-        <div className="relative h-full w-full">
+        <div
+          className={`relative h-full w-full ${isDielineEditorOpen && currentStep.id === "upload" ? "invisible" : ""}`}
+        >
           <ModelErrorBoundary
             onRetry={() => {
               // Force re-render by updating model URL
@@ -7018,7 +7351,7 @@ export default function ProductCustomizer() {
                     onCapPresenceChange={setHasCap}
                     onCapTargetFound={handleCapTargetFound}
                     onTargetFound={handleTargetFound}
-                    requestUvOverlay={currentStep.id === "decor"}
+                    requestUvOverlay={currentStep.id === "upload"}
                     meshColorOverrides={meshColorOverrides}
                     onMeshSelect={handleMeshSelection}
                     onMeshesReady={handleMeshesDetected}
@@ -7036,6 +7369,7 @@ export default function ProductCustomizer() {
                     activeAnimation={activeAnimation}
                     isRecording={isRecording}
                     zoomAction={zoomAction}
+                    capRotationAngle={capRotationAngle}
                   />
                 </Bvh>
               ) : (
@@ -7052,7 +7386,7 @@ export default function ProductCustomizer() {
                   onCapPresenceChange={setHasCap}
                   onCapTargetFound={handleCapTargetFound}
                   onTargetFound={handleTargetFound}
-                  requestUvOverlay={currentStep.id === "decor"}
+                  requestUvOverlay={currentStep.id === "upload"}
                   meshColorOverrides={meshColorOverrides}
                   onMeshSelect={handleMeshSelection}
                   onMeshesReady={handleMeshesDetected}
@@ -7070,6 +7404,7 @@ export default function ProductCustomizer() {
                   activeAnimation={activeAnimation}
                   isRecording={isRecording}
                   zoomAction={zoomAction}
+                  capRotationAngle={capRotationAngle}
                 />
               )}
             </Canvas>
@@ -7275,7 +7610,7 @@ export default function ProductCustomizer() {
                     value="decorations"
                     className="data-[state=active]:bg-background data-[state=active]:text-primary rounded-lg transition-all duration-300 data-[state=active]:shadow-sm"
                   >
-                    Decor
+                    Upload
                   </TabsTrigger>
                   <TabsTrigger
                     value="export"

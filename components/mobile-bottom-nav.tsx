@@ -6,7 +6,7 @@ import {
   Download,
   Layers,
   Palette,
-  Sparkles,
+  Upload,
   Wallpaper,
   Wand2,
 } from "lucide-react";
@@ -19,12 +19,12 @@ interface BottomNavItem {
 }
 
 const navItems: BottomNavItem[] = [
+  { id: "upload", icon: Upload, label: "Upload" },
   { id: "color", icon: Palette, label: "Color" },
   { id: "material", icon: Layers, label: "Material" },
   { id: "finish", icon: Wand2, label: "Finish" },
   { id: "models", icon: Box, label: "Models" },
   { id: "background", icon: Wallpaper, label: "BG" },
-  { id: "decor", icon: Sparkles, label: "Decor" },
   { id: "export", icon: Download, label: "Export" },
   { id: "ai_design", icon: Bot, label: "AI" },
 ];
