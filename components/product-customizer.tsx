@@ -2430,7 +2430,7 @@ function Scene({
           RIGHT: activeTool === "hand" ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
         }}
         autoRotate={autoRotate}
-        autoRotateSpeed={4}
+        autoRotateSpeed={2}
         target={[0, 0, 0]}
         makeDefault
       />
@@ -3592,7 +3592,7 @@ export default function ProductCustomizer() {
   const [searchQuery, setSearchQuery] = useState("");
   const [modelCategoryFilter, setModelCategoryFilter] = useState("13 DRAM GLB");
   const [locale, setLocale] = useState("en-US");
-  const [autoRotate, setAutoRotate] = useState(false);
+  const [autoRotate, setAutoRotate] = useState(true);
   const [activeTool, setActiveTool] = useState<"select" | "hand">("select");
   const [exportFormat, setExportFormat] = useState<"png" | "jpg" | "webp">(
     "png",
