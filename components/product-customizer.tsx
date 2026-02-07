@@ -3,6 +3,7 @@
 import type React from "react";
 import {
   Suspense,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -359,7 +360,7 @@ interface MeshInfo {
   name: string;
 }
 
-function ThemeBackground({
+const ThemeBackground = memo(function ThemeBackground({
   backgroundSettings,
   isRecording,
 }: {
@@ -440,7 +441,7 @@ function ThemeBackground({
   }, [scene, backgroundSettings, isRecording]);
 
   return null;
-}
+});
 
 type UvBounds = {
   min: [number, number];
@@ -2182,7 +2183,11 @@ function Model({
   );
 }
 
-function CameraController({ modelUrl }: { modelUrl: string }) {
+const CameraController = memo(function CameraController({
+  modelUrl,
+}: {
+  modelUrl: string;
+}) {
   const { camera, controls } = useThree();
   const controlsRef = useRef<any>(null);
 
@@ -2201,10 +2206,10 @@ function CameraController({ modelUrl }: { modelUrl: string }) {
   }, [camera, controls, modelUrl]);
 
   return null;
-}
+});
 
 // AutoResize keeps the WebGL canvas sized to its parent element using ResizeObserver.
-function AutoResize({ dpr }: { dpr?: number }) {
+const AutoResize = memo(function AutoResize({ dpr }: { dpr?: number }) {
   const { gl, camera } = useThree();
 
   useEffect(() => {
@@ -2294,15 +2299,15 @@ function AutoResize({ dpr }: { dpr?: number }) {
   }, [gl, camera, dpr]);
 
   return null;
-}
+});
 
-function FitOnMount() {
+const FitOnMount = memo(function FitOnMount() {
   const bounds = useBounds();
   useEffect(() => {
     bounds.refresh().fit();
   }, [bounds]);
   return null;
-}
+});
 
 // Helper to auto-fit zoom limits based on Bounds
 function AdaptiveZoomLimits() {
@@ -3162,6 +3167,35 @@ export default function ProductCustomizer() {
   // 2D Dieline Editor Mode
   const [isDielineEditorOpen, setIsDielineEditorOpen] = useState(false);
   const dielineEditorRef = useRef<any>(null);
+  const dielineCanvasContainerRef = useRef<HTMLDivElement | null>(null);
+  const [dielineCanvasSize, setDielineCanvasSize] = useState(500);
+
+  useEffect(() => {
+    if (!isDielineEditorOpen) return;
+
+    const updateSize = () => {
+      const container = dielineCanvasContainerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      // Use most of the available space with minimal padding for labels
+      const availableW = rect.width - 80;
+      const availableH = rect.height - 80;
+      const nextSize = Math.max(400, Math.min(900, availableW, availableH));
+      setDielineCanvasSize(nextSize);
+    };
+
+    // Small delay to allow DOM to render
+    const timeout = setTimeout(updateSize, 50);
+
+    const observer = new ResizeObserver(() => updateSize());
+    const container = dielineCanvasContainerRef.current;
+    if (container) observer.observe(container);
+
+    return () => {
+      clearTimeout(timeout);
+      observer.disconnect();
+    };
+  }, [isDielineEditorOpen]);
 
   // Cap Rotation State
   const [capRotationAngle, setCapRotationAngle] = useState(0);
@@ -3289,21 +3323,27 @@ export default function ProductCustomizer() {
 
   const addCapTextLayer = useCallback(() => {
     const placement = getCapPlacement();
-    const fitScale = Math.max(
-      0.8,
-      Math.min(1.5, Math.min(placement.width, placement.height) / 320),
+
+    // Auto-size font based on available cap space
+    const defaultText = "CAP TEXT";
+    const charWidth = 0.6;
+    const targetWidth = placement.width * 0.6;
+    const autoFontSize = Math.min(
+      Math.round(targetWidth / (defaultText.length * charWidth)),
+      Math.round(placement.height * 0.5),
+      150,
     );
 
     const newLayer: DesignLayer = {
       id: crypto.randomUUID(),
       type: "text",
-      content: "CAP TEXT",
+      content: defaultText,
       x: placement.x,
       y: placement.y,
       rotation: 0,
-      scale: fitScale,
+      scale: 1,
       color: capAutoTextColor,
-      fontSize: 100,
+      fontSize: Math.max(30, autoFontSize),
       fontFamily: "Inter, sans-serif",
       visible: true,
     };
@@ -3642,7 +3682,7 @@ export default function ProductCustomizer() {
   const [searchQuery, setSearchQuery] = useState("");
   const [modelCategoryFilter, setModelCategoryFilter] = useState("13 DRAM GLB");
   const [locale, setLocale] = useState("en-US");
-  const [autoRotate, setAutoRotate] = useState(true);
+  const [autoRotate, setAutoRotate] = useState(false);
   const [activeTool, setActiveTool] = useState<"select" | "hand">("select");
   const [exportFormat, setExportFormat] = useState<"png" | "jpg" | "webp">(
     "png",
@@ -4528,11 +4568,9 @@ export default function ProductCustomizer() {
   );
 
   const defaultLayerCenter = useMemo(() => {
-    if (!uvBounds) return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 };
-    const centerU = (uvBounds.min[0] + uvBounds.max[0]) / 2;
-    const centerV = (uvBounds.min[1] + uvBounds.max[1]) / 2;
-    return { x: centerU * TEXTURE_SIZE, y: centerV * TEXTURE_SIZE };
-  }, [uvBounds]);
+    // Always center layers in the middle of the texture canvas
+    return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 };
+  }, [TEXTURE_SIZE]);
 
   const defaultImageScale = useMemo(() => {
     if (!uvBounds) return 1;
@@ -4551,23 +4589,48 @@ export default function ProductCustomizer() {
   // Handlers for Layers
   const addTextLayer = useCallback(() => {
     const id = Math.random().toString(36).substr(2, 9);
+
+    // Calculate auto-sizing based on available area
+    const availableWidth = uvBounds
+      ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
+      : TEXTURE_SIZE * 0.8;
+    const availableHeight = uvBounds
+      ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
+      : TEXTURE_SIZE * 0.3;
+
+    // Auto-size font to fit ~60% of available width for default text
+    const defaultText = "Your Text";
+    const charWidth = 0.6; // approximate char width as fraction of font size
+    const targetWidth = availableWidth * 0.6;
+    const autoFontSize = Math.min(
+      Math.round(targetWidth / (defaultText.length * charWidth)),
+      Math.round(availableHeight * 0.8),
+      200, // Max font size cap
+    );
+
     const newLayer: DesignLayer = {
       id,
       type: "text",
-      content: "Your Text",
+      content: defaultText,
       x: defaultLayerCenter.x,
       y: defaultLayerCenter.y,
       scale: 1,
-      rotation: 0, // No rotation needed - text will appear horizontally on the jar body
-      fontSize: 60,
+      rotation: 0,
+      fontSize: Math.max(40, autoFontSize),
       color: mainAutoTextColor,
       fontFamily: "Poppins, sans-serif",
       visible: true,
     };
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
     setSelectedLayerId(id);
-    // setShowWatermarkOverlay(false);
-  }, [defaultLayerCenter, clampLayerPosition, mainAutoTextColor]);
+    setIsDielineEditorOpen(true);
+  }, [
+    defaultLayerCenter,
+    clampLayerPosition,
+    mainAutoTextColor,
+    uvBounds,
+    TEXTURE_SIZE,
+  ]);
 
   const handleAddTextRequest = useCallback(() => {
     if (!hasCap && layerPlacementMode === "cap") {
@@ -4643,12 +4706,9 @@ export default function ProductCustomizer() {
     const uvH = uvBounds
       ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
       : TEXTURE_SIZE;
-    const centerX = uvBounds
-      ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE
-      : defaultLayerCenter.x;
-    const centerY = uvBounds
-      ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE
-      : defaultLayerCenter.y;
+    // Always center at canvas center
+    const centerX = defaultLayerCenter.x;
+    const centerY = defaultLayerCenter.y;
     const initialScale = Math.max(0.5, Math.min(4, defaultImageScale));
     const newLayer: DesignLayer = {
       id,
@@ -4657,21 +4717,23 @@ export default function ProductCustomizer() {
       x: centerX,
       y: centerY,
       scale: initialScale,
-      rotation: 0, // No rotation needed - images display correctly on cylindrical surface
+      rotation: 0,
       imageAspect: 1,
     };
     setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
     setSelectedLayerId(id);
     setIsDielineEditorOpen(true);
-    // setShowWatermarkOverlay(false);
 
     const img = new Image();
     img.onload = () => {
       const aspect = img.height / Math.max(1, img.width);
       const baseW = aspect >= 1 ? IMAGE_BASE_SIZE / aspect : IMAGE_BASE_SIZE;
       const baseH = aspect >= 1 ? IMAGE_BASE_SIZE : IMAGE_BASE_SIZE * aspect;
-      const coverScale = Math.max(uvW / baseW, uvH / baseH) * 1.02;
-      const scale = Math.max(0.5, Math.min(4, coverScale));
+      // Scale to fit nicely in the available area (50-70% of UV bounds or canvas)
+      const targetFit = 0.6;
+      const fitScaleW = (uvW * targetFit) / baseW;
+      const fitScaleH = (uvH * targetFit) / baseH;
+      const scale = Math.max(0.3, Math.min(3, Math.min(fitScaleW, fitScaleH)));
       setLayers((prev) =>
         prev.map((layer) =>
           layer.id === id
@@ -7097,7 +7159,7 @@ export default function ProductCustomizer() {
         {isDielineEditorOpen && currentStep.id === "upload" && (
           <div className="absolute inset-0 z-30 flex flex-col bg-gray-50">
             {/* Dieline Editor Header */}
-            <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2">
+            <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2 md:hidden">
               <div className="flex items-center gap-3">
                 <h3 className="text-sm font-bold text-gray-900">
                   2D Dieline Editor
@@ -7119,78 +7181,83 @@ export default function ProductCustomizer() {
             </div>
 
             {/* Dieline Canvas Area + PiP Preview */}
-            <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#f0f0f0] p-4">
+            <div
+              ref={dielineCanvasContainerRef}
+              className="relative flex flex-1 items-center justify-center bg-[#f0f0f0] p-8"
+            >
               {/* Dieline dimension labels */}
-              <div className="relative">
+              <div className="relative flex items-center justify-center">
                 {/* Width label (top) */}
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap">
+                <div className="absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
                   <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
                     ← {currentDielineDims.width}mm →
                   </span>
                 </div>
                 {/* Height label (right) */}
-                <div className="absolute top-1/2 -right-14 -translate-y-1/2 rotate-90 whitespace-nowrap">
+                <div className="absolute top-1/2 -right-16 z-10 -translate-y-1/2 rotate-90 whitespace-nowrap">
                   <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
                     ← {currentDielineDims.height}mm →
                   </span>
                 </div>
-                {/* Main Canvas */}
+                {/* Main Canvas Container with proper clipping */}
                 <div
-                  className="border-2 border-dashed border-gray-300 bg-white shadow-lg"
                   style={{
-                    width: Math.min(
-                      700,
-                      typeof window !== "undefined"
-                        ? window.innerWidth - 400
-                        : 700,
-                    ),
-                    height: Math.min(
-                      700,
-                      typeof window !== "undefined"
-                        ? window.innerWidth - 400
-                        : 700,
-                    ),
+                    width: dielineCanvasSize,
+                    height: dielineCanvasSize,
                     overflow: "hidden",
                     position: "relative",
+                    border: "2px dashed #d1d5db",
+                    backgroundColor: "white",
+                    boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1)",
                   }}
                 >
+                  {/* Scaled content wrapper */}
                   <div
                     style={{
-                      transform: `scale(${Math.min(700, typeof window !== "undefined" ? window.innerWidth - 400 : 700) / TEXTURE_SIZE})`,
-                      transformOrigin: "top left",
-                      width: TEXTURE_SIZE,
-                      height: TEXTURE_SIZE,
-                      position: "relative",
-                      zIndex: 5,
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      width: dielineCanvasSize,
+                      height: dielineCanvasSize,
+                      overflow: "hidden",
                     }}
                   >
-                    <TextureEditor
-                      ref={dielineEditorRef}
-                      width={TEXTURE_SIZE}
-                      height={TEXTURE_SIZE}
-                      layers={layers}
-                      selectedLayerId={selectedLayerId}
-                      onLayerSelect={setSelectedLayerId}
-                      onLayerUpdate={handleLayerUpdate}
-                      onTextureUpdate={handleTextureUpdate}
-                      uvOverlayUrl={uvOverlayUrl || undefined}
-                      uvBounds={uvBounds}
-                      targetSize={(() => {
-                        const size = targetDims?.size ?? modelDims;
-                        return size
-                          ? { x: size.x, y: size.y, z: size.z }
-                          : null;
-                      })()}
-                      showWatermarkOverlay={showWatermarkOverlay}
-                      placeholderTextColor={mainAutoTextColor}
-                      watermarkUrl={mainWatermarkLogo}
-                      watermarkOpacity={0.25}
-                      stickerMaterial={
-                        customization.labelFinish.stickerMaterial
-                      }
-                      labelFinishes={customization.labelFinish.finishes}
-                      extraFinishes={customization.labelFinish.extraFinishes}
-                    />
+                    <div
+                      style={{
+                        transform: `scale(${dielineCanvasSize / TEXTURE_SIZE})`,
+                        transformOrigin: "0 0",
+                        width: TEXTURE_SIZE,
+                        height: TEXTURE_SIZE,
+                      }}
+                    >
+                      <TextureEditor
+                        ref={dielineEditorRef}
+                        width={TEXTURE_SIZE}
+                        height={TEXTURE_SIZE}
+                        layers={layers}
+                        selectedLayerId={selectedLayerId}
+                        onLayerSelect={setSelectedLayerId}
+                        onLayerUpdate={handleLayerUpdate}
+                        onTextureUpdate={handleTextureUpdate}
+                        uvOverlayUrl={uvOverlayUrl || undefined}
+                        uvBounds={uvBounds}
+                        targetSize={(() => {
+                          const size = targetDims?.size ?? modelDims;
+                          return size
+                            ? { x: size.x, y: size.y, z: size.z }
+                            : null;
+                        })()}
+                        showWatermarkOverlay={showWatermarkOverlay}
+                        placeholderTextColor={mainAutoTextColor}
+                        watermarkUrl={mainWatermarkLogo}
+                        watermarkOpacity={0.25}
+                        stickerMaterial={
+                          customization.labelFinish.stickerMaterial
+                        }
+                        labelFinishes={customization.labelFinish.finishes}
+                        extraFinishes={customization.labelFinish.extraFinishes}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -7235,7 +7302,7 @@ export default function ProductCustomizer() {
                       onMeshSelect={() => {}}
                       onMeshesReady={() => {}}
                       currentCategory={currentCategory}
-                      autoRotate={true}
+                      autoRotate={false}
                       layers={layers}
                       selectedLayerId={null}
                       onLayerUpdate={() => {}}

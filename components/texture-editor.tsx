@@ -252,7 +252,7 @@ export const TextureEditor = forwardRef<
 
     // Derived finish area (falls back to full canvas when UV bounds missing)
     const finishArea = React.useMemo(() => {
-      const baseSize = 1024; // Matches internal canvas coord system
+      const baseSize = width; // Use actual canvas size
       if (!uvBounds) {
         return {
           x: baseSize / 2,
@@ -273,7 +273,7 @@ export const TextureEditor = forwardRef<
         width: uvW * baseSize,
         height: uvH * baseSize,
       };
-    }, [uvBounds]);
+    }, [uvBounds, width]);
 
     const foilGradientStops = React.useMemo(
       () => [
@@ -301,37 +301,16 @@ export const TextureEditor = forwardRef<
       [],
     );
 
-    // Calculate central text position based on UV bounds or fallback to center
+    // Calculate central text position - always center in canvas
     const textLayout = React.useMemo(() => {
-      if (!uvBounds) {
-        return {
-          x: width / 2, // 512
-          y: height / 2, // 512
-          width: width,
-          fontSizeMain: 80,
-          fontSizeSub: 40,
-        };
-      }
-
-      const uvW = uvBounds.max[0] - uvBounds.min[0];
-      const uvCenterY = uvBounds.center[1];
-
-      // Convert UV to Canvas coords (Y flipped)
-      const cx = uvBounds.center[0] * width;
-      const cy = (1 - uvCenterY) * height;
-      const zoneW = uvW * width; // Pixel width of zone
-
-      // Scale font based on zone width vs canvas width
-      const scaleFactor = Math.min(1, zoneW / width);
-
       return {
-        x: cx,
-        y: cy,
-        width: zoneW,
-        fontSizeMain: Math.max(40, 80 * scaleFactor),
-        fontSizeSub: Math.max(20, 40 * scaleFactor),
+        x: width / 2,
+        y: height / 2,
+        width: width,
+        fontSizeMain: Math.round(width * 0.04),
+        fontSizeSub: Math.round(width * 0.02),
       };
-    }, [uvBounds, width, height]);
+    }, [width, height]);
 
     const placeholderSizeText = React.useMemo(() => {
       const computeFromTargetSize = () => {
@@ -401,8 +380,9 @@ export const TextureEditor = forwardRef<
 
     const watermarkItems = React.useMemo(() => {
       const items: Array<{ x: number; y: number; flipped: boolean }> = [];
-      const stepX = 320;
-      const stepY = 240;
+      // Scale step sizes proportionally to canvas size
+      const stepX = Math.round(width * 0.16);
+      const stepY = Math.round(height * 0.12);
       let rowIndex = 0;
 
       for (let y = -height * 0.5; y <= height * 1.5; y += stepY) {
@@ -541,11 +521,7 @@ export const TextureEditor = forwardRef<
               />
             </Layer>
           )}
-          <Layer
-            ref={contentLayerRef}
-            scaleX={width / 1024}
-            scaleY={height / 1024}
-          >
+          <Layer ref={contentLayerRef} scaleX={1} scaleY={1}>
             {/* Sticker Background (behind content) */}
             {(() => {
               if (!stickerMaterial) return null;
@@ -563,16 +539,16 @@ export const TextureEditor = forwardRef<
 
               // If we have UV bounds, use them; otherwise full size
               if (uvBounds) {
-                // Calculate position and size similar to textLayout
+                // Calculate position and size using actual canvas dimensions
                 const uvW = uvBounds.max[0] - uvBounds.min[0];
                 const uvH = uvBounds.max[1] - uvBounds.min[1];
                 const uvCenterX = uvBounds.center[0];
                 const uvCenterY = uvBounds.center[1];
 
-                const w = uvW * 1024; // Base size is 1024 internally for Konva
-                const h = uvH * 1024;
-                const x = uvCenterX * 1024;
-                const y = (1 - uvCenterY) * 1024; // Flip Y
+                const w = uvW * width;
+                const h = uvH * height;
+                const x = uvCenterX * width;
+                const y = (1 - uvCenterY) * height; // Flip Y
 
                 return (
                   <KonvaRect
@@ -595,8 +571,8 @@ export const TextureEditor = forwardRef<
                 // Fallback: Fill whole area if no bounds known (unlikely if target found)
                 return (
                   <KonvaRect
-                    width={1024}
-                    height={1024}
+                    width={width}
+                    height={height}
                     fill={fill}
                     fillPatternImage={
                       noisePattern
@@ -1202,11 +1178,7 @@ export const TextureEditor = forwardRef<
             if (!overlays.length) return null;
 
             return (
-              <Layer
-                listening={false}
-                scaleX={width / 1024}
-                scaleY={height / 1024}
-              >
+              <Layer listening={false} scaleX={1} scaleY={1}>
                 {overlays.map(({ key, config }) => (
                   <KonvaRect key={key} {...config} />
                 ))}
@@ -1219,26 +1191,30 @@ export const TextureEditor = forwardRef<
             <Layer
               ref={watermarkLayerRef}
               listening={false}
-              scaleX={width / 1024}
-              scaleY={height / 1024}
+              scaleX={1}
+              scaleY={1}
             >
               {/* Subtle Repeating Logo Pattern */}
               {watermarkImage && (
                 <KonvaGroup rotation={-20} opacity={watermarkOpacity * 0.5}>
-                  {watermarkItems.map((pos, idx) => (
-                    <KonvaImage
-                      key={`wm-${idx}`}
-                      image={watermarkImage}
-                      x={pos.x}
-                      y={pos.y}
-                      width={80}
-                      height={
-                        80 * (watermarkImage.height / watermarkImage.width)
-                      }
-                      rotation={pos.flipped ? 180 : 0}
-                      opacity={0.4}
-                    />
-                  ))}
+                  {watermarkItems.map((pos, idx) => {
+                    const wmSize = Math.round(width * 0.08); // Scale watermark to ~8% of canvas width
+                    return (
+                      <KonvaImage
+                        key={`wm-${idx}`}
+                        image={watermarkImage}
+                        x={pos.x}
+                        y={pos.y}
+                        width={wmSize}
+                        height={
+                          wmSize *
+                          (watermarkImage.height / watermarkImage.width)
+                        }
+                        rotation={pos.flipped ? 180 : 0}
+                        opacity={0.4}
+                      />
+                    );
+                  })}
                 </KonvaGroup>
               )}
 
@@ -1275,12 +1251,7 @@ export const TextureEditor = forwardRef<
           )}
 
           {/* Separate Controls Layer - NOT exported to texture */}
-          <Layer
-            ref={controlsLayerRef}
-            scaleX={width / 1024}
-            scaleY={height / 1024}
-            listening={true}
-          >
+          <Layer ref={controlsLayerRef} scaleX={1} scaleY={1} listening={true}>
             {layers.map((layer) => {
               if (layer.id !== selectedLayerId) return null;
 
