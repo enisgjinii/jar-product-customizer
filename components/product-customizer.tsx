@@ -7238,6 +7238,8 @@ export default function ProductCustomizer() {
                         selectedLayerId={selectedLayerId}
                         onLayerSelect={setSelectedLayerId}
                         onLayerUpdate={handleLayerUpdate}
+                        onLayerDelete={removeLayer}
+                        onLayerDuplicate={duplicateLayer}
                         onTextureUpdate={handleTextureUpdate}
                         uvOverlayUrl={uvOverlayUrl || undefined}
                         uvBounds={uvBounds}

@@ -47,6 +47,8 @@ interface TextureEditorProps {
   selectedLayerId: string | null;
   onLayerSelect: (id: string | null) => void;
   onLayerUpdate: (id: string, newAttrs: Partial<DesignLayer>) => void;
+  onLayerDelete?: (id: string) => void;
+  onLayerDuplicate?: (id: string) => void;
   onTextureUpdate: (canvas: HTMLCanvasElement) => void;
   uvOverlayUrl?: string;
   uvBounds?: {
@@ -96,6 +98,8 @@ export const TextureEditor = forwardRef<
       selectedLayerId,
       onLayerSelect,
       onLayerUpdate,
+      onLayerDelete,
+      onLayerDuplicate,
       onTextureUpdate,
       uvOverlayUrl,
       uvBounds,
@@ -118,6 +122,20 @@ export const TextureEditor = forwardRef<
     const [watermarkImage] = useImage(watermarkUrl, "anonymous");
     const IMAGE_BASE_SIZE = width;
     const isBrowser = typeof document !== "undefined";
+
+    // Refs for drag operations
+    const isDraggingRef = useRef(false);
+    const isRotatingRef = useRef(false);
+    const isScalingRef = useRef(false);
+    const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+    const rotateStartRef = useRef<{
+      angle: number;
+      layerRotation: number;
+    } | null>(null);
+    const scaleStartRef = useRef<{
+      distance: number;
+      layerScale: number;
+    } | null>(null);
 
     const noisePattern = React.useMemo(() => {
       if (!isBrowser || !stickerMaterial) return null;
@@ -605,7 +623,7 @@ export const TextureEditor = forwardRef<
                 } as const;
               };
 
-              // Layer props - NO draggable, we use 3D drag only
+              // Layer props - Enable dragging in 2D editor
               const sharedProps = {
                 id: layer.id,
                 x: layer.x,
@@ -613,9 +631,20 @@ export const TextureEditor = forwardRef<
                 rotation: layer.rotation,
                 scaleX: layer.scale,
                 scaleY: layer.scale,
-                draggable: false, // Disabled - using 3D drag only
+                draggable: !layer.locked,
                 onClick: () => onLayerSelect(layer.id),
                 onTap: () => onLayerSelect(layer.id),
+                onDragStart: () => {
+                  onLayerSelect(layer.id);
+                  isDraggingRef.current = true;
+                },
+                onDragEnd: (e: any) => {
+                  isDraggingRef.current = false;
+                  onLayerUpdate(layer.id, {
+                    x: e.target.x(),
+                    y: e.target.y(),
+                  });
+                },
               };
 
               if (layer.type === "image") {
@@ -1281,7 +1310,7 @@ export const TextureEditor = forwardRef<
                   y={layer.y}
                   rotation={layer.rotation}
                 >
-                  {/* Bounding Box */}
+                  {/* Bounding Box - Draggable for moving */}
                   <KonvaRect
                     x={-halfW}
                     y={-halfH}
@@ -1293,10 +1322,49 @@ export const TextureEditor = forwardRef<
                     shadowColor="black"
                     shadowBlur={10}
                     shadowOpacity={0.3}
+                    draggable
+                    onDragStart={() => {
+                      isDraggingRef.current = true;
+                    }}
+                    onDragMove={(e) => {
+                      // Update layer position in real-time during drag
+                      const node = e.target;
+                      const group = node.getParent();
+                      if (group) {
+                        // Get the delta from the rect's movement
+                        const dx = node.x() + halfW;
+                        const dy = node.y() + halfH;
+                        // Reset rect position and move the actual layer
+                        node.x(-halfW);
+                        node.y(-halfH);
+                        onLayerUpdate(layer.id, {
+                          x: layer.x + dx,
+                          y: layer.y + dy,
+                        });
+                      }
+                    }}
+                    onDragEnd={() => {
+                      isDraggingRef.current = false;
+                    }}
                   />
 
                   {/* Top-Left: Duplicate (Purple) */}
-                  <KonvaGroup x={-halfW} y={-halfH}>
+                  <KonvaGroup
+                    x={-halfW}
+                    y={-halfH}
+                    onClick={(e) => {
+                      e.cancelBubble = true;
+                      if (onLayerDuplicate) {
+                        onLayerDuplicate(layer.id);
+                      }
+                    }}
+                    onTap={(e) => {
+                      e.cancelBubble = true;
+                      if (onLayerDuplicate) {
+                        onLayerDuplicate(layer.id);
+                      }
+                    }}
+                  >
                     <KonvaCircle
                       radius={controlRadius}
                       fill="#7c3aed"
@@ -1308,7 +1376,7 @@ export const TextureEditor = forwardRef<
                       shadowOffset={{ x: 2, y: 2 }}
                     />
                     <KonvaPath
-                      data="M15 12h-6m3-3v6" // Plus
+                      data="M15 12h-6m3-3v6"
                       x={-12}
                       y={-12}
                       stroke="white"
@@ -1317,11 +1385,64 @@ export const TextureEditor = forwardRef<
                       scaleY={1.5}
                       lineCap="round"
                       lineJoin="round"
+                      listening={false}
                     />
                   </KonvaGroup>
 
-                  {/* Top-Right: Rotate (Blue) */}
-                  <KonvaGroup x={halfW} y={-halfH}>
+                  {/* Top-Right: Rotate (Blue) - Draggable for rotation */}
+                  <KonvaGroup
+                    x={halfW}
+                    y={-halfH}
+                    draggable
+                    onDragStart={(e) => {
+                      e.cancelBubble = true;
+                      isRotatingRef.current = true;
+                      const stage = e.target.getStage();
+                      if (stage) {
+                        const pos = stage.getPointerPosition();
+                        if (pos) {
+                          const dx = pos.x - layer.x;
+                          const dy = pos.y - layer.y;
+                          const startAngle =
+                            Math.atan2(dy, dx) * (180 / Math.PI);
+                          rotateStartRef.current = {
+                            angle: startAngle,
+                            layerRotation: layer.rotation,
+                          };
+                        }
+                      }
+                    }}
+                    onDragMove={(e) => {
+                      if (!rotateStartRef.current) return;
+                      const stage = e.target.getStage();
+                      if (stage) {
+                        const pos = stage.getPointerPosition();
+                        if (pos) {
+                          const dx = pos.x - layer.x;
+                          const dy = pos.y - layer.y;
+                          const currentAngle =
+                            Math.atan2(dy, dx) * (180 / Math.PI);
+                          const deltaAngle =
+                            currentAngle - rotateStartRef.current.angle;
+                          let newRotation =
+                            rotateStartRef.current.layerRotation + deltaAngle;
+                          // Normalize to 0-360
+                          while (newRotation < 0) newRotation += 360;
+                          while (newRotation >= 360) newRotation -= 360;
+                          onLayerUpdate(layer.id, { rotation: newRotation });
+                        }
+                      }
+                      // Reset handle position
+                      e.target.x(0);
+                      e.target.y(0);
+                    }}
+                    onDragEnd={(e) => {
+                      isRotatingRef.current = false;
+                      rotateStartRef.current = null;
+                      e.target.x(0);
+                      e.target.y(0);
+                    }}
+                  >
                     <KonvaCircle
                       radius={controlRadius}
                       fill="#2563eb"
@@ -1333,7 +1454,7 @@ export const TextureEditor = forwardRef<
                       shadowOffset={{ x: 2, y: 2 }}
                     />
                     <KonvaPath
-                      data="M21 12a9 9 0 1 1-2.74-6.97" // Rotate arc
+                      data="M21 12a9 9 0 1 1-2.74-6.97"
                       x={-12}
                       y={-12}
                       stroke="white"
@@ -1342,9 +1463,10 @@ export const TextureEditor = forwardRef<
                       scaleY={1}
                       lineCap="round"
                       lineJoin="round"
+                      listening={false}
                     />
                     <KonvaPath
-                      data="M21 12v-5h-5" // Arrowhead
+                      data="M21 12v-5h-5"
                       x={-12}
                       y={-12}
                       stroke="white"
@@ -1353,11 +1475,27 @@ export const TextureEditor = forwardRef<
                       scaleY={1}
                       lineCap="round"
                       lineJoin="round"
+                      listening={false}
                     />
                   </KonvaGroup>
 
                   {/* Bottom-Left: Delete (Red) */}
-                  <KonvaGroup x={-halfW} y={halfH}>
+                  <KonvaGroup
+                    x={-halfW}
+                    y={halfH}
+                    onClick={(e) => {
+                      e.cancelBubble = true;
+                      if (onLayerDelete) {
+                        onLayerDelete(layer.id);
+                      }
+                    }}
+                    onTap={(e) => {
+                      e.cancelBubble = true;
+                      if (onLayerDelete) {
+                        onLayerDelete(layer.id);
+                      }
+                    }}
+                  >
                     <KonvaCircle
                       radius={controlRadius}
                       fill="#dc2626"
@@ -1369,7 +1507,7 @@ export const TextureEditor = forwardRef<
                       shadowOffset={{ x: 2, y: 2 }}
                     />
                     <KonvaPath
-                      data="M18 6L6 18M6 6l12 12" // X
+                      data="M18 6L6 18M6 6l12 12"
                       x={-12}
                       y={-12}
                       stroke="white"
@@ -1378,11 +1516,64 @@ export const TextureEditor = forwardRef<
                       scaleY={1}
                       lineCap="round"
                       lineJoin="round"
+                      listening={false}
                     />
                   </KonvaGroup>
 
-                  {/* Bottom-Right: Scale (Gray) */}
-                  <KonvaGroup x={halfW} y={halfH}>
+                  {/* Bottom-Right: Scale (Gray) - Draggable for scaling */}
+                  <KonvaGroup
+                    x={halfW}
+                    y={halfH}
+                    draggable
+                    onDragStart={(e) => {
+                      e.cancelBubble = true;
+                      isScalingRef.current = true;
+                      const stage = e.target.getStage();
+                      if (stage) {
+                        const pos = stage.getPointerPosition();
+                        if (pos) {
+                          const dx = pos.x - layer.x;
+                          const dy = pos.y - layer.y;
+                          const startDistance = Math.sqrt(dx * dx + dy * dy);
+                          scaleStartRef.current = {
+                            distance: startDistance,
+                            layerScale: layer.scale,
+                          };
+                        }
+                      }
+                    }}
+                    onDragMove={(e) => {
+                      if (!scaleStartRef.current) return;
+                      const stage = e.target.getStage();
+                      if (stage) {
+                        const pos = stage.getPointerPosition();
+                        if (pos) {
+                          const dx = pos.x - layer.x;
+                          const dy = pos.y - layer.y;
+                          const currentDistance = Math.sqrt(dx * dx + dy * dy);
+                          const scaleFactor =
+                            currentDistance / scaleStartRef.current.distance;
+                          const newScale = Math.max(
+                            0.1,
+                            Math.min(
+                              5,
+                              scaleStartRef.current.layerScale * scaleFactor,
+                            ),
+                          );
+                          onLayerUpdate(layer.id, { scale: newScale });
+                        }
+                      }
+                      // Reset handle position
+                      e.target.x(0);
+                      e.target.y(0);
+                    }}
+                    onDragEnd={(e) => {
+                      isScalingRef.current = false;
+                      scaleStartRef.current = null;
+                      e.target.x(0);
+                      e.target.y(0);
+                    }}
+                  >
                     <KonvaCircle
                       radius={controlRadius}
                       fill="#4b5563"
@@ -1394,7 +1585,7 @@ export const TextureEditor = forwardRef<
                       shadowOffset={{ x: 2, y: 2 }}
                     />
                     <KonvaPath
-                      data="M15 3h6v6M14 10l6.1-6.1M9 21H3v-6M10 14l-6.1 6.1" // Resize
+                      data="M15 3h6v6M14 10l6.1-6.1M9 21H3v-6M10 14l-6.1 6.1"
                       x={-12}
                       y={-12}
                       stroke="white"
@@ -1403,6 +1594,7 @@ export const TextureEditor = forwardRef<
                       scaleY={1}
                       lineCap="round"
                       lineJoin="round"
+                      listening={false}
                     />
                   </KonvaGroup>
                 </KonvaGroup>
