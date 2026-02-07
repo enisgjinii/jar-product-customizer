@@ -11,12 +11,11 @@ import React, {
 
 import type Konva from "konva";
 import {
-  Circle as KonvaCircle,
   Group as KonvaGroup,
   Image as KonvaImage,
-  Path as KonvaPath,
   Rect as KonvaRect,
   Text as KonvaText,
+  Transformer as KonvaTransformer,
   Layer,
   Stage,
 } from "react-konva";
@@ -123,19 +122,9 @@ export const TextureEditor = forwardRef<
     const IMAGE_BASE_SIZE = width;
     const isBrowser = typeof document !== "undefined";
 
-    // Refs for drag operations
-    const isDraggingRef = useRef(false);
-    const isRotatingRef = useRef(false);
-    const isScalingRef = useRef(false);
-    const dragStartRef = useRef<{ x: number; y: number } | null>(null);
-    const rotateStartRef = useRef<{
-      angle: number;
-      layerRotation: number;
-    } | null>(null);
-    const scaleStartRef = useRef<{
-      distance: number;
-      layerScale: number;
-    } | null>(null);
+    // Refs for Konva Transformer
+    const transformerRef = useRef<Konva.Transformer>(null);
+    const layerNodesRef = useRef<Map<string, Konva.Node>>(new Map());
 
     const noisePattern = React.useMemo(() => {
       if (!isBrowser || !stickerMaterial) return null;
@@ -504,6 +493,22 @@ export const TextureEditor = forwardRef<
       }
     };
 
+    // Attach Transformer to selected node
+    useEffect(() => {
+      const tr = transformerRef.current;
+      if (!tr) return;
+      if (selectedLayerId) {
+        const node = layerNodesRef.current.get(selectedLayerId);
+        if (node) {
+          tr.nodes([node]);
+          tr.getLayer()?.batchDraw();
+          return;
+        }
+      }
+      tr.nodes([]);
+      tr.getLayer()?.batchDraw();
+    }, [selectedLayerId, layers]);
+
     return (
       <div
         style={{
@@ -632,18 +637,37 @@ export const TextureEditor = forwardRef<
                 scaleX: layer.scale,
                 scaleY: layer.scale,
                 draggable: !layer.locked,
+                ref: (node: Konva.Node | null) => {
+                  if (node) {
+                    layerNodesRef.current.set(layer.id, node);
+                  } else {
+                    layerNodesRef.current.delete(layer.id);
+                  }
+                },
                 onClick: () => onLayerSelect(layer.id),
                 onTap: () => onLayerSelect(layer.id),
-                onDragStart: () => {
-                  onLayerSelect(layer.id);
-                  isDraggingRef.current = true;
-                },
                 onDragEnd: (e: any) => {
-                  isDraggingRef.current = false;
                   onLayerUpdate(layer.id, {
                     x: e.target.x(),
                     y: e.target.y(),
                   });
+                },
+                onTransformEnd: (e: any) => {
+                  const node = e.target;
+                  const newScaleX = node.scaleX();
+                  const newScaleY = node.scaleY();
+                  // Use average of scaleX/scaleY for uniform scale
+                  const newScale =
+                    (Math.abs(newScaleX) + Math.abs(newScaleY)) / 2;
+                  onLayerUpdate(layer.id, {
+                    x: node.x(),
+                    y: node.y(),
+                    rotation: node.rotation(),
+                    scale: newScale,
+                  });
+                  // Reset node scale since we store it in layer.scale
+                  node.scaleX(newScale);
+                  node.scaleY(newScale);
                 },
               };
 
@@ -1279,327 +1303,32 @@ export const TextureEditor = forwardRef<
             </Layer>
           )}
 
-          {/* Separate Controls Layer - NOT exported to texture */}
+          {/* Transformer Layer - NOT exported to texture */}
           <Layer ref={controlsLayerRef} scaleX={1} scaleY={1} listening={true}>
-            {layers.map((layer) => {
-              if (layer.id !== selectedLayerId) return null;
-
-              // Calculate dimensions
-              const baseImage =
-                layer.type === "image" ? getImageBaseSize(layer) : null;
-              const width =
-                layer.type === "image"
-                  ? baseImage!.width * layer.scale
-                  : (layer.fontSize || 48) *
-                    layer.content.length *
-                    0.6 *
-                    layer.scale;
-              const height =
-                layer.type === "image"
-                  ? baseImage!.height * layer.scale
-                  : (layer.fontSize || 48) * layer.scale;
-
-              const halfW = width / 2;
-              const halfH = height / 2;
-              const controlRadius = 28; // Smaller controls for tighter UI
-
-              return (
-                <KonvaGroup
-                  key={`controls-${layer.id}`}
-                  x={layer.x}
-                  y={layer.y}
-                  rotation={layer.rotation}
-                >
-                  {/* Bounding Box - Draggable for moving */}
-                  <KonvaRect
-                    x={-halfW}
-                    y={-halfH}
-                    width={width}
-                    height={height}
-                    stroke="#3b82f6"
-                    strokeWidth={3}
-                    dash={[15, 10]}
-                    shadowColor="black"
-                    shadowBlur={10}
-                    shadowOpacity={0.3}
-                    draggable
-                    onDragStart={() => {
-                      isDraggingRef.current = true;
-                    }}
-                    onDragMove={(e) => {
-                      // Update layer position in real-time during drag
-                      const node = e.target;
-                      const group = node.getParent();
-                      if (group) {
-                        // Get the delta from the rect's movement
-                        const dx = node.x() + halfW;
-                        const dy = node.y() + halfH;
-                        // Reset rect position and move the actual layer
-                        node.x(-halfW);
-                        node.y(-halfH);
-                        onLayerUpdate(layer.id, {
-                          x: layer.x + dx,
-                          y: layer.y + dy,
-                        });
-                      }
-                    }}
-                    onDragEnd={() => {
-                      isDraggingRef.current = false;
-                    }}
-                  />
-
-                  {/* Top-Left: Duplicate (Purple) */}
-                  <KonvaGroup
-                    x={-halfW}
-                    y={-halfH}
-                    onClick={(e) => {
-                      e.cancelBubble = true;
-                      if (onLayerDuplicate) {
-                        onLayerDuplicate(layer.id);
-                      }
-                    }}
-                    onTap={(e) => {
-                      e.cancelBubble = true;
-                      if (onLayerDuplicate) {
-                        onLayerDuplicate(layer.id);
-                      }
-                    }}
-                  >
-                    <KonvaCircle
-                      radius={controlRadius}
-                      fill="#7c3aed"
-                      stroke="white"
-                      strokeWidth={4}
-                      shadowColor="black"
-                      shadowBlur={10}
-                      shadowOpacity={0.4}
-                      shadowOffset={{ x: 2, y: 2 }}
-                    />
-                    <KonvaPath
-                      data="M15 12h-6m3-3v6"
-                      x={-12}
-                      y={-12}
-                      stroke="white"
-                      strokeWidth={4}
-                      scaleX={1.5}
-                      scaleY={1.5}
-                      lineCap="round"
-                      lineJoin="round"
-                      listening={false}
-                    />
-                  </KonvaGroup>
-
-                  {/* Top-Right: Rotate (Blue) - Draggable for rotation */}
-                  <KonvaGroup
-                    x={halfW}
-                    y={-halfH}
-                    draggable
-                    onDragStart={(e) => {
-                      e.cancelBubble = true;
-                      isRotatingRef.current = true;
-                      const stage = e.target.getStage();
-                      if (stage) {
-                        const pos = stage.getPointerPosition();
-                        if (pos) {
-                          const dx = pos.x - layer.x;
-                          const dy = pos.y - layer.y;
-                          const startAngle =
-                            Math.atan2(dy, dx) * (180 / Math.PI);
-                          rotateStartRef.current = {
-                            angle: startAngle,
-                            layerRotation: layer.rotation,
-                          };
-                        }
-                      }
-                    }}
-                    onDragMove={(e) => {
-                      if (!rotateStartRef.current) return;
-                      const stage = e.target.getStage();
-                      if (stage) {
-                        const pos = stage.getPointerPosition();
-                        if (pos) {
-                          const dx = pos.x - layer.x;
-                          const dy = pos.y - layer.y;
-                          const currentAngle =
-                            Math.atan2(dy, dx) * (180 / Math.PI);
-                          const deltaAngle =
-                            currentAngle - rotateStartRef.current.angle;
-                          let newRotation =
-                            rotateStartRef.current.layerRotation + deltaAngle;
-                          // Normalize to 0-360
-                          while (newRotation < 0) newRotation += 360;
-                          while (newRotation >= 360) newRotation -= 360;
-                          onLayerUpdate(layer.id, { rotation: newRotation });
-                        }
-                      }
-                      // Reset handle position
-                      e.target.x(0);
-                      e.target.y(0);
-                    }}
-                    onDragEnd={(e) => {
-                      isRotatingRef.current = false;
-                      rotateStartRef.current = null;
-                      e.target.x(0);
-                      e.target.y(0);
-                    }}
-                  >
-                    <KonvaCircle
-                      radius={controlRadius}
-                      fill="#2563eb"
-                      stroke="white"
-                      strokeWidth={4}
-                      shadowColor="black"
-                      shadowBlur={10}
-                      shadowOpacity={0.4}
-                      shadowOffset={{ x: 2, y: 2 }}
-                    />
-                    <KonvaPath
-                      data="M21 12a9 9 0 1 1-2.74-6.97"
-                      x={-12}
-                      y={-12}
-                      stroke="white"
-                      strokeWidth={3}
-                      scaleX={1}
-                      scaleY={1}
-                      lineCap="round"
-                      lineJoin="round"
-                      listening={false}
-                    />
-                    <KonvaPath
-                      data="M21 12v-5h-5"
-                      x={-12}
-                      y={-12}
-                      stroke="white"
-                      strokeWidth={3}
-                      scaleX={1}
-                      scaleY={1}
-                      lineCap="round"
-                      lineJoin="round"
-                      listening={false}
-                    />
-                  </KonvaGroup>
-
-                  {/* Bottom-Left: Delete (Red) */}
-                  <KonvaGroup
-                    x={-halfW}
-                    y={halfH}
-                    onClick={(e) => {
-                      e.cancelBubble = true;
-                      if (onLayerDelete) {
-                        onLayerDelete(layer.id);
-                      }
-                    }}
-                    onTap={(e) => {
-                      e.cancelBubble = true;
-                      if (onLayerDelete) {
-                        onLayerDelete(layer.id);
-                      }
-                    }}
-                  >
-                    <KonvaCircle
-                      radius={controlRadius}
-                      fill="#dc2626"
-                      stroke="white"
-                      strokeWidth={4}
-                      shadowColor="black"
-                      shadowBlur={10}
-                      shadowOpacity={0.4}
-                      shadowOffset={{ x: 2, y: 2 }}
-                    />
-                    <KonvaPath
-                      data="M18 6L6 18M6 6l12 12"
-                      x={-12}
-                      y={-12}
-                      stroke="white"
-                      strokeWidth={3}
-                      scaleX={1}
-                      scaleY={1}
-                      lineCap="round"
-                      lineJoin="round"
-                      listening={false}
-                    />
-                  </KonvaGroup>
-
-                  {/* Bottom-Right: Scale (Gray) - Draggable for scaling */}
-                  <KonvaGroup
-                    x={halfW}
-                    y={halfH}
-                    draggable
-                    onDragStart={(e) => {
-                      e.cancelBubble = true;
-                      isScalingRef.current = true;
-                      const stage = e.target.getStage();
-                      if (stage) {
-                        const pos = stage.getPointerPosition();
-                        if (pos) {
-                          const dx = pos.x - layer.x;
-                          const dy = pos.y - layer.y;
-                          const startDistance = Math.sqrt(dx * dx + dy * dy);
-                          scaleStartRef.current = {
-                            distance: startDistance,
-                            layerScale: layer.scale,
-                          };
-                        }
-                      }
-                    }}
-                    onDragMove={(e) => {
-                      if (!scaleStartRef.current) return;
-                      const stage = e.target.getStage();
-                      if (stage) {
-                        const pos = stage.getPointerPosition();
-                        if (pos) {
-                          const dx = pos.x - layer.x;
-                          const dy = pos.y - layer.y;
-                          const currentDistance = Math.sqrt(dx * dx + dy * dy);
-                          const scaleFactor =
-                            currentDistance / scaleStartRef.current.distance;
-                          const newScale = Math.max(
-                            0.1,
-                            Math.min(
-                              5,
-                              scaleStartRef.current.layerScale * scaleFactor,
-                            ),
-                          );
-                          onLayerUpdate(layer.id, { scale: newScale });
-                        }
-                      }
-                      // Reset handle position
-                      e.target.x(0);
-                      e.target.y(0);
-                    }}
-                    onDragEnd={(e) => {
-                      isScalingRef.current = false;
-                      scaleStartRef.current = null;
-                      e.target.x(0);
-                      e.target.y(0);
-                    }}
-                  >
-                    <KonvaCircle
-                      radius={controlRadius}
-                      fill="#4b5563"
-                      stroke="white"
-                      strokeWidth={4}
-                      shadowColor="black"
-                      shadowBlur={10}
-                      shadowOpacity={0.4}
-                      shadowOffset={{ x: 2, y: 2 }}
-                    />
-                    <KonvaPath
-                      data="M15 3h6v6M14 10l6.1-6.1M9 21H3v-6M10 14l-6.1 6.1"
-                      x={-12}
-                      y={-12}
-                      stroke="white"
-                      strokeWidth={3}
-                      scaleX={1}
-                      scaleY={1}
-                      lineCap="round"
-                      lineJoin="round"
-                      listening={false}
-                    />
-                  </KonvaGroup>
-                </KonvaGroup>
-              );
-            })}
+            <KonvaTransformer
+              ref={transformerRef}
+              rotateEnabled={true}
+              enabledAnchors={[
+                "top-left",
+                "top-right",
+                "bottom-left",
+                "bottom-right",
+                "middle-left",
+                "middle-right",
+                "top-center",
+                "bottom-center",
+              ]}
+              boundBoxFunc={(oldBox, newBox) => {
+                // Limit minimum size
+                if (
+                  Math.abs(newBox.width) < 10 ||
+                  Math.abs(newBox.height) < 10
+                ) {
+                  return oldBox;
+                }
+                return newBox;
+              }}
+            />
           </Layer>
         </Stage>
       </div>
