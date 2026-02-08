@@ -1441,8 +1441,9 @@ function Model({
       }
       mat.map.needsUpdate = true;
       mat.needsUpdate = true;
+      invalidate();
     }
-  }, [targetMesh, textureCanvas]);
+  }, [targetMesh, textureCanvas, invalidate]);
 
   useEffect(() => {
     if (!targetMesh) return;

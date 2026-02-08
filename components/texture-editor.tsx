@@ -431,6 +431,23 @@ export const TextureEditor = forwardRef<
 
     const lastSignatureRef = useRef<string>("");
 
+    // Reusable export function
+    const exportTexture = useCallback(() => {
+      if (!stageRef.current || !contentLayerRef.current) return;
+      const uvLayer = uvLayerRef.current;
+      const controlsLayer = controlsLayerRef.current;
+      if (uvLayer) uvLayer.visible(false);
+      if (controlsLayer) controlsLayer.visible(false);
+
+      const canvas = stageRef.current.toCanvas({
+        pixelRatio: 1,
+        mimeType: "image/png",
+      } as any);
+      if (uvLayer) uvLayer.visible(true);
+      if (controlsLayer) controlsLayer.visible(true);
+      onUpdateRef.current(canvas);
+    }, []);
+
     useEffect(() => {
       const signature = JSON.stringify({
         layers,
@@ -450,29 +467,8 @@ export const TextureEditor = forwardRef<
 
       lastSignatureRef.current = signature;
 
-      if (stageRef.current && contentLayerRef.current) {
-        // Use requestAnimationFrame for instant updates during drag
-        const rafId = requestAnimationFrame(() => {
-          if (stageRef.current && contentLayerRef.current) {
-            const uvLayer = uvLayerRef.current;
-            const controlsLayer = controlsLayerRef.current;
-            const watermarkLayer = watermarkLayerRef.current;
-            if (uvLayer) uvLayer.visible(false);
-            if (controlsLayer) controlsLayer.visible(false);
-            // Watemark should be visible in 3D model if active
-
-            // Export the stage (excluding controls)
-            const canvas = stageRef.current.toCanvas({
-              pixelRatio: 1,
-              mimeType: "image/png",
-            } as any);
-            if (uvLayer) uvLayer.visible(true);
-            if (controlsLayer) controlsLayer.visible(true);
-            onUpdateRef.current(canvas);
-          }
-        });
-        return () => cancelAnimationFrame(rafId);
-      }
+      const rafId = requestAnimationFrame(exportTexture);
+      return () => cancelAnimationFrame(rafId);
     }, [
       layers,
       imageLoadCounter,
@@ -483,6 +479,7 @@ export const TextureEditor = forwardRef<
       labelFinishes,
       extraFinishes,
       stickerMaterial,
+      exportTexture,
     ]);
 
     const checkDeselect = (e: any) => {
@@ -646,12 +643,15 @@ export const TextureEditor = forwardRef<
                 },
                 onClick: () => onLayerSelect(layer.id),
                 onTap: () => onLayerSelect(layer.id),
+                onDragMove: () => exportTexture(),
                 onDragEnd: (e: any) => {
                   onLayerUpdate(layer.id, {
                     x: e.target.x(),
                     y: e.target.y(),
                   });
+                  exportTexture();
                 },
+                onTransform: () => exportTexture(),
                 onTransformEnd: (e: any) => {
                   const node = e.target;
                   const newScaleX = node.scaleX();
@@ -668,6 +668,7 @@ export const TextureEditor = forwardRef<
                   // Reset node scale since we store it in layer.scale
                   node.scaleX(newScale);
                   node.scaleY(newScale);
+                  exportTexture();
                 },
               };
 
@@ -1308,6 +1309,7 @@ export const TextureEditor = forwardRef<
             <KonvaTransformer
               ref={transformerRef}
               rotateEnabled={true}
+              keepRatio={false}
               enabledAnchors={[
                 "top-left",
                 "top-right",
@@ -1318,6 +1320,21 @@ export const TextureEditor = forwardRef<
                 "top-center",
                 "bottom-center",
               ]}
+              anchorSize={14}
+              anchorCornerRadius={3}
+              anchorStroke="#3b82f6"
+              anchorFill="#ffffff"
+              anchorStrokeWidth={2}
+              borderStroke="#3b82f6"
+              borderStrokeWidth={2}
+              borderDash={[6, 4]}
+              rotateAnchorOffset={30}
+              rotateAnchorCursor="grab"
+              padding={4}
+              flipEnabled={false}
+              ignoreStroke={true}
+              shouldOverdrawWholeArea={false}
+              useSingleNodeRotation={true}
               boundBoxFunc={(oldBox, newBox) => {
                 // Limit minimum size
                 if (
