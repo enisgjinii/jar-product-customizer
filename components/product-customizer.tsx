@@ -3309,6 +3309,10 @@ export default function ProductCustomizer() {
   const [previewDpr, setPreviewDpr] = useState(() => {
     return detectDeviceRenderProfile().previewDpr;
   });
+  const pipPreviewDpr = useMemo(
+    () => Math.min(1, Math.max(previewDpr, 0.85)),
+    [previewDpr],
+  );
 
   useEffect(() => {
     const profile = detectDeviceRenderProfile();
@@ -3378,10 +3382,12 @@ export default function ProductCustomizer() {
       const container = dielineCanvasContainerRef.current;
       if (!container) return;
       const rect = container.getBoundingClientRect();
-      // Use most of the available space with minimal padding for labels
-      const availableW = rect.width - 80;
-      const availableH = rect.height - 80;
-      const nextSize = Math.max(400, Math.min(900, availableW, availableH));
+      const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
+      // Reserve space for labels and PiP card so the canvas never feels cramped.
+      const reservedRight = isDesktop ? 360 : 72;
+      const availableW = rect.width - reservedRight;
+      const availableH = rect.height - 96;
+      const nextSize = Math.max(320, Math.min(860, availableW, availableH));
       setDielineCanvasSize(nextSize);
     };
 
@@ -7361,19 +7367,19 @@ export default function ProductCustomizer() {
             {/* Dieline Canvas Area + PiP Preview */}
             <div
               ref={dielineCanvasContainerRef}
-              className="relative flex flex-1 items-center justify-center bg-[#f0f0f0] p-8"
+              className="relative flex flex-1 items-center justify-center bg-slate-100/80 p-4 sm:p-6 lg:pr-[22rem]"
             >
               {/* Dieline dimension labels */}
               <div className="relative flex items-center justify-center">
                 {/* Width label (top) */}
                 <div className="absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
-                  <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                  <span className="rounded-md border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700 shadow-sm">
                     ← {currentDielineDims.width}mm →
                   </span>
                 </div>
                 {/* Height label (right) */}
-                <div className="absolute top-1/2 -right-16 z-10 -translate-y-1/2 rotate-90 whitespace-nowrap">
-                  <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                <div className="absolute top-1/2 -right-14 z-10 -translate-y-1/2 rotate-90 whitespace-nowrap">
+                  <span className="rounded-md border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700 shadow-sm">
                     ← {currentDielineDims.height}mm →
                   </span>
                 </div>
@@ -7384,9 +7390,10 @@ export default function ProductCustomizer() {
                     height: dielineCanvasSize,
                     overflow: "hidden",
                     position: "relative",
-                    border: "2px dashed #d1d5db",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "0.75rem",
                     backgroundColor: "white",
-                    boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1)",
+                    boxShadow: "0 18px 40px -24px rgb(15 23 42 / 0.4)",
                   }}
                 >
                   {/* Scaled content wrapper */}
@@ -7443,24 +7450,32 @@ export default function ProductCustomizer() {
               </div>
 
               {/* Picture-in-Picture 3D Preview */}
-              <div className="absolute right-4 bottom-4 z-40 overflow-hidden rounded-xl border-2 border-white bg-white shadow-2xl">
-                <div className="relative" style={{ width: 240, height: 200 }}>
+              <div className="absolute top-4 right-4 z-40 overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-sm">
+                <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
+                  <span className="text-[11px] font-semibold text-slate-700">
+                    3D Preview
+                  </span>
+                  <span className="rounded bg-slate-100 px-2 py-0.5 text-[9px] font-medium text-slate-600">
+                    Live
+                  </span>
+                </div>
+                <div className="relative aspect-[4/3] w-[min(300px,calc(100vw-7rem))]">
                   <Canvas
                     className="absolute inset-0"
                     flat
                     gl={{
                       powerPreference: "high-performance",
-                      antialias: false,
-                      precision: "mediump",
+                      antialias: true,
+                      precision: "highp",
                       stencil: false,
                       depth: true,
                       alpha: true,
                     }}
-                    dpr={previewDpr}
+                    dpr={pipPreviewDpr}
                     frameloop="demand"
-                    performance={{ min: 0.3, max: 0.8, debounce: 200 }}
+                    performance={{ min: 0.4, max: 1, debounce: 120 }}
                   >
-                    <AutoResize dpr={previewDpr} />
+                    <AutoResize dpr={pipPreviewDpr} />
                     <ThemeBackground
                       backgroundSettings={backgroundSettings}
                       isRecording={false}
@@ -7500,9 +7515,9 @@ export default function ProductCustomizer() {
                       renderQuality="preview"
                     />
                   </Canvas>
-                  <div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2">
-                    <span className="rounded bg-black/50 px-2 py-0.5 text-[9px] font-medium text-white">
-                      Live Preview
+                  <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2">
+                    <span className="rounded bg-black/60 px-2 py-0.5 text-[9px] font-medium text-white">
+                      Drag model to inspect
                     </span>
                   </div>
                 </div>
