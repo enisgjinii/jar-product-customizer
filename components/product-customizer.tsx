@@ -1208,8 +1208,10 @@ function Model({
         targetMat.map.flipY = false;
         targetMat.map.center.set(0.5, 0.5);
         targetMat.map.rotation = -Math.PI / 2;
+        targetMat.map.generateMipmaps = false;
         targetMat.map.minFilter = THREE.LinearFilter;
         targetMat.map.magFilter = THREE.LinearFilter;
+        targetMat.map.anisotropy = 1;
         targetMat.map.wrapS = THREE.ClampToEdgeWrapping;
         targetMat.map.wrapT = THREE.ClampToEdgeWrapping;
       } else {
@@ -1217,6 +1219,10 @@ function Model({
         targetMat.map.flipY = false;
         targetMat.map.center.set(0.5, 0.5);
         targetMat.map.rotation = -Math.PI / 2;
+        targetMat.map.generateMipmaps = false;
+        targetMat.map.minFilter = THREE.LinearFilter;
+        targetMat.map.magFilter = THREE.LinearFilter;
+        targetMat.map.anisotropy = 1;
       }
       targetMat.map.needsUpdate = true;
       targetMat.needsUpdate = true;
@@ -1430,8 +1436,10 @@ function Model({
         spotMaskRef.current = new THREE.CanvasTexture(maskCanvas);
         spotMaskRef.current.colorSpace = THREE.NoColorSpace;
         spotMaskRef.current.flipY = false;
+        spotMaskRef.current.generateMipmaps = false;
         spotMaskRef.current.minFilter = THREE.LinearFilter;
         spotMaskRef.current.magFilter = THREE.LinearFilter;
+        spotMaskRef.current.anisotropy = 1;
         spotMaskRef.current.wrapS = THREE.ClampToEdgeWrapping;
         spotMaskRef.current.wrapT = THREE.ClampToEdgeWrapping;
       } else {
@@ -1442,8 +1450,10 @@ function Model({
         spotInverseMaskRef.current = new THREE.CanvasTexture(inverseCanvas);
         spotInverseMaskRef.current.colorSpace = THREE.NoColorSpace;
         spotInverseMaskRef.current.flipY = false;
+        spotInverseMaskRef.current.generateMipmaps = false;
         spotInverseMaskRef.current.minFilter = THREE.LinearFilter;
         spotInverseMaskRef.current.magFilter = THREE.LinearFilter;
+        spotInverseMaskRef.current.anisotropy = 1;
         spotInverseMaskRef.current.wrapS = THREE.ClampToEdgeWrapping;
         spotInverseMaskRef.current.wrapT = THREE.ClampToEdgeWrapping;
       } else {
@@ -1573,15 +1583,19 @@ function Model({
         mat.map = new THREE.CanvasTexture(textureCanvas);
         mat.map.colorSpace = THREE.SRGBColorSpace;
         mat.map.flipY = false;
-        mat.map.generateMipmaps = true;
+        mat.map.generateMipmaps = false;
         mat.map.magFilter = THREE.LinearFilter;
-        mat.map.minFilter = THREE.LinearMipmapLinearFilter;
-        mat.map.anisotropy = 4;
+        mat.map.minFilter = THREE.LinearFilter;
+        mat.map.anisotropy = 1;
         mat.map.wrapS = THREE.ClampToEdgeWrapping;
         mat.map.wrapT = THREE.ClampToEdgeWrapping;
       } else {
         mat.map.image = textureCanvas;
         mat.map.flipY = false;
+        mat.map.generateMipmaps = false;
+        mat.map.magFilter = THREE.LinearFilter;
+        mat.map.minFilter = THREE.LinearFilter;
+        mat.map.anisotropy = 1;
       }
       mat.map.needsUpdate = true;
       mat.needsUpdate = true;
@@ -4341,7 +4355,12 @@ export default function ProductCustomizer() {
     : customization.color;
 
   // Design/Texture Layers State
-  const TEXTURE_SIZE = 2048; // Higher resolution for less texture stretching
+  const TEXTURE_SIZE = useMemo(() => {
+    const profile = detectDeviceRenderProfile();
+    if (profile.mainDpr <= 0.8) return 1024;
+    if (profile.mainDpr <= 0.95) return 1536;
+    return 2048;
+  }, []);
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
   // Layers state moved to top
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
