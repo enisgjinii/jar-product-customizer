@@ -23,7 +23,17 @@ import {
 interface ColorRecommenderProps {
   currentColor: string;
   onColorSelect: (color: string) => void;
-  material?: "standard" | "metallic" | "matte" | "glossy";
+  material?:
+    | "standard"
+    | "matte"
+    | "glossy"
+    | "satin"
+    | "frosted"
+    | "translucent"
+    | "soft_touch"
+    | "hard_plastic"
+    | "ceramic"
+    | "rubber";
 }
 
 export function ColorRecommender({

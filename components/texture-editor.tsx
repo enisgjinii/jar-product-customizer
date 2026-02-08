@@ -63,6 +63,7 @@ interface TextureEditorProps {
   stickerMaterial?: string;
   labelFinishes?: string[];
   extraFinishes?: string[];
+  interactive?: boolean;
 }
 
 const URLImage = ({ src, onLoadCallback, ...props }: any) => {
@@ -103,13 +104,14 @@ export const TextureEditor = forwardRef<
       uvOverlayUrl,
       uvBounds,
       targetSize,
-      watermarkUrl = "/PackTHC Logo (1).png",
-      watermarkOpacity = 0.15,
+      watermarkUrl = "/PackTHC Logo.webp",
+      watermarkOpacity = 0.09,
       showWatermarkOverlay = false,
       placeholderTextColor,
       stickerMaterial,
       labelFinishes = [],
       extraFinishes = [],
+      interactive = true,
     },
     ref,
   ) => {
@@ -378,8 +380,9 @@ export const TextureEditor = forwardRef<
       (layer: DesignLayer) => {
         const aspect = layer.imageAspect ?? 1;
         const base = IMAGE_BASE_SIZE;
-        const width = aspect >= 1 ? base / aspect : base;
-        const height = aspect >= 1 ? base : base * aspect;
+        // imageAspect is width / height. Preserve proportions without stretching.
+        const width = aspect >= 1 ? base : base * aspect;
+        const height = aspect >= 1 ? base / aspect : base;
         return { width, height };
       },
       [IMAGE_BASE_SIZE],
@@ -388,8 +391,8 @@ export const TextureEditor = forwardRef<
     const watermarkItems = React.useMemo(() => {
       const items: Array<{ x: number; y: number; flipped: boolean }> = [];
       // Scale step sizes proportionally to canvas size
-      const stepX = Math.round(width * 0.16);
-      const stepY = Math.round(height * 0.12);
+      const stepX = Math.round(width * 0.3);
+      const stepY = Math.round(height * 0.22);
       let rowIndex = 0;
 
       for (let y = -height * 0.5; y <= height * 1.5; y += stepY) {
@@ -421,15 +424,20 @@ export const TextureEditor = forwardRef<
       getCanvas: () => stageRef.current?.toCanvas() || null,
     }));
 
-    useEffect(() => {
-      return;
-    }, [uvOverlayUrl, layers]);
-
     // Use a ref for the callback to prevent infinite loops if the function identity changes
     const onUpdateRef = useRef(onTextureUpdate);
     onUpdateRef.current = onTextureUpdate;
 
-    const lastSignatureRef = useRef<string>("");
+    const exportRafRef = useRef<number | null>(null);
+    const exportTimeoutRef = useRef<number | null>(null);
+    const lastExportAtRef = useRef(0);
+    const forceNextExportRef = useRef(false);
+    const interactionStateRef = useRef<
+      Map<
+        string,
+        { time: number; x: number; y: number; rotation: number; scale: number }
+      >
+    >(new Map());
 
     // Reusable export function
     const exportTexture = useCallback(() => {
@@ -448,27 +456,60 @@ export const TextureEditor = forwardRef<
       onUpdateRef.current(canvas);
     }, []);
 
-    useEffect(() => {
-      const signature = JSON.stringify({
-        layers,
-        imageLoadCounter,
-        showWatermarkOverlay,
-        uvBounds,
-        targetSize,
-        placeholderSizeText,
-        labelFinishes,
-        extraFinishes,
-        stickerMaterial,
-      });
-
-      if (signature === lastSignatureRef.current) {
-        return;
+    const clearScheduledExport = useCallback(() => {
+      if (!isBrowser) return;
+      if (exportRafRef.current !== null) {
+        cancelAnimationFrame(exportRafRef.current);
+        exportRafRef.current = null;
       }
+      if (exportTimeoutRef.current !== null) {
+        window.clearTimeout(exportTimeoutRef.current);
+        exportTimeoutRef.current = null;
+      }
+    }, [isBrowser]);
 
-      lastSignatureRef.current = signature;
+    const scheduleTextureExport = useCallback(
+      (immediate = false) => {
+        if (!isBrowser) return;
+        if (immediate) {
+          forceNextExportRef.current = true;
+        }
+        if (
+          exportRafRef.current !== null ||
+          exportTimeoutRef.current !== null
+        ) {
+          return;
+        }
 
-      const rafId = requestAnimationFrame(exportTexture);
-      return () => cancelAnimationFrame(rafId);
+        const run = () => {
+          exportRafRef.current = null;
+          const now = performance.now();
+          const minInterval = forceNextExportRef.current ? 0 : 50;
+          const elapsed = now - lastExportAtRef.current;
+
+          if (elapsed < minInterval) {
+            exportTimeoutRef.current = window.setTimeout(
+              () => {
+                exportTimeoutRef.current = null;
+                exportRafRef.current = requestAnimationFrame(run);
+              },
+              Math.ceil(minInterval - elapsed),
+            );
+            return;
+          }
+
+          lastExportAtRef.current = now;
+          forceNextExportRef.current = false;
+          exportTexture();
+        };
+
+        exportRafRef.current = requestAnimationFrame(run);
+      },
+      [exportTexture, isBrowser],
+    );
+
+    useEffect(() => {
+      scheduleTextureExport();
     }, [
       layers,
       imageLoadCounter,
@@ -479,8 +520,14 @@ export const TextureEditor = forwardRef<
       labelFinishes,
       extraFinishes,
       stickerMaterial,
-      exportTexture,
+      scheduleTextureExport,
     ]);
+
+    useEffect(() => {
+      return () => {
+        clearScheduledExport();
+      };
+    }, [clearScheduledExport]);
 
     const checkDeselect = (e: any) => {
       // deselect when clicked on empty area
@@ -494,6 +541,11 @@ export const TextureEditor = forwardRef<
     useEffect(() => {
       const tr = transformerRef.current;
       if (!tr) return;
+      if (!interactive) {
+        tr.nodes([]);
+        tr.getLayer()?.batchDraw();
+        return;
+      }
       if (selectedLayerId) {
         const node = layerNodesRef.current.get(selectedLayerId);
         if (node) {
@@ -504,7 +556,49 @@ export const TextureEditor = forwardRef<
       }
       tr.nodes([]);
       tr.getLayer()?.batchDraw();
-    }, [selectedLayerId, layers]);
+    }, [selectedLayerId, layers, interactive]);
+
+    const shouldEmitInteractionUpdate = useCallback(
+      (key: string, updates: Partial<DesignLayer>) => {
+        const now = performance.now();
+        const prev = interactionStateRef.current.get(key);
+        const nextX =
+          typeof updates.x === "number" ? updates.x : (prev?.x ?? 0);
+        const nextY =
+          typeof updates.y === "number" ? updates.y : (prev?.y ?? 0);
+        const nextRotation =
+          typeof updates.rotation === "number"
+            ? updates.rotation
+            : (prev?.rotation ?? 0);
+        const nextScale =
+          typeof updates.scale === "number"
+            ? updates.scale
+            : (prev?.scale ?? 1);
+
+        if (prev) {
+          const moved =
+            Math.abs(nextX - prev.x) > 0.8 || Math.abs(nextY - prev.y) > 0.8;
+          const rotated = Math.abs(nextRotation - prev.rotation) > 0.2;
+          const scaled = Math.abs(nextScale - prev.scale) > 0.002;
+          if (!moved && !rotated && !scaled) return false;
+          if (now - prev.time < 50) return false;
+        }
+
+        interactionStateRef.current.set(key, {
+          time: now,
+          x: nextX,
+          y: nextY,
+          rotation: nextRotation,
+          scale: nextScale,
+        });
+        return true;
+      },
+      [],
+    );
+
+    const clearInteractionUpdateState = useCallback((key: string) => {
+      interactionStateRef.current.delete(key);
+    }, []);
 
     return (
       <div
@@ -519,8 +613,8 @@ export const TextureEditor = forwardRef<
         <Stage
           width={width}
           height={height}
-          onMouseDown={checkDeselect}
-          onTouchStart={checkDeselect}
+          onMouseDown={interactive ? checkDeselect : undefined}
+          onTouchStart={interactive ? checkDeselect : undefined}
           ref={stageRef}
         >
           {uvOverlayUrl && (
@@ -633,7 +727,7 @@ export const TextureEditor = forwardRef<
                 rotation: layer.rotation,
                 scaleX: layer.scale,
                 scaleY: layer.scale,
-                draggable: !layer.locked,
+                draggable: interactive && !layer.locked,
                 ref: (node: Konva.Node | null) => {
                   if (node) {
                     layerNodesRef.current.set(layer.id, node);
@@ -641,35 +735,81 @@ export const TextureEditor = forwardRef<
                     layerNodesRef.current.delete(layer.id);
                   }
                 },
-                onClick: () => onLayerSelect(layer.id),
-                onTap: () => onLayerSelect(layer.id),
-                onDragMove: () => exportTexture(),
-                onDragEnd: (e: any) => {
-                  onLayerUpdate(layer.id, {
-                    x: e.target.x(),
-                    y: e.target.y(),
-                  });
-                  exportTexture();
-                },
-                onTransform: () => exportTexture(),
-                onTransformEnd: (e: any) => {
-                  const node = e.target;
-                  const newScaleX = node.scaleX();
-                  const newScaleY = node.scaleY();
-                  // Use average of scaleX/scaleY for uniform scale
-                  const newScale =
-                    (Math.abs(newScaleX) + Math.abs(newScaleY)) / 2;
-                  onLayerUpdate(layer.id, {
-                    x: node.x(),
-                    y: node.y(),
-                    rotation: node.rotation(),
-                    scale: newScale,
-                  });
-                  // Reset node scale since we store it in layer.scale
-                  node.scaleX(newScale);
-                  node.scaleY(newScale);
-                  exportTexture();
-                },
+                onClick: interactive
+                  ? () => onLayerSelect(layer.id)
+                  : undefined,
+                onTap: interactive ? () => onLayerSelect(layer.id) : undefined,
+                onDragMove: interactive
+                  ? (e: any) => {
+                      const key = `drag:${layer.id}`;
+                      const updates = {
+                        x: e.target.x(),
+                        y: e.target.y(),
+                        rotation: layer.rotation,
+                        scale: layer.scale,
+                      };
+                      if (!shouldEmitInteractionUpdate(key, updates)) return;
+                      onLayerUpdate(layer.id, {
+                        x: updates.x,
+                        y: updates.y,
+                      });
+                    }
+                  : undefined,
+                onDragEnd: interactive
+                  ? (e: any) => {
+                      clearInteractionUpdateState(`drag:${layer.id}`);
+                      onLayerUpdate(layer.id, {
+                        x: e.target.x(),
+                        y: e.target.y(),
+                      });
+                      scheduleTextureExport(true);
+                    }
+                  : undefined,
+                onTransform: interactive
+                  ? (e: any) => {
+                      const node = e.target;
+                      const newScaleX = node.scaleX();
+                      const newScaleY = node.scaleY();
+                      const newScale =
+                        (Math.abs(newScaleX) + Math.abs(newScaleY)) / 2;
+                      const updates = {
+                        x: node.x(),
+                        y: node.y(),
+                        rotation: node.rotation(),
+                        scale: newScale,
+                      };
+                      if (
+                        !shouldEmitInteractionUpdate(
+                          `transform:${layer.id}`,
+                          updates,
+                        )
+                      ) {
+                        return;
+                      }
+                      onLayerUpdate(layer.id, updates);
+                    }
+                  : undefined,
+                onTransformEnd: interactive
+                  ? (e: any) => {
+                      const node = e.target;
+                      const newScaleX = node.scaleX();
+                      const newScaleY = node.scaleY();
+                      // Use average of scaleX/scaleY for uniform scale
+                      const newScale =
+                        (Math.abs(newScaleX) + Math.abs(newScaleY)) / 2;
+                      onLayerUpdate(layer.id, {
+                        x: node.x(),
+                        y: node.y(),
+                        rotation: node.rotation(),
+                        scale: newScale,
+                      });
+                      // Reset node scale since we store it in layer.scale
+                      node.scaleX(newScale);
+                      node.scaleY(newScale);
+                      clearInteractionUpdateState(`transform:${layer.id}`);
+                      scheduleTextureExport(true);
+                    }
+                  : undefined,
               };
 
               if (layer.type === "image") {
@@ -1250,9 +1390,9 @@ export const TextureEditor = forwardRef<
             >
               {/* Subtle Repeating Logo Pattern */}
               {watermarkImage && (
-                <KonvaGroup rotation={-20} opacity={watermarkOpacity * 0.5}>
+                <KonvaGroup rotation={-14} opacity={watermarkOpacity * 0.5}>
                   {watermarkItems.map((pos, idx) => {
-                    const wmSize = Math.round(width * 0.08); // Scale watermark to ~8% of canvas width
+                    const wmSize = Math.round(width * 0.065);
                     return (
                       <KonvaImage
                         key={`wm-${idx}`}
@@ -1265,7 +1405,7 @@ export const TextureEditor = forwardRef<
                           (watermarkImage.height / watermarkImage.width)
                         }
                         rotation={pos.flipped ? 180 : 0}
-                        opacity={0.4}
+                        opacity={0.26}
                       />
                     );
                   })}
@@ -1275,7 +1415,7 @@ export const TextureEditor = forwardRef<
               {/* Central Placeholder Text */}
               <KonvaGroup>
                 <KonvaText
-                  text="Upload your images"
+                  text="Design Preview"
                   x={textLayout.x}
                   y={textLayout.y - textLayout.fontSizeMain * 0.6}
                   offsetX={textLayout.width / 2}
@@ -1285,7 +1425,7 @@ export const TextureEditor = forwardRef<
                   fontStyle="bold"
                   align="center"
                   fill={placeholderTextColor ?? "#000000"}
-                  opacity={0.4}
+                  opacity={0.24}
                 />
                 <KonvaText
                   text={placeholderSizeText}
@@ -1298,55 +1438,62 @@ export const TextureEditor = forwardRef<
                   fontStyle="bold"
                   align="center"
                   fill={placeholderTextColor ?? "#000000"}
-                  opacity={0.3}
+                  opacity={0.2}
                 />
               </KonvaGroup>
             </Layer>
           )}
 
           {/* Transformer Layer - NOT exported to texture */}
-          <Layer ref={controlsLayerRef} scaleX={1} scaleY={1} listening={true}>
-            <KonvaTransformer
-              ref={transformerRef}
-              rotateEnabled={true}
-              keepRatio={false}
-              enabledAnchors={[
-                "top-left",
-                "top-right",
-                "bottom-left",
-                "bottom-right",
-                "middle-left",
-                "middle-right",
-                "top-center",
-                "bottom-center",
-              ]}
-              anchorSize={14}
-              anchorCornerRadius={3}
-              anchorStroke="#3b82f6"
-              anchorFill="#ffffff"
-              anchorStrokeWidth={2}
-              borderStroke="#3b82f6"
-              borderStrokeWidth={2}
-              borderDash={[6, 4]}
-              rotateAnchorOffset={30}
-              rotateAnchorCursor="grab"
-              padding={4}
-              flipEnabled={false}
-              ignoreStroke={true}
-              shouldOverdrawWholeArea={false}
-              useSingleNodeRotation={true}
-              boundBoxFunc={(oldBox, newBox) => {
-                // Limit minimum size
-                if (
-                  Math.abs(newBox.width) < 10 ||
-                  Math.abs(newBox.height) < 10
-                ) {
-                  return oldBox;
-                }
-                return newBox;
-              }}
-            />
-          </Layer>
+          {interactive && (
+            <Layer
+              ref={controlsLayerRef}
+              scaleX={1}
+              scaleY={1}
+              listening={true}
+            >
+              <KonvaTransformer
+                ref={transformerRef}
+                rotateEnabled={true}
+                keepRatio={false}
+                enabledAnchors={[
+                  "top-left",
+                  "top-right",
+                  "bottom-left",
+                  "bottom-right",
+                  "middle-left",
+                  "middle-right",
+                  "top-center",
+                  "bottom-center",
+                ]}
+                anchorSize={14}
+                anchorCornerRadius={3}
+                anchorStroke="#3b82f6"
+                anchorFill="#ffffff"
+                anchorStrokeWidth={2}
+                borderStroke="#3b82f6"
+                borderStrokeWidth={2}
+                borderDash={[6, 4]}
+                rotateAnchorOffset={30}
+                rotateAnchorCursor="grab"
+                padding={4}
+                flipEnabled={false}
+                ignoreStroke={true}
+                shouldOverdrawWholeArea={false}
+                useSingleNodeRotation={true}
+                boundBoxFunc={(oldBox, newBox) => {
+                  // Limit minimum size
+                  if (
+                    Math.abs(newBox.width) < 10 ||
+                    Math.abs(newBox.height) < 10
+                  ) {
+                    return oldBox;
+                  }
+                  return newBox;
+                }}
+              />
+            </Layer>
+          )}
         </Stage>
       </div>
     );

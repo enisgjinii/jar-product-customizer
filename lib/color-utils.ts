@@ -108,12 +108,12 @@ export const SEASONAL_PALETTES: ColorRecommendation[] = [
 
 // Material-specific color recommendations
 export const MATERIAL_COLOR_RECOMMENDATIONS: Record<string, string[]> = {
-  metallic: [
-    "#C0C0C0", // Silver
-    "#FFD700", // Gold
-    "#CD7F32", // Bronze
-    "#B87333", // Copper
-    "#808080", // Gunmetal
+  standard: [
+    "#D1D5DB", // Stone
+    "#F8FAFC", // White
+    "#6B7280", // Gray
+    "#3B82F6", // Blue
+    "#10B981", // Green
   ],
   matte: [
     "#2D3748", // Charcoal
@@ -129,6 +129,13 @@ export const MATERIAL_COLOR_RECOMMENDATIONS: Record<string, string[]> = {
     "#FF4500", // Orange Red
     "#32CD32", // Lime Green
   ],
+  satin: ["#CBD5E1", "#A3AED0", "#64748B", "#60A5FA", "#93C5FD"],
+  frosted: ["#F8FAFC", "#E2E8F0", "#CBD5E1", "#B6CCDA", "#D9EEF8"],
+  translucent: ["#E0F2FE", "#F5F3FF", "#DCFCE7", "#FCE7F3", "#FEF3C7"],
+  soft_touch: ["#111827", "#1F2937", "#374151", "#4B5563", "#52525B"],
+  hard_plastic: ["#0F172A", "#1D4ED8", "#059669", "#B91C1C", "#CA8A04"],
+  ceramic: ["#F8FAFC", "#E5E7EB", "#D1D5DB", "#C084FC", "#60A5FA"],
+  rubber: ["#111827", "#27272A", "#3F3F46", "#1F2937", "#334155"],
 };
 
 // Brand color palettes

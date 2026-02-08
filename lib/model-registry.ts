@@ -48,7 +48,17 @@ export interface CameraPreset {
 
 export interface MaterialPreset {
   name: string;
-  type: "standard" | "metallic" | "matte" | "glossy";
+  type:
+    | "standard"
+    | "matte"
+    | "glossy"
+    | "satin"
+    | "frosted"
+    | "translucent"
+    | "soft_touch"
+    | "hard_plastic"
+    | "ceramic"
+    | "rubber";
   properties: {
     roughness: number;
     metalness: number;

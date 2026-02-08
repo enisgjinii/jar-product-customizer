@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  type MaterialType,
   calculateCustomizationPrice,
   formatCustomizationForShopify,
   validateCustomizationData,
@@ -8,7 +9,7 @@ import {
 
 interface CustomizationData {
   color: string;
-  material: "standard" | "metallic" | "matte";
+  material: MaterialType;
   roughness: number;
   metalness: number;
   meshColors?: Record<string, string>;

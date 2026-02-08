@@ -6,7 +6,7 @@
 export interface CustomizationData {
   // Material customization
   color: string;
-  material: "standard" | "metallic" | "matte";
+  material: MaterialType;
   roughness: number;
   metalness: number;
 
@@ -37,6 +37,21 @@ export interface CustomizationData {
     stickerMaterial: string;
   };
 }
+
+export const SUPPORTED_MATERIAL_TYPES = [
+  "standard",
+  "matte",
+  "glossy",
+  "satin",
+  "frosted",
+  "translucent",
+  "soft_touch",
+  "hard_plastic",
+  "ceramic",
+  "rubber",
+] as const;
+
+export type MaterialType = (typeof SUPPORTED_MATERIAL_TYPES)[number];
 
 export interface CartItemData {
   productId: string;
@@ -133,7 +148,9 @@ export function validateCustomizationData(data: CustomizationData): {
     errors.push("Invalid color format");
   }
 
-  if (!["standard", "metallic", "matte"].includes(data.material)) {
+  if (
+    !(SUPPORTED_MATERIAL_TYPES as readonly string[]).includes(data.material)
+  ) {
     errors.push("Invalid material type");
   }
 
@@ -165,11 +182,20 @@ export function calculateCustomizationPrice(
   let totalPrice = basePrice;
 
   // Premium material surcharge
-  if (customization.material === "metallic") {
-    totalPrice += basePrice * 0.15; // 15% surcharge
-  } else if (customization.material === "matte") {
-    totalPrice += basePrice * 0.08; // 8% surcharge
-  }
+  const surchargeByMaterial: Record<MaterialType, number> = {
+    standard: 0,
+    matte: 0.08,
+    glossy: 0.1,
+    satin: 0.09,
+    frosted: 0.12,
+    translucent: 0.11,
+    soft_touch: 0.13,
+    hard_plastic: 0.07,
+    ceramic: 0.14,
+    rubber: 0.06,
+  };
+
+  totalPrice += basePrice * (surchargeByMaterial[customization.material] ?? 0);
 
   // Decal charges
   const textDecals = (customization.decals || []).filter(

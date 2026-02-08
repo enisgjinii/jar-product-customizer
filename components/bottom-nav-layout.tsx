@@ -87,7 +87,17 @@ interface DesignLayer {
 
 interface CustomizationState {
   color: string;
-  material: "standard" | "metallic" | "matte";
+  material:
+    | "standard"
+    | "matte"
+    | "glossy"
+    | "satin"
+    | "frosted"
+    | "translucent"
+    | "soft_touch"
+    | "hard_plastic"
+    | "ceramic"
+    | "rubber";
   roughness: number;
   metalness: number;
   useGradient: boolean;

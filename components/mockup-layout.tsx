@@ -32,6 +32,7 @@ export function MockupLayout({
   logoSrc,
 }: MockupLayoutProps) {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const hasLeftPanel = Boolean(leftPanel);
 
   // Auto-open panel when step changes on mobile
   useEffect(() => {
@@ -104,7 +105,7 @@ export function MockupLayout({
           <div
             className={`relative flex flex-1 items-center justify-center overflow-hidden transition-transform duration-500 ease-in-out will-change-transform md:translate-y-0 md:transform-none ${
               isPanelOpen ? "-translate-y-[20vh]" : ""
-            }`}
+            } ${hasLeftPanel ? "md:pl-[18.5rem] lg:pl-[22rem]" : ""}`}
             style={getBackgroundStyle()}
           >
             {children}
@@ -112,7 +113,7 @@ export function MockupLayout({
 
           {/* Desktop Floating Left Panel */}
           {leftPanel && (
-            <div className="pointer-events-none absolute top-[5.75rem] left-[5.5rem] z-20 hidden h-auto max-h-[calc(100vh-6rem)] w-64 flex-col md:flex lg:left-24 lg:w-72">
+            <div className="pointer-events-none absolute top-[5.75rem] left-[5.5rem] z-20 hidden h-auto max-h-[calc(100vh-6rem)] w-[18rem] max-w-[calc(100vw-7rem)] flex-col md:flex lg:left-24 lg:w-[20rem] xl:w-[22rem]">
               <div className="pointer-events-auto h-fit max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border border-black/5 bg-white/95 p-3 shadow-xl shadow-black/5 backdrop-blur-sm lg:p-4">
                 {leftPanel}
               </div>
