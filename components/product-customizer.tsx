@@ -7334,7 +7334,7 @@ export default function ProductCustomizer() {
       >
         {/* 2D Dieline Editor View (when active) */}
         {isUploadDielineMode && (
-          <div className="absolute inset-0 z-30 flex flex-col bg-gray-50">
+          <div className="absolute inset-0 z-30 flex flex-col bg-gray-50 md:pl-[18.5rem] lg:pl-[22rem]">
             {/* Dieline Editor Header */}
             <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2 md:hidden">
               <div className="flex items-center gap-3">

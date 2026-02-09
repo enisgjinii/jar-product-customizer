@@ -310,8 +310,20 @@ export const TextureEditor = forwardRef<
       [],
     );
 
-    // Calculate central text position - always center in canvas
+    // Calculate central text position - center in UV/label area if available
     const textLayout = React.useMemo(() => {
+      if (uvBounds) {
+        const cx = uvBounds.center[0] * width;
+        const cy = uvBounds.center[1] * height;
+        const uvW = (uvBounds.max[0] - uvBounds.min[0]) * width;
+        return {
+          x: cx,
+          y: cy,
+          width: uvW,
+          fontSizeMain: Math.round(uvW * 0.06),
+          fontSizeSub: Math.round(uvW * 0.03),
+        };
+      }
       return {
         x: width / 2,
         y: height / 2,
@@ -319,7 +331,7 @@ export const TextureEditor = forwardRef<
         fontSizeMain: Math.round(width * 0.04),
         fontSizeSub: Math.round(width * 0.02),
       };
-    }, [width, height]);
+    }, [width, height, uvBounds]);
 
     const placeholderSizeText = React.useMemo(() => {
       const computeFromTargetSize = () => {
@@ -390,13 +402,27 @@ export const TextureEditor = forwardRef<
 
     const watermarkItems = React.useMemo(() => {
       const items: Array<{ x: number; y: number; flipped: boolean }> = [];
-      // Scale step sizes proportionally to canvas size
-      const stepX = Math.round(width * 0.3);
-      const stepY = Math.round(height * 0.22);
+      // Constrain watermark to label area when UV bounds are known
+      const startX = uvBounds
+        ? uvBounds.min[0] * width - width * 0.1
+        : -width * 0.5;
+      const endX = uvBounds
+        ? uvBounds.max[0] * width + width * 0.1
+        : width * 1.5;
+      const startY = uvBounds
+        ? uvBounds.min[1] * height - height * 0.1
+        : -height * 0.5;
+      const endY = uvBounds
+        ? uvBounds.max[1] * height + height * 0.1
+        : height * 1.5;
+      const rangeW = endX - startX;
+      const rangeH = endY - startY;
+      const stepX = Math.round(rangeW * 0.22);
+      const stepY = Math.round(rangeH * 0.28);
       let rowIndex = 0;
 
-      for (let y = -height * 0.5; y <= height * 1.5; y += stepY) {
-        for (let x = -width * 0.5; x <= width * 1.5; x += stepX) {
+      for (let y = startY; y <= endY; y += Math.max(stepY, 20)) {
+        for (let x = startX; x <= endX; x += Math.max(stepX, 20)) {
           items.push({
             x: x + (rowIndex % 2 === 1 ? stepX * 0.5 : 0),
             y,
@@ -406,7 +432,7 @@ export const TextureEditor = forwardRef<
         rowIndex++;
       }
       return items;
-    }, [width, height]);
+    }, [width, height, uvBounds]);
 
     // Counter to trigger canvas re-export when images finish loading
     const [imageLoadCounter, setImageLoadCounter] = useState(0);
