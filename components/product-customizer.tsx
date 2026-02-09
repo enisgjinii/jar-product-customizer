@@ -150,9 +150,9 @@ type DeviceRenderProfile = {
 };
 
 const DEFAULT_DEVICE_RENDER_PROFILE: DeviceRenderProfile = {
-  mainDpr: 0.85,
-  maxMainDpr: 1,
-  previewDpr: 0.5,
+  mainDpr: 1.15,
+  maxMainDpr: 1.35,
+  previewDpr: 0.9,
   preloadCount: 2,
   enableBvh: false,
 };
@@ -181,9 +181,9 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
       (typeof hardwareConcurrency === "number" && hardwareConcurrency <= 4)
     ) {
       return {
-        mainDpr: 0.75,
-        maxMainDpr: 0.85,
-        previewDpr: 0.4,
+        mainDpr: Math.min(0.95, dpr),
+        maxMainDpr: 1.1,
+        previewDpr: 0.7,
         preloadCount: 1,
         enableBvh: false,
       };
@@ -194,18 +194,18 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
       (typeof hardwareConcurrency === "number" && hardwareConcurrency <= 8)
     ) {
       return {
-        mainDpr: Math.min(0.9, dpr),
-        maxMainDpr: 0.95,
-        previewDpr: 0.45,
+        mainDpr: Math.min(1.2, dpr),
+        maxMainDpr: 1.45,
+        previewDpr: 0.95,
         preloadCount: 2,
         enableBvh: false,
       };
     }
 
     return {
-      mainDpr: Math.min(0.95, dpr),
-      maxMainDpr: 1,
-      previewDpr: 0.5,
+      mainDpr: Math.min(1.45, dpr),
+      maxMainDpr: 2,
+      previewDpr: 1.15,
       preloadCount: 3,
       enableBvh: true,
     };
@@ -703,7 +703,7 @@ function Model({
   const { scene } = useGLTF(modelUrl, true, true, (loader) => {
     (loader as any).setDRACOLoader(sharedDracoLoader);
   });
-  const { camera, raycaster, pointer, controls, invalidate } = useThree();
+  const { camera, raycaster, pointer, controls, invalidate, gl } = useThree();
   const groupRef = useRef<THREE.Group>(null);
   const [meshes, setMeshes] = useState<{ [key: string]: THREE.Mesh }>({});
   const [meshInfos, setMeshInfos] = useState<MeshInfo[]>([]);
@@ -733,6 +733,22 @@ function Model({
   const TEXTURE_WIDTH = textureCanvas?.width ?? 2048;
   const TEXTURE_HEIGHT = textureCanvas?.height ?? 2048;
   const IMAGE_BASE_SIZE = Math.min(TEXTURE_WIDTH, TEXTURE_HEIGHT);
+  const maxSupportedAnisotropy = useMemo(() => {
+    const maxAnisotropy = gl.capabilities.getMaxAnisotropy?.() ?? 8;
+    return Math.max(4, Math.min(16, maxAnisotropy));
+  }, [gl]);
+  const configureCanvasTextureSampling = useCallback(
+    (texture: THREE.Texture) => {
+      texture.flipY = false;
+      texture.generateMipmaps = true;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.anisotropy = maxSupportedAnisotropy;
+      texture.wrapS = THREE.ClampToEdgeWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+    },
+    [maxSupportedAnisotropy],
+  );
   const getMeshColorHex = useCallback((mesh: THREE.Mesh) => {
     const extractColor = (material: any) =>
       material?.color?.getHexString
@@ -1205,24 +1221,14 @@ function Model({
       if (!targetMat.map) {
         targetMat.map = new THREE.CanvasTexture(capTextureCanvas);
         targetMat.map.colorSpace = THREE.SRGBColorSpace;
-        targetMat.map.flipY = false;
         targetMat.map.center.set(0.5, 0.5);
         targetMat.map.rotation = -Math.PI / 2;
-        targetMat.map.generateMipmaps = false;
-        targetMat.map.minFilter = THREE.LinearFilter;
-        targetMat.map.magFilter = THREE.LinearFilter;
-        targetMat.map.anisotropy = 1;
-        targetMat.map.wrapS = THREE.ClampToEdgeWrapping;
-        targetMat.map.wrapT = THREE.ClampToEdgeWrapping;
+        configureCanvasTextureSampling(targetMat.map);
       } else {
         targetMat.map.image = capTextureCanvas;
-        targetMat.map.flipY = false;
         targetMat.map.center.set(0.5, 0.5);
         targetMat.map.rotation = -Math.PI / 2;
-        targetMat.map.generateMipmaps = false;
-        targetMat.map.minFilter = THREE.LinearFilter;
-        targetMat.map.magFilter = THREE.LinearFilter;
-        targetMat.map.anisotropy = 1;
+        configureCanvasTextureSampling(targetMat.map);
       }
       targetMat.map.needsUpdate = true;
       targetMat.needsUpdate = true;
@@ -1258,7 +1264,7 @@ function Model({
         applyMap(capMesh.material as THREE.Material);
       }
     }
-  }, [capMesh, capTextureCanvas]);
+  }, [capMesh, capTextureCanvas, configureCanvasTextureSampling]);
 
   const applyPlanarUV = useCallback((geometry: THREE.BufferGeometry) => {
     if (!geometry.attributes.position) return;
@@ -1435,35 +1441,25 @@ function Model({
       if (!spotMaskRef.current) {
         spotMaskRef.current = new THREE.CanvasTexture(maskCanvas);
         spotMaskRef.current.colorSpace = THREE.NoColorSpace;
-        spotMaskRef.current.flipY = false;
-        spotMaskRef.current.generateMipmaps = false;
-        spotMaskRef.current.minFilter = THREE.LinearFilter;
-        spotMaskRef.current.magFilter = THREE.LinearFilter;
-        spotMaskRef.current.anisotropy = 1;
-        spotMaskRef.current.wrapS = THREE.ClampToEdgeWrapping;
-        spotMaskRef.current.wrapT = THREE.ClampToEdgeWrapping;
+        configureCanvasTextureSampling(spotMaskRef.current);
       } else {
         spotMaskRef.current.image = maskCanvas;
+        configureCanvasTextureSampling(spotMaskRef.current);
       }
 
       if (!spotInverseMaskRef.current) {
         spotInverseMaskRef.current = new THREE.CanvasTexture(inverseCanvas);
         spotInverseMaskRef.current.colorSpace = THREE.NoColorSpace;
-        spotInverseMaskRef.current.flipY = false;
-        spotInverseMaskRef.current.generateMipmaps = false;
-        spotInverseMaskRef.current.minFilter = THREE.LinearFilter;
-        spotInverseMaskRef.current.magFilter = THREE.LinearFilter;
-        spotInverseMaskRef.current.anisotropy = 1;
-        spotInverseMaskRef.current.wrapS = THREE.ClampToEdgeWrapping;
-        spotInverseMaskRef.current.wrapT = THREE.ClampToEdgeWrapping;
+        configureCanvasTextureSampling(spotInverseMaskRef.current);
       } else {
         spotInverseMaskRef.current.image = inverseCanvas;
+        configureCanvasTextureSampling(spotInverseMaskRef.current);
       }
 
       spotMaskRef.current.needsUpdate = true;
       spotInverseMaskRef.current.needsUpdate = true;
     },
-    [],
+    [configureCanvasTextureSampling],
   );
 
   const lastCapTargetLogRef = useRef<string>("");
@@ -1582,26 +1578,16 @@ function Model({
       if (!mat.map) {
         mat.map = new THREE.CanvasTexture(textureCanvas);
         mat.map.colorSpace = THREE.SRGBColorSpace;
-        mat.map.flipY = false;
-        mat.map.generateMipmaps = false;
-        mat.map.magFilter = THREE.LinearFilter;
-        mat.map.minFilter = THREE.LinearFilter;
-        mat.map.anisotropy = 1;
-        mat.map.wrapS = THREE.ClampToEdgeWrapping;
-        mat.map.wrapT = THREE.ClampToEdgeWrapping;
+        configureCanvasTextureSampling(mat.map);
       } else {
         mat.map.image = textureCanvas;
-        mat.map.flipY = false;
-        mat.map.generateMipmaps = false;
-        mat.map.magFilter = THREE.LinearFilter;
-        mat.map.minFilter = THREE.LinearFilter;
-        mat.map.anisotropy = 1;
+        configureCanvasTextureSampling(mat.map);
       }
       mat.map.needsUpdate = true;
       mat.needsUpdate = true;
       invalidate();
     }
-  }, [targetMesh, textureCanvas, invalidate]);
+  }, [targetMesh, textureCanvas, invalidate, configureCanvasTextureSampling]);
 
   useEffect(() => {
     if (!targetMesh) return;
@@ -3310,7 +3296,7 @@ export default function ProductCustomizer() {
     return detectDeviceRenderProfile().previewDpr;
   });
   const pipPreviewDpr = useMemo(
-    () => Math.min(1, Math.max(previewDpr, 0.85)),
+    () => Math.min(1.5, Math.max(previewDpr, 1)),
     [previewDpr],
   );
 
@@ -4356,9 +4342,9 @@ export default function ProductCustomizer() {
   // Design/Texture Layers State
   const TEXTURE_SIZE = useMemo(() => {
     const profile = detectDeviceRenderProfile();
-    if (profile.mainDpr <= 0.8) return 1024;
-    if (profile.mainDpr <= 0.95) return 1536;
-    return 2048;
+    if (profile.mainDpr <= 1) return 2048;
+    if (profile.mainDpr <= 1.3) return 3072;
+    return 4096;
   }, []);
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
   // Layers state moved to top
@@ -7543,8 +7529,8 @@ export default function ProductCustomizer() {
                 gl={{
                   preserveDrawingBuffer: isRecording,
                   powerPreference: "high-performance",
-                  antialias: false,
-                  precision: "mediump",
+                  antialias: true,
+                  precision: "highp",
                   stencil: false,
                   depth: true,
                   alpha: true,
@@ -7552,7 +7538,7 @@ export default function ProductCustomizer() {
                 }}
                 dpr={renderDpr}
                 frameloop={isRecording || autoRotate ? "always" : "demand"}
-                performance={{ min: 0.3, max: 0.8, debounce: 150 }}
+                performance={{ min: 0.55, max: 1, debounce: 180 }}
                 onCreated={({ gl }) => {
                   // Optimized tone mapping for performance
                   gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -7587,7 +7573,7 @@ export default function ProductCustomizer() {
                 <PerformanceMonitor
                   onDecline={() =>
                     setRenderDpr((prev) =>
-                      Math.max(0.6, Number((prev - 0.1).toFixed(2))),
+                      Math.max(1, Number((prev - 0.1).toFixed(2))),
                     )
                   }
                   onIncline={() =>
@@ -7595,7 +7581,7 @@ export default function ProductCustomizer() {
                       Math.min(maxRenderDpr, Number((prev + 0.1).toFixed(2))),
                     )
                   }
-                  onFallback={() => setRenderDpr(0.75)}
+                  onFallback={() => setRenderDpr(1.05)}
                 />
                 <AutoResize dpr={renderDpr} />
                 <ThemeBackground
