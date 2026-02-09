@@ -49,6 +49,7 @@ import {
   ChevronRight,
   ChevronUp,
   Copy,
+  Crown,
   Download,
   Eye,
   EyeOff,
@@ -268,6 +269,73 @@ const VIDEO_PRESETS = [
   { id: "swing", name: "Swing", duration: 8 },
   { id: "wobble", name: "Wobble", duration: 7 },
   { id: "emphasis", name: "Emphasis", duration: 7 },
+];
+
+type CameraPose = {
+  position: [number, number, number];
+  target: [number, number, number];
+};
+
+type CameraViewPresetId =
+  | "front-right"
+  | "front-left"
+  | "front"
+  | "top-left"
+  | "top-right"
+  | "top";
+
+type CameraViewAction =
+  | { kind: "preset"; preset: CameraViewPresetId; timestamp: number }
+  | { kind: "saved"; pose: CameraPose; timestamp: number };
+
+const CAMERA_VIEW_PRESETS: Array<{
+  id: CameraViewPresetId;
+  label: string;
+  polar: number;
+  azimuth: number;
+  iconClassName?: string;
+}> = [
+  {
+    id: "front-right",
+    label: "Front Right",
+    polar: Math.PI * 0.52,
+    azimuth: -Math.PI * 0.26,
+    iconClassName: "rotate-[18deg]",
+  },
+  {
+    id: "front-left",
+    label: "Front Left",
+    polar: Math.PI * 0.52,
+    azimuth: Math.PI * 0.26,
+    iconClassName: "-rotate-[18deg]",
+  },
+  {
+    id: "front",
+    label: "Front",
+    polar: Math.PI * 0.52,
+    azimuth: 0,
+  },
+  {
+    id: "top-left",
+    label: "Top Left",
+    polar: Math.PI * 0.3,
+    azimuth: Math.PI * 0.2,
+    iconClassName: "-rotate-[22deg]",
+  },
+  {
+    id: "top-right",
+    label: "Top Right",
+    polar: Math.PI * 0.3,
+    azimuth: -Math.PI * 0.2,
+    iconClassName: "rotate-[22deg]",
+  },
+  {
+    id: "top",
+    label: "Top",
+    polar: Math.PI * 0.18,
+    azimuth: 0,
+    iconClassName: "rotate-90",
+  },
 ];
 
 const LABEL_FINISH_MATERIAL_PRESETS: Record<
@@ -2541,6 +2609,8 @@ function Scene({
   activeAnimation,
   isRecording,
   zoomAction,
+  cameraViewAction,
+  onCameraPoseChange,
   printAreaMeshName,
   capRotationAngle,
   renderQuality = "full",
@@ -2584,6 +2654,8 @@ function Scene({
   activeAnimation: AnimationType;
   isRecording: boolean;
   zoomAction: { type: "in" | "out" | "reset"; timestamp: number } | null;
+  cameraViewAction: CameraViewAction | null;
+  onCameraPoseChange?: (pose: CameraPose) => void;
   capRotationAngle?: number;
   renderQuality?: "full" | "preview";
 }) {
@@ -2595,6 +2667,28 @@ function Scene({
   const controlsRef = useRef<any>(null);
   const animationGroupRef = useRef<THREE.Group>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const lastPoseSignatureRef = useRef("");
+
+  const captureCurrentPose = useCallback((): CameraPose | null => {
+    const controls = controlsRef.current;
+    if (!controls?.object || !controls?.target) return null;
+    const cam = controls.object as THREE.PerspectiveCamera;
+    const target = controls.target as THREE.Vector3;
+    return {
+      position: [cam.position.x, cam.position.y, cam.position.z],
+      target: [target.x, target.y, target.z],
+    };
+  }, []);
+
+  const applyPose = useCallback((pose: CameraPose) => {
+    const controls = controlsRef.current;
+    if (!controls?.object || !controls?.target) return;
+    const cam = controls.object as THREE.PerspectiveCamera;
+    controls.target.set(...pose.target);
+    cam.position.set(...pose.position);
+    cam.lookAt(controls.target);
+    controls.update();
+  }, []);
 
   // Handle Zoom Actions
   useEffect(() => {
@@ -2616,6 +2710,64 @@ function Scene({
       }
     }
   }, [zoomAction]);
+
+  useEffect(() => {
+    if (!cameraViewAction) return;
+
+    if (cameraViewAction.kind === "saved") {
+      applyPose(cameraViewAction.pose);
+      return;
+    }
+
+    const controls = controlsRef.current;
+    if (!controls?.object || !controls?.target) return;
+    const preset = CAMERA_VIEW_PRESETS.find(
+      (entry) => entry.id === cameraViewAction.preset,
+    );
+    if (!preset) return;
+
+    const target = (controls.target as THREE.Vector3).clone();
+    const camera = controls.object as THREE.PerspectiveCamera;
+    const currentDistance = camera.position.distanceTo(target);
+    const distance = Math.max(2.6, currentDistance || 4);
+    const nextPos = new THREE.Vector3()
+      .setFromSpherical(
+        new THREE.Spherical(distance, preset.polar, preset.azimuth),
+      )
+      .add(target);
+
+    camera.position.copy(nextPos);
+    camera.lookAt(target);
+    controls.update();
+  }, [cameraViewAction, applyPose]);
+
+  useEffect(() => {
+    if (!onCameraPoseChange) return;
+    let frame = 0;
+    const emitWhenReady = () => {
+      const pose = captureCurrentPose();
+      if (pose) {
+        onCameraPoseChange(pose);
+        return;
+      }
+      frame = requestAnimationFrame(emitWhenReady);
+    };
+    emitWhenReady();
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [captureCurrentPose, onCameraPoseChange, modelUrl]);
+
+  useFrame(() => {
+    if (!onCameraPoseChange) return;
+    const pose = captureCurrentPose();
+    if (!pose) return;
+
+    const signature = `${pose.position.map((n) => n.toFixed(3)).join(",")}|${pose.target.map((n) => n.toFixed(3)).join(",")}`;
+    if (signature === lastPoseSignatureRef.current) return;
+    lastPoseSignatureRef.current = signature;
+    onCameraPoseChange(pose);
+  });
 
   // Disable controls when dragging
   useEffect(() => {
@@ -3354,6 +3506,68 @@ export default function ProductCustomizer() {
     type: "in" | "out" | "reset";
     timestamp: number;
   } | null>(null);
+  const [isCameraDockOpen, setIsCameraDockOpen] = useState(false);
+  const [cameraViewAction, setCameraViewAction] =
+    useState<CameraViewAction | null>(null);
+  const [activeCameraViewKey, setActiveCameraViewKey] =
+    useState<string>("preset:front");
+  const [savedCameraViews, setSavedCameraViews] = useState<
+    Array<{ id: string; label: string; pose: CameraPose }>
+  >([]);
+  const latestCameraPoseRef = useRef<CameraPose | null>(null);
+
+  const handleCameraPoseChange = useCallback((pose: CameraPose) => {
+    latestCameraPoseRef.current = pose;
+  }, []);
+
+  const applyCameraPreset = useCallback((preset: CameraViewPresetId) => {
+    setActiveCameraViewKey(`preset:${preset}`);
+    setCameraViewAction({
+      kind: "preset",
+      preset,
+      timestamp: Date.now(),
+    });
+  }, []);
+
+  const applySavedCameraView = useCallback(
+    (viewId: string) => {
+      const entry = savedCameraViews.find((view) => view.id === viewId);
+      if (!entry) return;
+      setActiveCameraViewKey(`saved:${entry.id}`);
+      setCameraViewAction({
+        kind: "saved",
+        pose: entry.pose,
+        timestamp: Date.now(),
+      });
+    },
+    [savedCameraViews],
+  );
+
+  const handleSaveCameraView = useCallback(() => {
+    const pose = latestCameraPoseRef.current;
+    if (!pose) return;
+
+    const newView = {
+      id: crypto.randomUUID(),
+      label: "",
+      pose: {
+        position: [...pose.position] as [number, number, number],
+        target: [...pose.target] as [number, number, number],
+      },
+    };
+
+    setSavedCameraViews((prev) => {
+      const nextNumber = prev.length + 1;
+      const normalized = { ...newView, label: `Saved ${nextNumber}` };
+      return [...prev.slice(-2), normalized];
+    });
+    setActiveCameraViewKey(`saved:${newView.id}`);
+    setCameraViewAction({
+      kind: "saved",
+      pose: newView.pose,
+      timestamp: Date.now(),
+    });
+  }, []);
 
   // 2D Dieline Editor Mode
   const [isDielineEditorOpen, setIsDielineEditorOpen] = useState(false);
@@ -7490,6 +7704,8 @@ export default function ProductCustomizer() {
                       activeAnimation="none"
                       isRecording={false}
                       zoomAction={null}
+                      cameraViewAction={null}
+                      onCameraPoseChange={undefined}
                       capRotationAngle={capRotationAngle}
                       renderQuality="preview"
                     />
@@ -7621,6 +7837,8 @@ export default function ProductCustomizer() {
                       activeAnimation={activeAnimation}
                       isRecording={isRecording}
                       zoomAction={zoomAction}
+                      cameraViewAction={cameraViewAction}
+                      onCameraPoseChange={handleCameraPoseChange}
                       capRotationAngle={capRotationAngle}
                       renderQuality="full"
                     />
@@ -7657,6 +7875,8 @@ export default function ProductCustomizer() {
                     activeAnimation={activeAnimation}
                     isRecording={isRecording}
                     zoomAction={zoomAction}
+                    cameraViewAction={cameraViewAction}
+                    onCameraPoseChange={handleCameraPoseChange}
                     capRotationAngle={capRotationAngle}
                     renderQuality="full"
                   />
@@ -7689,58 +7909,182 @@ export default function ProductCustomizer() {
               </div>
             )}
 
-            {/* Bottom Controls Container */}
-            <div className="left-1/2 z-[60] hidden -translate-x-1/2 items-center gap-3 md:absolute md:bottom-8 md:flex">
-              {/* Zoom Controls */}
-              <div className="flex items-center gap-1 rounded-full border border-gray-200 bg-white/90 p-1 shadow-sm backdrop-blur-sm">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 rounded-full hover:bg-gray-100 md:h-8 md:w-8"
-                  onClick={() =>
-                    setZoomAction({ type: "out", timestamp: Date.now() })
-                  }
-                >
-                  <Minus className="h-3.5 w-3.5 text-gray-700 md:h-4 md:w-4" />
-                </Button>
-                <div className="mx-1 h-4 w-px bg-gray-200" />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 rounded-full hover:bg-gray-100 md:h-8 md:w-8"
-                  onClick={() =>
-                    setZoomAction({ type: "reset", timestamp: Date.now() })
-                  }
-                >
-                  <RefreshCw className="h-3 w-3 text-gray-700 md:h-3.5 md:w-3.5" />
-                </Button>
-                <div className="mx-1 h-4 w-px bg-gray-200" />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 rounded-full hover:bg-gray-100 md:h-8 md:w-8"
-                  onClick={() =>
-                    setZoomAction({ type: "in", timestamp: Date.now() })
-                  }
-                >
-                  <Plus className="h-3.5 w-3.5 text-gray-700 md:h-4 md:w-4" />
-                </Button>
-              </div>
-
-              {/* Floating Add to Cart Button - Desktop Only */}
-              <Button
-                onClick={handleAddToCart}
-                disabled={isAddingToCart}
-                className="hidden h-10 rounded-full bg-black px-6 text-sm font-semibold text-white shadow-lg shadow-gray-200 transition-all hover:scale-105 hover:bg-gray-900 md:flex"
+            {/* Bottom Camera Dock Toggle */}
+            <div className="pointer-events-none absolute right-4 bottom-4 z-[61] hidden xl:flex">
+              <button
+                type="button"
+                onClick={() => setIsCameraDockOpen((prev) => !prev)}
+                className="border-border bg-background/95 text-foreground hover:bg-muted/40 pointer-events-auto flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-semibold shadow-md backdrop-blur-sm transition-colors"
               >
-                {isAddingToCart ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <ShoppingCart className="mr-2 h-4 w-4" />
-                )}
-                Add to Cart
-              </Button>
+                <Box className="h-3.5 w-3.5" />
+                {isCameraDockOpen ? "Hide Views" : "Show Views"}
+              </button>
             </div>
+
+            {/* Bottom Camera Dock */}
+            {isCameraDockOpen && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-16 z-[60] hidden justify-center xl:flex">
+                <div className="pointer-events-auto flex w-full max-w-[min(1080px,calc(100%-2rem))] flex-col items-center gap-2 px-2">
+                  <div className="border-border/70 bg-background/95 flex w-full items-center gap-1.5 overflow-x-auto rounded-xl border p-1.5 shadow-[0_8px_20px_rgba(15,23,42,0.15)] backdrop-blur-sm [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {CAMERA_VIEW_PRESETS.map((preset) => {
+                      const active =
+                        activeCameraViewKey === `preset:${preset.id}`;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => applyCameraPreset(preset.id)}
+                          className={`group flex h-[64px] min-w-[96px] flex-col items-center justify-center rounded-lg border px-2 transition-all ${
+                            active
+                              ? "border-foreground/25 bg-foreground text-background shadow-sm"
+                              : "border-border bg-muted/20 text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+                          }`}
+                        >
+                          <div
+                            className={`bg-background/85 mb-1 rounded-md border border-current/20 p-1 ${preset.iconClassName ?? ""}`}
+                          >
+                            <Box className="h-3.5 w-3.5" />
+                          </div>
+                          <span className="text-[14px] leading-none font-medium tracking-tight">
+                            {preset.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+
+                    {savedCameraViews.map((view) => {
+                      const active = activeCameraViewKey === `saved:${view.id}`;
+                      return (
+                        <button
+                          key={view.id}
+                          type="button"
+                          onClick={() => applySavedCameraView(view.id)}
+                          className={`group flex h-[64px] min-w-[96px] flex-col items-center justify-center rounded-lg border px-2 transition-all ${
+                            active
+                              ? "border-foreground/25 bg-foreground text-background"
+                              : "border-border bg-muted/10 text-muted-foreground hover:bg-muted/35 hover:text-foreground"
+                          }`}
+                        >
+                          <div className="bg-background/90 mb-1 rounded-md border border-current/20 p-1">
+                            <Box className="h-3.5 w-3.5" />
+                          </div>
+                          <span className="text-[14px] leading-none font-medium">
+                            {view.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={handleSaveCameraView}
+                      className="border-border bg-background text-foreground hover:bg-muted/25 flex h-[64px] min-w-[108px] flex-col items-center justify-center rounded-lg border px-2 transition-all"
+                    >
+                      <div className="bg-foreground text-background mb-1 rounded-md p-1">
+                        <Plus className="h-3.5 w-3.5" />
+                      </div>
+                      <span className="text-[14px] leading-none font-medium">
+                        Save view
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="flex w-full flex-wrap items-center justify-center gap-1.5">
+                    <div className="border-border/70 bg-background/95 flex h-12 items-center gap-1 rounded-xl border px-1.5 shadow-[0_6px_14px_rgba(15,23,42,0.12)]">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTool("select")}
+                        className={`flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
+                          activeTool === "select"
+                            ? "border-foreground/25 bg-foreground text-background"
+                            : "text-foreground hover:bg-muted/40 border-transparent"
+                        }`}
+                      >
+                        <MousePointer2 className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTool("hand")}
+                        className={`flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
+                          activeTool === "hand"
+                            ? "border-foreground/25 bg-foreground text-background"
+                            : "text-foreground hover:bg-muted/40 border-transparent"
+                        }`}
+                      >
+                        <Hand className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="border-border/70 bg-background/95 flex h-12 items-center gap-1 rounded-xl border px-1.5 shadow-[0_6px_14px_rgba(15,23,42,0.12)]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomAction({ type: "in", timestamp: Date.now() })
+                        }
+                        className="text-foreground hover:bg-muted/40 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomAction({ type: "out", timestamp: Date.now() })
+                        }
+                        className="text-foreground hover:bg-muted/40 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <div className="bg-border mx-0.5 h-5 w-px" />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomAction({
+                            type: "reset",
+                            timestamp: Date.now(),
+                          })
+                        }
+                        className="border-border bg-muted/40 text-foreground hover:bg-muted/60 flex h-8 w-8 items-center justify-center rounded-md border transition-colors"
+                      >
+                        <RefreshCw className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAutoRotate((prev) => !prev)}
+                        className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
+                          autoRotate
+                            ? "bg-foreground text-background"
+                            : "text-foreground hover:bg-muted/40"
+                        }`}
+                      >
+                        <RotateCw className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="border-border/70 bg-background/95 flex h-12 min-w-[150px] items-center gap-1.5 rounded-xl border px-3 shadow-[0_6px_14px_rgba(15,23,42,0.12)]">
+                      <span className="bg-muted text-foreground inline-flex h-5 w-5 items-center justify-center rounded-full">
+                        <Crown className="h-3 w-3" />
+                      </span>
+                      <span className="text-foreground text-[13px] leading-none font-medium tracking-tight">
+                        Watermark free
+                      </span>
+                    </div>
+
+                    <Button
+                      onClick={handleAddToCart}
+                      disabled={isAddingToCart}
+                      className="bg-foreground text-background hover:bg-foreground/90 h-12 rounded-xl px-4 text-xs font-semibold shadow-[0_8px_18px_rgba(15,23,42,0.22)] transition-transform hover:scale-[1.01]"
+                    >
+                      {isAddingToCart ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ShoppingCart className="mr-1.5 h-3.5 w-3.5" />
+                      )}
+                      Add to Cart
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {isUploading && (
               <div className="bg-background/80 absolute inset-0 flex items-center justify-center">
