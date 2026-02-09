@@ -3479,16 +3479,9 @@ export default function ProductCustomizer() {
     [targetEffectiveColor, modelNameFallbackTextColor],
   );
 
-  const mainWatermarkLogo = useMemo(() => "/PackTHC Logo.webp", []);
-  const capWatermarkLogo = useMemo(() => "/PackTHC Logo.webp", []);
-
-  const uiLogoSrc = useMemo(
-    () =>
-      mainAutoTextColor.toLowerCase() === "#ffffff"
-        ? "/PackTHC Logo - WHITE.png"
-        : "/PackTHC Logo - DARK.png",
-    [mainAutoTextColor],
-  );
+  const mainWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
+  const capWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
+  const uiLogoSrc = useMemo(() => "/PackTHC Logo - DARK.png", []);
 
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
