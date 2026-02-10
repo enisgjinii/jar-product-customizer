@@ -418,8 +418,11 @@ export const TextureEditor = forwardRef<
         : height * 1.5;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      const stepX = Math.round(rangeW * 0.25);
-      const stepY = Math.round(rangeH * 0.3);
+      // Match logo grid to diamond cell — each logo sits at a diamond intersection
+      const cellW = Math.round(rangeW * 0.5);
+      const cellH = Math.round(rangeH * 0.22);
+      const stepX = cellW;
+      const stepY = cellH;
       let rowIndex = 0;
 
       for (let y = startY; y <= endY; y += Math.max(stepY, 20)) {
@@ -428,7 +431,7 @@ export const TextureEditor = forwardRef<
           items.push({
             x: x + (isOddRow ? stepX * 0.5 : 0),
             y,
-            flipped: isOddRow,
+            flipped: false,
           });
         }
         rowIndex++;
@@ -446,8 +449,8 @@ export const TextureEditor = forwardRef<
       const rangeW = endX - startX;
       const rangeH = endY - startY;
       // Wide horizontal diamonds: large cellW, smaller cellH
-      const cellW = Math.round(rangeW * 0.35);
-      const cellH = Math.round(rangeH * 0.28);
+      const cellW = Math.round(rangeW * 0.5);
+      const cellH = Math.round(rangeH * 0.22);
 
       // Diagonal lines going top-left to bottom-right ( \ )
       // Slope = cellH / cellW  →  for each cellW horizontal, drop cellH vertical
