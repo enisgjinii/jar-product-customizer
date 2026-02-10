@@ -418,23 +418,19 @@ export const TextureEditor = forwardRef<
         : height * 1.5;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      // Match logo grid to diamond cell — each logo sits at a diamond intersection
-      const cellW = Math.round(rangeW * 0.5);
-      const cellH = Math.round(rangeH * 0.22);
-      const stepX = cellW;
-      const stepY = cellH;
-      let rowIndex = 0;
-
-      for (let y = startY; y <= endY; y += Math.max(stepY, 20)) {
-        const isOddRow = rowIndex % 2 === 1;
-        for (let x = startX; x <= endX; x += Math.max(stepX, 20)) {
+      // Diamond cell size — same as cross-hatch grid
+      const cellW = Math.round(rangeW * 0.3);
+      const cellH = Math.round(rangeH * 0.3);
+      // Place logos at the CENTER of each diamond (offset by half cell from line intersections)
+      for (let row = 0; row * cellH + startY <= endY + cellH; row++) {
+        for (let col = 0; col * cellW + startX <= endX + cellW; col++) {
+          // Diamond centers are at (col*cellW + cellW/2, row*cellH + cellH/2)
           items.push({
-            x: x + (isOddRow ? stepX * 0.5 : 0),
-            y,
+            x: startX + col * cellW + cellW / 2,
+            y: startY + row * cellH + cellH / 2,
             flipped: false,
           });
         }
-        rowIndex++;
       }
       return items;
     }, [width, height, uvBounds]);
@@ -448,20 +444,18 @@ export const TextureEditor = forwardRef<
       const endY = uvBounds ? uvBounds.max[1] * height : height;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      // Wide horizontal diamonds: large cellW, smaller cellH
-      const cellW = Math.round(rangeW * 0.5);
-      const cellH = Math.round(rangeH * 0.22);
+      // Square-proportioned diamonds like Pacdora
+      const cellW = Math.round(rangeW * 0.3);
+      const cellH = Math.round(rangeH * 0.3);
 
       // Diagonal lines going top-left to bottom-right ( \ )
-      // Slope = cellH / cellW  →  for each cellW horizontal, drop cellH vertical
-      const slope = cellH / cellW;
       for (
         let offset = -(rangeW + rangeH);
         offset <= rangeW + rangeH;
         offset += cellW
       ) {
         const x0 = startX + offset;
-        const x1 = startX + offset + rangeH / slope;
+        const x1 = startX + offset + (cellW * rangeH) / cellH;
         lines.push({
           points: [x0, startY, x1, endY],
         });
@@ -473,7 +467,7 @@ export const TextureEditor = forwardRef<
         offset += cellW
       ) {
         const x0 = endX - offset;
-        const x1 = endX - offset - rangeH / slope;
+        const x1 = endX - offset - (cellW * rangeH) / cellH;
         lines.push({
           points: [x0, startY, x1, endY],
         });
