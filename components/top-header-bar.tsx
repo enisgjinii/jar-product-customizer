@@ -41,7 +41,7 @@ export function TopHeaderBar({ logoSrc }: TopHeaderBarProps) {
           variant="outline"
           className="h-10 rounded-xl border-slate-300 px-4 text-sm font-medium text-slate-800"
         >
-          <Sparkles className="mr-1.5 h-4 w-4 text-amber-500" />
+          <Sparkles className="mr-1.5 h-4 w-4 text-slate-900" />
           50 credits
           <PlusCircle className="ml-2 h-4 w-4" />
         </Button>
@@ -56,7 +56,7 @@ export function TopHeaderBar({ logoSrc }: TopHeaderBarProps) {
         <button className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900">
           <Share2 className="h-4 w-4" />
         </button>
-        <Button className="h-10 rounded-xl bg-violet-600 px-5 text-sm font-medium text-white hover:bg-violet-700">
+        <Button className="h-10 rounded-xl bg-slate-900 px-5 text-sm font-medium text-white hover:bg-slate-800">
           Super export
         </Button>
       </div>

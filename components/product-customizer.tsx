@@ -6712,20 +6712,20 @@ export default function ProductCustomizer() {
                 <button
                   type="button"
                   onClick={handleAddImageRequest}
-                  className="group relative w-full overflow-hidden rounded-xl border border-dashed border-violet-400/70 bg-violet-50/40 p-8 text-center transition-all hover:border-violet-500 hover:bg-violet-50"
+                  className="group relative w-full overflow-hidden rounded-xl border border-dashed border-slate-300/80 bg-white p-8 text-center transition-all hover:border-slate-400 hover:bg-slate-50"
                 >
                   <div className="flex flex-col items-center gap-2">
-                    <div className="rounded-full bg-violet-100 p-3 text-violet-600 shadow-sm transition-transform group-hover:scale-110">
+                    <div className="rounded-full bg-slate-100 p-3 text-slate-700 shadow-sm transition-transform group-hover:scale-110">
                       <ImageIcon className="h-6 w-6" />
                     </div>
-                    <div className="rounded-xl bg-violet-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors group-hover:bg-violet-700">
+                    <div className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors group-hover:bg-slate-800">
                       <span className="inline-flex items-center gap-2">
                         <Upload className="h-4 w-4" />
                         Upload
                       </span>
                     </div>
                     <div className="space-y-0.5">
-                      <p className="text-sm font-medium text-violet-700">
+                      <p className="text-sm font-medium text-slate-700">
                         1020 x 265 px
                       </p>
                     </div>
@@ -6748,45 +6748,6 @@ export default function ProductCustomizer() {
                   onChange={handleCapImageUpload}
                 />
 
-                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-                  <button className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition-colors hover:bg-slate-50">
-                    <span>
-                      <span className="block text-[11px] text-slate-500">
-                        Custom material
-                      </span>
-                      <span className="block text-sm font-medium text-slate-800">
-                        {customization.material === "hard_plastic"
-                          ? "Hard plastic"
-                          : customization.material === "soft_touch"
-                            ? "Soft touch"
-                            : customization.material.charAt(0).toUpperCase() +
-                              customization.material.slice(1)}
-                      </span>
-                    </span>
-                    <ChevronRight className="h-4 w-4 text-slate-400" />
-                  </button>
-                  <button className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition-colors hover:bg-slate-50">
-                    <span>
-                      <span className="block text-[11px] text-slate-500">
-                        Size
-                      </span>
-                      <span className="block text-sm font-medium text-slate-800">
-                        {currentDielineDims.width}mm
-                      </span>
-                    </span>
-                  </button>
-                  <button className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition-colors hover:bg-slate-50">
-                    <span className="text-sm font-medium text-slate-800">
-                      Find similar with AI
-                    </span>
-                    <ChevronRight className="h-4 w-4 text-slate-400" />
-                  </button>
-                  <div className="flex items-center gap-1.5 px-1 pt-1 text-[11px] text-slate-500">
-                    <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                    Model ID: {shopifyProduct.productId || "500241"}
-                  </div>
-                </div>
-
                 {/* Open 2D Dieline Editor */}
                 <Button
                   variant={isDielineEditorOpen ? "default" : "outline"}
@@ -6794,7 +6755,7 @@ export default function ProductCustomizer() {
                     setEditorSidebarTab("uploads");
                     setIsDielineEditorOpen((prev) => !prev);
                   }}
-                  className={`h-10 w-full text-xs font-semibold ${isDielineEditorOpen ? "bg-violet-600 text-white hover:bg-violet-700" : ""}`}
+                  className={`h-10 w-full text-xs font-semibold ${isDielineEditorOpen ? "bg-slate-900 text-white hover:bg-slate-800" : ""}`}
                 >
                   <PencilLine className="mr-2 h-4 w-4" />
                   {isDielineEditorOpen
@@ -7769,38 +7730,12 @@ export default function ProductCustomizer() {
             }}
             className="flex flex-col bg-[#e8edf3]"
           >
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-4 sm:px-5">
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => {
-                    setIsDielineEditorOpen(false);
-                    setEditorSidebarTab("uploads");
-                  }}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-800"
-                  title="Close editor"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-                <span className="text-lg font-semibold tracking-tight text-slate-900">
-                  Upload &amp; Design
-                </span>
-              </div>
-
-              <Button
-                size="sm"
-                className="h-10 rounded-xl bg-violet-600 px-6 text-sm font-semibold text-white hover:bg-violet-700"
-                onClick={() => toast.success("Design saved!")}
-              >
-                Save
-              </Button>
-            </div>
-
             {/* ─── Body: sidebar + canvas ─── */}
-            <div className="flex flex-1 gap-4 overflow-hidden p-4">
+            <div className="flex flex-1 gap-3 overflow-hidden p-3">
               {/* ─── Editor Left Sidebar ─── */}
-              <div className="flex h-full shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]">
+              <div className="flex h-full shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
                 {/* Icon rail */}
-                <div className="flex w-[68px] flex-col items-center gap-1 border-r border-slate-200 bg-white pt-3">
+                <div className="flex w-[60px] flex-col items-center gap-1 border-r border-slate-200 bg-white pt-2">
                   {[
                     { id: "uploads" as const, icon: Upload, label: "Uploads" },
                     { id: "elements" as const, icon: Type, label: "Elements" },
@@ -7813,10 +7748,10 @@ export default function ProductCustomizer() {
                     <button
                       key={tab.id}
                       onClick={() => setEditorSidebarTab(tab.id)}
-                      className={`flex w-[58px] flex-col items-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-medium transition-colors ${
+                      className={`flex w-[52px] flex-col items-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-medium transition-colors ${
                         editorSidebarTab === tab.id
-                          ? "bg-violet-50 text-violet-700"
-                          : "text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+                          ? "bg-slate-900 text-white"
+                          : "text-slate-400 hover:bg-slate-50 hover:text-slate-700"
                       }`}
                     >
                       <tab.icon className="h-5 w-5" />
@@ -7826,7 +7761,7 @@ export default function ProductCustomizer() {
                 </div>
 
                 {/* Content panel */}
-                <div className="flex w-[250px] flex-col bg-white">
+                <div className="flex w-[220px] flex-col bg-white">
                   {/* ── Uploads Tab ── */}
                   {editorSidebarTab === "uploads" && (
                     <div className="flex flex-1 flex-col overflow-hidden">
@@ -7876,7 +7811,7 @@ export default function ProductCustomizer() {
                                   onClick={() => setSelectedLayerId(layer.id)}
                                   className={`group relative aspect-square overflow-hidden rounded-lg border-2 transition-all ${
                                     selectedLayerId === layer.id
-                                      ? "border-violet-500 ring-2 ring-violet-200"
+                                      ? "border-slate-900 ring-2 ring-slate-200"
                                       : "border-slate-200 hover:border-slate-300"
                                   }`}
                                 >
@@ -7914,7 +7849,7 @@ export default function ProductCustomizer() {
                             onClick={() => setSelectedLayerId(layer.id)}
                             className={`flex items-center gap-2 rounded-lg border p-2 text-left text-xs transition-all ${
                               selectedLayerId === layer.id
-                                ? "border-violet-400 bg-violet-50"
+                                ? "border-slate-300 bg-slate-50"
                                 : "border-slate-200 hover:border-slate-300"
                             }`}
                           >
@@ -8217,7 +8152,7 @@ export default function ProductCustomizer() {
                             }}
                             className={`h-7 w-7 rounded-full border-2 transition-all hover:scale-110 ${
                               isActive
-                                ? "border-violet-500 ring-2 ring-violet-200"
+                                ? "border-slate-900 ring-2 ring-slate-200"
                                 : "border-slate-200 hover:border-slate-300"
                             }`}
                             style={{ backgroundColor: color }}

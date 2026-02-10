@@ -51,7 +51,7 @@ export function MockupLayout({
   const getBackgroundStyle = () => {
     if (!backgroundSettings)
       return {
-        background: "#d4d6da",
+        background: "#f5f5f5",
       };
 
     switch (backgroundSettings.type) {
@@ -67,13 +67,13 @@ export function MockupLayout({
         };
       default:
         return {
-          background: "#d4d6da",
+          background: "#f5f5f5",
         };
     }
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#d9dbdf]">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#f5f5f5]">
       {/* Desktop Sidebar */}
       {!hideChrome && (
         <SidebarNavigation
@@ -103,7 +103,6 @@ export function MockupLayout({
             />
           </div>
         )}
-
         <div className="relative flex flex-1 overflow-hidden">
           {/* Main 3D Viewer Area */}
           <div
@@ -117,10 +116,10 @@ export function MockupLayout({
 
           {/* Desktop Floating Left Panel */}
           {leftPanel && !hideChrome && (
-            <div className="pointer-events-none absolute top-20 left-[116px] z-20 hidden h-auto max-h-[calc(100vh-6rem)] w-[310px] max-w-[calc(100vw-7rem)] flex-col md:flex">
-              <div className="pointer-events-auto flex h-fit max-h-[calc(100vh-7.5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-[0_12px_26px_rgba(15,23,42,0.14)] backdrop-blur-sm">
+            <div className="pointer-events-none absolute top-20 left-[108px] z-20 hidden h-auto max-h-[calc(100vh-5rem)] w-[260px] max-w-[calc(100vw-7.5rem)] flex-col md:flex">
+              <div className="pointer-events-auto flex h-fit max-h-[calc(100vh-5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-[0_8px_18px_rgba(15,23,42,0.12)] backdrop-blur-sm">
                 {/* Panel scrollable content */}
-                <div className="flex-1 overflow-y-auto p-4 pt-5">
+                <div className="flex-1 overflow-y-auto p-3 pt-3">
                   {leftPanel}
                 </div>
               </div>

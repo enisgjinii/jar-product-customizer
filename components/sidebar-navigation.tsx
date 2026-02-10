@@ -40,7 +40,7 @@ export function SidebarNavigation({
 }: SidebarNavigationProps) {
   return (
     <div className="fixed top-20 left-4 z-40 hidden flex-col items-center gap-3 md:flex">
-      <aside className="flex w-[88px] flex-col items-center rounded-2xl border border-slate-200 bg-white/90 p-2 shadow-[0_10px_28px_rgba(15,23,42,0.15)] backdrop-blur-sm">
+      <aside className="flex w-[88px] flex-col items-center rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-[0_10px_28px_rgba(15,23,42,0.12)] backdrop-blur-sm">
         <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-white ring-1 ring-slate-200">
           <Image
             src="/PackTHC Logo - DARK.png"
@@ -63,8 +63,8 @@ export function SidebarNavigation({
                 onClick={() => onStepChange(item.id)}
                 className={`group relative flex w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-2.5 transition-all duration-200 ${
                   isActive
-                    ? "bg-violet-50 text-violet-700"
-                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
                 }`}
               >
                 <Icon
@@ -74,8 +74,8 @@ export function SidebarNavigation({
                 <span
                   className={`text-center text-[10px] leading-none font-medium tracking-tight whitespace-nowrap ${
                     isActive
-                      ? "text-violet-700"
-                      : "text-slate-500 group-hover:text-slate-800"
+                      ? "text-white"
+                      : "text-slate-500 group-hover:text-slate-900"
                   }`}
                 >
                   {item.label}
@@ -91,8 +91,8 @@ export function SidebarNavigation({
           onClick={() => onStepChange("ai_design")}
           className={`group relative flex w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-2.5 transition-all duration-200 ${
             activeStep === "ai_design"
-              ? "bg-violet-50 text-violet-700"
-              : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+              ? "bg-slate-900 text-white"
+              : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
           }`}
         >
           <Bot
@@ -102,8 +102,8 @@ export function SidebarNavigation({
           <span
             className={`text-center text-[10px] leading-none font-medium tracking-tight whitespace-nowrap ${
               activeStep === "ai_design"
-                ? "text-violet-700"
-                : "text-slate-500 group-hover:text-slate-800"
+                ? "text-white"
+                : "text-slate-500 group-hover:text-slate-900"
             }`}
           >
             AI Design
@@ -113,7 +113,7 @@ export function SidebarNavigation({
 
       <button
         onClick={() => onStepChange("ai_design")}
-        className="flex h-[62px] w-[88px] flex-col items-center justify-center gap-0.5 rounded-2xl border border-slate-200 bg-white/90 text-slate-600 shadow-[0_8px_20px_rgba(15,23,42,0.12)] transition-colors hover:bg-violet-50 hover:text-violet-700"
+        className="flex h-[62px] w-[88px] flex-col items-center justify-center gap-0.5 rounded-2xl border border-slate-200 bg-white/90 text-slate-700 shadow-[0_8px_20px_rgba(15,23,42,0.12)] transition-colors hover:bg-slate-900 hover:text-white"
       >
         <Sparkles className="h-4 w-4" />
         <span className="text-[10px] font-medium whitespace-nowrap">
