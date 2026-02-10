@@ -51,8 +51,7 @@ export function MockupLayout({
   const getBackgroundStyle = () => {
     if (!backgroundSettings)
       return {
-        background:
-          "radial-gradient(ellipse at center, #ffffff 0%, #f8f9fa 40%, #f1f3f5 100%)",
+        background: "#d4d6da",
       };
 
     switch (backgroundSettings.type) {
@@ -68,20 +67,18 @@ export function MockupLayout({
         };
       default:
         return {
-          background:
-            "radial-gradient(ellipse at center, #ffffff 0%, #f8f9fa 40%, #f1f3f5 100%)",
+          background: "#d4d6da",
         };
     }
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#d9dbdf]">
       {/* Desktop Sidebar */}
       {!hideChrome && (
         <SidebarNavigation
           activeStep={activeStep}
           onStepChange={onStepChange}
-          logoSrc={logoSrc}
         />
       )}
 
@@ -112,7 +109,7 @@ export function MockupLayout({
           <div
             className={`relative flex flex-1 items-center justify-center overflow-hidden transition-transform duration-500 ease-in-out will-change-transform md:translate-y-0 md:transform-none ${
               isPanelOpen ? "-translate-y-[20vh]" : ""
-            } ${hasLeftPanel ? "md:pl-[19rem] lg:pl-[22rem]" : ""}`}
+            }`}
             style={getBackgroundStyle()}
           >
             {children}
@@ -120,10 +117,12 @@ export function MockupLayout({
 
           {/* Desktop Floating Left Panel */}
           {leftPanel && !hideChrome && (
-            <div className="pointer-events-none absolute top-3 left-[72px] z-20 hidden h-auto max-h-[calc(100vh-1.5rem)] w-[17.5rem] max-w-[calc(100vw-7rem)] flex-col md:flex lg:w-[20rem] xl:w-[22rem]">
-              <div className="pointer-events-auto flex h-fit max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-[0_4px_24px_rgba(0,0,0,0.06)]">
+            <div className="pointer-events-none absolute top-20 left-[116px] z-20 hidden h-auto max-h-[calc(100vh-6rem)] w-[310px] max-w-[calc(100vw-7rem)] flex-col md:flex">
+              <div className="pointer-events-auto flex h-fit max-h-[calc(100vh-7.5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-[0_12px_26px_rgba(15,23,42,0.14)] backdrop-blur-sm">
                 {/* Panel scrollable content */}
-                <div className="flex-1 overflow-y-auto p-4">{leftPanel}</div>
+                <div className="flex-1 overflow-y-auto p-4 pt-5">
+                  {leftPanel}
+                </div>
               </div>
             </div>
           )}

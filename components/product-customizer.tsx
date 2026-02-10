@@ -976,7 +976,7 @@ function Model({
         if (!preserveAuthoredShading) {
           mat.flatShading = false;
         }
-        mat.envMapIntensity = 1.25;
+        mat.envMapIntensity = 0.85;
         mat.needsUpdate = true;
         return;
       }
@@ -988,7 +988,7 @@ function Model({
         if (!preserveAuthoredShading) {
           mat.flatShading = false;
         }
-        mat.envMapIntensity = 1.25;
+        mat.envMapIntensity = 0.85;
         mat.needsUpdate = true;
         return;
       }
@@ -999,7 +999,7 @@ function Model({
         if (!preserveAuthoredShading) {
           mat.flatShading = false;
         }
-        mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.1);
+        mat.envMapIntensity = Math.min(mat.envMapIntensity ?? 1, 0.95);
         mat.needsUpdate = true;
       }
     });
@@ -2806,15 +2806,15 @@ function Scene({
         target={[0, 0, 0]}
         makeDefault
       />
-      <ambientLight intensity={isPreviewQuality ? 0.5 : 0.35} />
+      <ambientLight intensity={isPreviewQuality ? 0.24 : 0.2} />
       <hemisphereLight
         color="#ffffff"
         groundColor="#d4dbe3"
-        intensity={isPreviewQuality ? 0.4 : 0.5}
+        intensity={isPreviewQuality ? 0.2 : 0.24}
       />
       <directionalLight
         position={[3.5, 5.2, 5]}
-        intensity={isPreviewQuality ? 0.75 : 1.05}
+        intensity={isPreviewQuality ? 0.5 : 0.72}
         castShadow={!isPreviewQuality}
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -2822,7 +2822,7 @@ function Scene({
       />
       <directionalLight
         position={[-4, 2, -3]}
-        intensity={isPreviewQuality ? 0.3 : 0.45}
+        intensity={isPreviewQuality ? 0.12 : 0.16}
         color="#cfe4ff"
       />
       {!isPreviewQuality && (
@@ -3479,6 +3479,23 @@ export default function ProductCustomizer() {
     () => Math.min(1.5, Math.max(previewDpr, 1)),
     [previewDpr],
   );
+  const mainViewerCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const getMainViewerCanvas = useCallback((): HTMLCanvasElement | null => {
+    const current = mainViewerCanvasRef.current;
+    if (current && current.isConnected) {
+      return current;
+    }
+
+    const tagged = document.querySelector('canvas[data-viewer-role="main"]');
+    if (tagged instanceof HTMLCanvasElement) {
+      mainViewerCanvasRef.current = tagged;
+      return tagged;
+    }
+
+    const fallback = document.querySelector("canvas");
+    return fallback instanceof HTMLCanvasElement ? fallback : null;
+  }, []);
 
   useEffect(() => {
     const profile = detectDeviceRenderProfile();
@@ -3599,27 +3616,45 @@ export default function ProductCustomizer() {
 
   // 2D Dieline Editor Mode
   const [isDielineEditorOpen, setIsDielineEditorOpen] = useState(false);
+  const [stepIndex, setStepIndex] = useState(0); // Current step index
   const [editorSidebarTab, setEditorSidebarTab] = useState<
     "uploads" | "elements" | "inspirations"
   >("uploads");
   const dielineEditorRef = useRef<any>(null);
   const dielineCanvasContainerRef = useRef<HTMLDivElement | null>(null);
-  const [dielineCanvasSize, setDielineCanvasSize] = useState(500);
+  const [dielineCanvasRect, setDielineCanvasRect] = useState({
+    width: 940,
+    height: 250,
+  });
 
   useEffect(() => {
-    if (!isDielineEditorOpen) return;
+    if (stepIndex !== 0) return;
 
     const updateSize = () => {
       const container = dielineCanvasContainerRef.current;
       if (!container) return;
       const rect = container.getBoundingClientRect();
       const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
-      // Reserve space for labels and PiP card so the canvas never feels cramped.
-      const reservedRight = isDesktop ? 360 : 72;
+      const dims =
+        DIELINE_DIMENSIONS[currentCategory] || DIELINE_DIMENSIONS.default;
+      const aspect = Math.max(1, dims.width / Math.max(dims.height, 1));
+      const reservedRight = isDesktop ? 360 : 56;
       const availableW = rect.width - reservedRight;
-      const availableH = rect.height - 96;
-      const nextSize = Math.max(320, Math.min(860, availableW, availableH));
-      setDielineCanvasSize(nextSize);
+      const availableH = rect.height - 64;
+
+      let nextWidth = Math.min(1040, availableW, availableH * aspect);
+      nextWidth = Math.max(460, nextWidth);
+      let nextHeight = nextWidth / aspect;
+
+      if (nextHeight > availableH) {
+        nextHeight = availableH;
+        nextWidth = nextHeight * aspect;
+      }
+
+      setDielineCanvasRect({
+        width: Math.round(nextWidth),
+        height: Math.round(nextHeight),
+      });
     };
 
     // Small delay to allow DOM to render
@@ -3633,7 +3668,7 @@ export default function ProductCustomizer() {
       clearTimeout(timeout);
       observer.disconnect();
     };
-  }, [isDielineEditorOpen]);
+  }, [stepIndex, currentCategory]);
 
   // Cap Rotation State
   const [capRotationAngle, setCapRotationAngle] = useState(0);
@@ -3980,9 +4015,17 @@ export default function ProductCustomizer() {
 
   const handleExportVideo = async (presetId: string) => {
     const preset = presetId as AnimationType;
-    const canvas = document.querySelector("canvas");
+    const canvas = getMainViewerCanvas();
     if (!canvas) {
       toast.error("Could not find canvas to record");
+      return;
+    }
+    if (typeof canvas.captureStream !== "function") {
+      toast.error("This browser does not support canvas recording.");
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      toast.error("This browser does not support video recording.");
       return;
     }
 
@@ -4188,8 +4231,6 @@ export default function ProductCustomizer() {
       expiresAt: number;
     }>
   >([]);
-  const [stepIndex, setStepIndex] = useState(0); // Current step index
-
   const STEPS = [
     { id: "upload", label: "Upload" },
     { id: "color", label: "Color" },
@@ -4585,12 +4626,8 @@ export default function ProductCustomizer() {
     : customization.color;
 
   // Design/Texture Layers State
-  const TEXTURE_SIZE = useMemo(() => {
-    const profile = detectDeviceRenderProfile();
-    if (profile.mainDpr <= 1) return 2048;
-    if (profile.mainDpr <= 1.3) return 3072;
-    return 4096;
-  }, []);
+  // Keep deterministic for SSR/CSR parity to avoid hydration mismatches.
+  const TEXTURE_SIZE = 3072;
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
   // Layers state moved to top
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
@@ -5084,6 +5121,11 @@ export default function ProductCustomizer() {
       toast.error("No top cap detected for this model.");
       return;
     }
+    if (layerPlacementMode === "ask") {
+      // In full-screen upload mode there is no placement modal; default to main.
+      addTextLayer();
+      return;
+    }
     if (!hasCap || layerPlacementMode === "main") {
       addTextLayer();
       return;
@@ -5206,14 +5248,17 @@ export default function ProductCustomizer() {
     handleLayerUpdate(layerId, { rotation: (currentRotation + 45) % 360 });
   };
 
-  const handleLayerUpdate = (id: string, updates: Partial<DesignLayer>) => {
-    setLayers((prev) =>
-      prev.map((layer) => {
-        if (layer.id !== id) return layer;
-        return clampLayerPosition({ ...layer, ...updates });
-      }),
-    );
-  };
+  const handleLayerUpdate = useCallback(
+    (id: string, updates: Partial<DesignLayer>) => {
+      setLayers((prev) =>
+        prev.map((layer) => {
+          if (layer.id !== id) return layer;
+          return clampLayerPosition({ ...layer, ...updates });
+        }),
+      );
+    },
+    [clampLayerPosition],
+  );
 
   const fitLayerToUv = useCallback(
     (id: string) => {
@@ -5265,8 +5310,20 @@ export default function ProductCustomizer() {
   };
 
   const handleAddImageRequest = useCallback(() => {
+    // Pacdora-like flow: in Edit step, open Upload & Design workspace first.
+    if (currentStep.id === "upload" && !isDielineEditorOpen) {
+      setEditorSidebarTab("uploads");
+      setIsDielineEditorOpen(true);
+      return;
+    }
+
     if (!hasCap && layerPlacementMode === "cap") {
       toast.error("No top cap detected for this model.");
+      return;
+    }
+    if (layerPlacementMode === "ask") {
+      // In full-screen upload mode there is no placement modal; default to main.
+      mainImageInputRef.current?.click();
       return;
     }
     if (!hasCap || layerPlacementMode === "main") {
@@ -5278,7 +5335,7 @@ export default function ProductCustomizer() {
       return;
     }
     setPlacementPrompt({ type: "image" });
-  }, [hasCap, layerPlacementMode]);
+  }, [currentStep.id, hasCap, isDielineEditorOpen, layerPlacementMode]);
 
   const handleTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
     setTextureCanvas(canvas);
@@ -5305,7 +5362,7 @@ export default function ProductCustomizer() {
     setIsAddingToCart(true);
 
     // Capture the 3D canvas as an image for the cart
-    const threeCanvas = document.querySelector("canvas");
+    const threeCanvas = getMainViewerCanvas();
     let canvasImageUrl = "";
     let previewUrl = "";
 
@@ -5538,7 +5595,7 @@ export default function ProductCustomizer() {
   };
 
   const handleExportImage = async () => {
-    const canvas = document.querySelector("canvas");
+    const canvas = getMainViewerCanvas();
     if (!canvas) return;
 
     const nextFrame = () =>
@@ -5693,6 +5750,39 @@ export default function ProductCustomizer() {
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
+  const editorTextureHeight = useMemo(() => {
+    const aspect = Math.max(
+      1,
+      currentDielineDims.width / Math.max(currentDielineDims.height, 1),
+    );
+    return Math.max(384, Math.round(TEXTURE_SIZE / aspect));
+  }, [TEXTURE_SIZE, currentDielineDims.height, currentDielineDims.width]);
+
+  const editorYScale = useMemo(
+    () => editorTextureHeight / TEXTURE_SIZE,
+    [editorTextureHeight, TEXTURE_SIZE],
+  );
+
+  const uploadEditorLayers = useMemo(
+    () =>
+      layers.map((layer) => ({
+        ...layer,
+        y: (layer.y ?? 0) * editorYScale,
+      })),
+    [layers, editorYScale],
+  );
+
+  const handleUploadEditorLayerUpdate = useCallback(
+    (id: string, updates: Partial<DesignLayer>) => {
+      const normalizedUpdates = { ...updates };
+      if (typeof normalizedUpdates.y === "number") {
+        normalizedUpdates.y = normalizedUpdates.y / editorYScale;
+      }
+      handleLayerUpdate(id, normalizedUpdates);
+    },
+    [editorYScale, handleLayerUpdate],
+  );
+
   const handleDownloadDielinePreview = () => {
     const url = dielineEdgesUrl || dielinePreviewUrl;
     if (!url) return;
@@ -5781,13 +5871,20 @@ export default function ProductCustomizer() {
         hideChrome={isUploadDielineMode}
         onStepChange={(id) => {
           const idx = STEPS.findIndex((s) => s.id === id);
-          if (idx !== -1) setStepIndex(idx);
+          if (idx !== -1) {
+            setStepIndex(idx);
+          }
+          if (id !== "upload") {
+            setIsDielineEditorOpen(false);
+          }
         }}
         leftPanel={
           <div className="space-y-4 md:space-y-6">
             <div className="hidden items-center justify-between pb-2 md:flex">
               <h2 className="text-sm font-semibold tracking-tight text-gray-900">
-                {currentStep.label}
+                {currentStep.id === "upload"
+                  ? "Upload images"
+                  : currentStep.label}
               </h2>
             </div>
 
@@ -6517,7 +6614,7 @@ export default function ProductCustomizer() {
 
             {/* UPLOAD STEP */}
             {currentStep.id === "upload" && (
-              <div className="space-y-6">
+              <div className="space-y-4">
                 <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
                   <div className="flex items-center justify-between">
                     <Label className="text-[11px] font-semibold text-slate-700">
@@ -6615,18 +6712,21 @@ export default function ProductCustomizer() {
                 <button
                   type="button"
                   onClick={handleAddImageRequest}
-                  className="group relative w-full overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-8 text-center transition-all hover:border-black hover:bg-gray-100"
+                  className="group relative w-full overflow-hidden rounded-xl border border-dashed border-violet-400/70 bg-violet-50/40 p-8 text-center transition-all hover:border-violet-500 hover:bg-violet-50"
                 >
-                  <div className="flex flex-col items-center gap-3">
-                    <div className="rounded-full bg-white p-3 shadow-sm ring-1 ring-gray-100 transition-transform group-hover:scale-110">
-                      <Upload className="h-6 w-6 text-gray-700" />
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="rounded-full bg-violet-100 p-3 text-violet-600 shadow-sm transition-transform group-hover:scale-110">
+                      <ImageIcon className="h-6 w-6" />
                     </div>
-                    <div className="space-y-1">
-                      <p className="text-sm font-semibold text-gray-900">
-                        Upload Image
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        PNG, JPG supported
+                    <div className="rounded-xl bg-violet-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors group-hover:bg-violet-700">
+                      <span className="inline-flex items-center gap-2">
+                        <Upload className="h-4 w-4" />
+                        Upload
+                      </span>
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-sm font-medium text-violet-700">
+                        1020 x 265 px
                       </p>
                     </div>
                   </div>
@@ -6648,16 +6748,58 @@ export default function ProductCustomizer() {
                   onChange={handleCapImageUpload}
                 />
 
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                  <button className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition-colors hover:bg-slate-50">
+                    <span>
+                      <span className="block text-[11px] text-slate-500">
+                        Custom material
+                      </span>
+                      <span className="block text-sm font-medium text-slate-800">
+                        {customization.material === "hard_plastic"
+                          ? "Hard plastic"
+                          : customization.material === "soft_touch"
+                            ? "Soft touch"
+                            : customization.material.charAt(0).toUpperCase() +
+                              customization.material.slice(1)}
+                      </span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-slate-400" />
+                  </button>
+                  <button className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition-colors hover:bg-slate-50">
+                    <span>
+                      <span className="block text-[11px] text-slate-500">
+                        Size
+                      </span>
+                      <span className="block text-sm font-medium text-slate-800">
+                        {currentDielineDims.width}mm
+                      </span>
+                    </span>
+                  </button>
+                  <button className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition-colors hover:bg-slate-50">
+                    <span className="text-sm font-medium text-slate-800">
+                      Find similar with AI
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-slate-400" />
+                  </button>
+                  <div className="flex items-center gap-1.5 px-1 pt-1 text-[11px] text-slate-500">
+                    <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                    Model ID: {shopifyProduct.productId || "500241"}
+                  </div>
+                </div>
+
                 {/* Open 2D Dieline Editor */}
                 <Button
                   variant={isDielineEditorOpen ? "default" : "outline"}
-                  onClick={() => setIsDielineEditorOpen(!isDielineEditorOpen)}
-                  className={`h-10 w-full text-xs font-semibold ${isDielineEditorOpen ? "bg-black text-white hover:bg-gray-900" : ""}`}
+                  onClick={() => {
+                    setEditorSidebarTab("uploads");
+                    setIsDielineEditorOpen((prev) => !prev);
+                  }}
+                  className={`h-10 w-full text-xs font-semibold ${isDielineEditorOpen ? "bg-violet-600 text-white hover:bg-violet-700" : ""}`}
                 >
                   <PencilLine className="mr-2 h-4 w-4" />
                   {isDielineEditorOpen
-                    ? "Close Dieline Editor"
-                    : "Open 2D Dieline Editor"}
+                    ? "Close Upload & Design"
+                    : "Open Upload & Design"}
                 </Button>
 
                 {/* Dieline Info */}
@@ -7625,25 +7767,28 @@ export default function ProductCustomizer() {
               bottom: 0,
               zIndex: 99999,
             }}
-            className="flex flex-col bg-slate-50"
+            className="flex flex-col bg-[#e8edf3]"
           >
-            {/* ─── Header ─── */}
-            <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4">
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-4 sm:px-5">
               <div className="flex items-center gap-3">
                 <button
-                  onClick={() => setIsDielineEditorOpen(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
+                  onClick={() => {
+                    setIsDielineEditorOpen(false);
+                    setEditorSidebarTab("uploads");
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-800"
                   title="Close editor"
                 >
-                  <X className="h-4.5 w-4.5" />
+                  <X className="h-5 w-5" />
                 </button>
-                <span className="text-sm font-semibold text-slate-900">
+                <span className="text-lg font-semibold tracking-tight text-slate-900">
                   Upload &amp; Design
                 </span>
               </div>
+
               <Button
                 size="sm"
-                className="h-8 rounded-lg bg-violet-600 px-5 text-xs font-semibold text-white hover:bg-violet-700"
+                className="h-10 rounded-xl bg-violet-600 px-6 text-sm font-semibold text-white hover:bg-violet-700"
                 onClick={() => toast.success("Design saved!")}
               >
                 Save
@@ -7651,11 +7796,11 @@ export default function ProductCustomizer() {
             </div>
 
             {/* ─── Body: sidebar + canvas ─── */}
-            <div className="flex flex-1 overflow-hidden">
+            <div className="flex flex-1 gap-4 overflow-hidden p-4">
               {/* ─── Editor Left Sidebar ─── */}
-              <div className="flex h-full shrink-0">
+              <div className="flex h-full shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]">
                 {/* Icon rail */}
-                <div className="flex w-[60px] flex-col items-center gap-1 border-r border-slate-200 bg-white pt-3">
+                <div className="flex w-[68px] flex-col items-center gap-1 border-r border-slate-200 bg-white pt-3">
                   {[
                     { id: "uploads" as const, icon: Upload, label: "Uploads" },
                     { id: "elements" as const, icon: Type, label: "Elements" },
@@ -7668,7 +7813,7 @@ export default function ProductCustomizer() {
                     <button
                       key={tab.id}
                       onClick={() => setEditorSidebarTab(tab.id)}
-                      className={`flex w-[52px] flex-col items-center gap-0.5 rounded-lg px-1 py-2 text-[10px] font-medium transition-colors ${
+                      className={`flex w-[58px] flex-col items-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-medium transition-colors ${
                         editorSidebarTab === tab.id
                           ? "bg-violet-50 text-violet-700"
                           : "text-slate-400 hover:bg-slate-50 hover:text-slate-600"
@@ -7681,10 +7826,26 @@ export default function ProductCustomizer() {
                 </div>
 
                 {/* Content panel */}
-                <div className="flex w-[200px] flex-col border-r border-slate-200 bg-white">
+                <div className="flex w-[250px] flex-col bg-white">
                   {/* ── Uploads Tab ── */}
                   {editorSidebarTab === "uploads" && (
                     <div className="flex flex-1 flex-col overflow-hidden">
+                      <Input
+                        id="editor-image-upload-main"
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        ref={mainImageInputRef}
+                        onChange={handleImageUpload}
+                      />
+                      <Input
+                        id="editor-image-upload-cap"
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        ref={capImageInputRef}
+                        onChange={handleCapImageUpload}
+                      />
                       <div className="p-3">
                         <button
                           type="button"
@@ -7729,13 +7890,6 @@ export default function ProductCustomizer() {
                               ))}
                           </div>
                         )}
-                      </div>
-                      {/* Upload count */}
-                      <div className="border-t border-slate-100 px-3 py-2">
-                        <span className="text-[10px] text-slate-400">
-                          {layers.filter((l) => l.type === "image").length} /
-                          10000 Uploaded
-                        </span>
                       </div>
                     </div>
                   )}
@@ -7790,7 +7944,7 @@ export default function ProductCustomizer() {
               {/* ─── Canvas Area + PiP Preview ─── */}
               <div
                 ref={dielineCanvasContainerRef}
-                className="relative flex flex-1 items-center justify-center overflow-hidden p-4 sm:p-6"
+                className="relative flex flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-4 sm:p-6 lg:pr-[350px] lg:pl-8 xl:pr-[380px]"
                 style={{
                   backgroundColor: "#f1f5f9",
                   backgroundImage:
@@ -7799,7 +7953,7 @@ export default function ProductCustomizer() {
                 }}
               >
                 {/* Dieline dimension labels */}
-                <div className="relative flex items-center justify-center">
+                <div className="relative flex items-center justify-center lg:-translate-x-10 xl:-translate-x-14">
                   {/* Width label (top) */}
                   <div className="absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
                     <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
@@ -7815,8 +7969,8 @@ export default function ProductCustomizer() {
                   {/* Main Canvas Container */}
                   <div
                     style={{
-                      width: dielineCanvasSize,
-                      height: dielineCanvasSize,
+                      width: dielineCanvasRect.width,
+                      height: dielineCanvasRect.height,
                       overflow: "hidden",
                       position: "relative",
                       border: "1px solid #e2e8f0",
@@ -7832,27 +7986,27 @@ export default function ProductCustomizer() {
                         position: "absolute",
                         top: 0,
                         left: 0,
-                        width: dielineCanvasSize,
-                        height: dielineCanvasSize,
+                        width: dielineCanvasRect.width,
+                        height: dielineCanvasRect.height,
                         overflow: "hidden",
                       }}
                     >
                       <div
                         style={{
-                          transform: `scale(${dielineCanvasSize / TEXTURE_SIZE})`,
+                          transform: `scale(${dielineCanvasRect.width / TEXTURE_SIZE}, ${dielineCanvasRect.height / editorTextureHeight})`,
                           transformOrigin: "0 0",
                           width: TEXTURE_SIZE,
-                          height: TEXTURE_SIZE,
+                          height: editorTextureHeight,
                         }}
                       >
                         <TextureEditor
                           ref={dielineEditorRef}
                           width={TEXTURE_SIZE}
-                          height={TEXTURE_SIZE}
-                          layers={layers}
+                          height={editorTextureHeight}
+                          layers={uploadEditorLayers}
                           selectedLayerId={selectedLayerId}
                           onLayerSelect={setSelectedLayerId}
-                          onLayerUpdate={handleLayerUpdate}
+                          onLayerUpdate={handleUploadEditorLayerUpdate}
                           onLayerDelete={removeLayer}
                           onLayerDuplicate={duplicateLayer}
                           onTextureUpdate={handleTextureUpdate}
@@ -7864,7 +8018,7 @@ export default function ProductCustomizer() {
                               ? { x: size.x, y: size.y, z: size.z }
                               : null;
                           })()}
-                          showWatermarkOverlay={showWatermarkOverlay}
+                          showWatermarkOverlay={false}
                           placeholderTextColor={mainAutoTextColor}
                           watermarkUrl={mainWatermarkLogo}
                           watermarkOpacity={0.25}
@@ -7966,6 +8120,9 @@ export default function ProductCustomizer() {
                         dpr={pipPreviewDpr}
                         frameloop="demand"
                         performance={{ min: 0.4, max: 1, debounce: 120 }}
+                        onCreated={({ gl }) => {
+                          gl.domElement.dataset.viewerRole = "pip";
+                        }}
                       >
                         <AutoResize dpr={pipPreviewDpr} />
                         <ThemeBackground
@@ -8050,12 +8207,13 @@ export default function ProductCustomizer() {
                           <button
                             key={`${color}-${idx}`}
                             onClick={() => {
-                              const newOverrides: Record<string, string> = {};
-                              if (targetMeshInfo?.id)
-                                newOverrides[targetMeshInfo.id] = color;
-                              if (capMeshInfo?.id)
-                                newOverrides[capMeshInfo.id] = color;
-                              setMeshColorOverrides(newOverrides);
+                              // In Upload & Design mode, mesh IDs may be unavailable,
+                              // so apply color as a global material override.
+                              setMeshColorOverrides({});
+                              updateCustomization(
+                                { color },
+                                { activateOverride: true },
+                              );
                             }}
                             className={`h-7 w-7 rounded-full border-2 transition-all hover:scale-110 ${
                               isActive
@@ -8110,6 +8268,9 @@ export default function ProductCustomizer() {
                 frameloop={isRecording || autoRotate ? "always" : "demand"}
                 performance={{ min: 0.55, max: 1, debounce: 180 }}
                 onCreated={({ gl }) => {
+                  mainViewerCanvasRef.current = gl.domElement;
+                  gl.domElement.dataset.viewerRole = "main";
+
                   // Keep physically based rendering consistent for product materials
                   (
                     gl as THREE.WebGLRenderer & {
@@ -8117,7 +8278,7 @@ export default function ProductCustomizer() {
                     }
                   ).physicallyCorrectLights = true;
                   gl.toneMapping = THREE.ACESFilmicToneMapping;
-                  gl.toneMappingExposure = 1.06;
+                  gl.toneMappingExposure = 0.9;
                   gl.outputColorSpace = THREE.SRGBColorSpace;
 
                   // Allow CSS background to show through when using gradients/images
@@ -8269,182 +8430,110 @@ export default function ProductCustomizer() {
               </div>
             )}
 
-            {/* Bottom Camera Dock Toggle */}
-            <div className="pointer-events-none absolute right-4 bottom-4 z-[61] hidden xl:flex">
-              <button
-                type="button"
-                onClick={() => setIsCameraDockOpen((prev) => !prev)}
-                className="border-border bg-background/95 text-foreground hover:bg-muted/40 pointer-events-auto flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-semibold shadow-md backdrop-blur-sm transition-colors"
-              >
-                <Box className="h-3.5 w-3.5" />
-                {isCameraDockOpen ? "Hide Views" : "Show Views"}
-              </button>
-            </div>
+            {/* Camera Views FAB + Popup */}
+            <div className="pointer-events-none absolute right-4 bottom-4 z-[61] hidden xl:block">
+              <div className="pointer-events-auto relative">
+                {isCameraDockOpen && (
+                  <div className="border-border/80 bg-background/95 absolute right-0 bottom-16 w-[280px] overflow-hidden rounded-2xl border shadow-[0_16px_34px_rgba(15,23,42,0.2)] backdrop-blur-sm">
+                    <div className="border-border/70 flex items-center justify-between border-b px-3 py-2.5">
+                      <span className="text-foreground text-xs font-semibold tracking-wide">
+                        Camera Views
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsCameraDockOpen(false)}
+                        className="text-muted-foreground hover:text-foreground rounded-md p-1 transition-colors"
+                        title="Close views"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
 
-            {/* Bottom Camera Dock */}
-            {isCameraDockOpen && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-16 z-[60] hidden justify-center xl:flex">
-                <div className="pointer-events-auto flex w-full max-w-[min(1080px,calc(100%-2rem))] flex-col items-center gap-2 px-2">
-                  <div className="border-border/70 bg-background/95 flex w-full items-center gap-1.5 overflow-x-auto rounded-xl border p-1.5 shadow-[0_8px_20px_rgba(15,23,42,0.15)] backdrop-blur-sm [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    {CAMERA_VIEW_PRESETS.map((preset) => {
-                      const active =
-                        activeCameraViewKey === `preset:${preset.id}`;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => applyCameraPreset(preset.id)}
-                          className={`group flex h-[64px] min-w-[96px] flex-col items-center justify-center rounded-lg border px-2 transition-all ${
-                            active
-                              ? "border-foreground/25 bg-foreground text-background shadow-sm"
-                              : "border-border bg-muted/20 text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-                          }`}
-                        >
-                          <div
-                            className={`bg-background/85 mb-1 rounded-md border border-current/20 p-1 ${preset.iconClassName ?? ""}`}
-                          >
-                            <Box className="h-3.5 w-3.5" />
-                          </div>
-                          <span className="text-[14px] leading-none font-medium tracking-tight">
-                            {preset.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-
-                    {savedCameraViews.map((view) => {
-                      const active = activeCameraViewKey === `saved:${view.id}`;
-                      return (
-                        <button
-                          key={view.id}
-                          type="button"
-                          onClick={() => applySavedCameraView(view.id)}
-                          className={`group flex h-[64px] min-w-[96px] flex-col items-center justify-center rounded-lg border px-2 transition-all ${
-                            active
-                              ? "border-foreground/25 bg-foreground text-background"
-                              : "border-border bg-muted/10 text-muted-foreground hover:bg-muted/35 hover:text-foreground"
-                          }`}
-                        >
-                          <div className="bg-background/90 mb-1 rounded-md border border-current/20 p-1">
-                            <Box className="h-3.5 w-3.5" />
-                          </div>
-                          <span className="text-[14px] leading-none font-medium">
-                            {view.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-
-                    <button
-                      type="button"
-                      onClick={handleSaveCameraView}
-                      className="border-border bg-background text-foreground hover:bg-muted/25 flex h-[64px] min-w-[108px] flex-col items-center justify-center rounded-lg border px-2 transition-all"
-                    >
-                      <div className="bg-foreground text-background mb-1 rounded-md p-1">
-                        <Plus className="h-3.5 w-3.5" />
+                    <div className="max-h-[46vh] overflow-y-auto p-3">
+                      <div className="grid grid-cols-2 gap-2">
+                        {CAMERA_VIEW_PRESETS.map((preset) => {
+                          const active =
+                            activeCameraViewKey === `preset:${preset.id}`;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() => applyCameraPreset(preset.id)}
+                              className={`flex h-10 items-center justify-center rounded-lg border px-2 text-[11px] font-semibold transition-all ${
+                                active
+                                  ? "border-foreground/15 bg-foreground text-background shadow-sm"
+                                  : "border-border bg-muted/20 text-foreground/80 hover:bg-muted/35 hover:text-foreground"
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
                       </div>
-                      <span className="text-[14px] leading-none font-medium">
-                        Save view
-                      </span>
-                    </button>
-                  </div>
 
-                  <div className="flex w-full flex-wrap items-center justify-center gap-1.5">
-                    <div className="border-border/70 bg-background/95 flex h-12 items-center gap-1 rounded-xl border px-1.5 shadow-[0_6px_14px_rgba(15,23,42,0.12)]">
-                      <button
-                        type="button"
-                        onClick={() => setActiveTool("select")}
-                        className={`flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
-                          activeTool === "select"
-                            ? "border-foreground/25 bg-foreground text-background"
-                            : "text-foreground hover:bg-muted/40 border-transparent"
-                        }`}
-                      >
-                        <MousePointer2 className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTool("hand")}
-                        className={`flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
-                          activeTool === "hand"
-                            ? "border-foreground/25 bg-foreground text-background"
-                            : "text-foreground hover:bg-muted/40 border-transparent"
-                        }`}
-                      >
-                        <Hand className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    <div className="border-border/70 bg-background/95 flex h-12 items-center gap-1 rounded-xl border px-1.5 shadow-[0_6px_14px_rgba(15,23,42,0.12)]">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setZoomAction({ type: "in", timestamp: Date.now() })
-                        }
-                        className="text-foreground hover:bg-muted/40 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setZoomAction({ type: "out", timestamp: Date.now() })
-                        }
-                        className="text-foreground hover:bg-muted/40 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                      >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                      <div className="bg-border mx-0.5 h-5 w-px" />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setZoomAction({
-                            type: "reset",
-                            timestamp: Date.now(),
-                          })
-                        }
-                        className="border-border bg-muted/40 text-foreground hover:bg-muted/60 flex h-8 w-8 items-center justify-center rounded-md border transition-colors"
-                      >
-                        <RefreshCw className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAutoRotate((prev) => !prev)}
-                        className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
-                          autoRotate
-                            ? "bg-foreground text-background"
-                            : "text-foreground hover:bg-muted/40"
-                        }`}
-                      >
-                        <RotateCw className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    <div className="border-border/70 bg-background/95 flex h-12 min-w-[150px] items-center gap-1.5 rounded-xl border px-3 shadow-[0_6px_14px_rgba(15,23,42,0.12)]">
-                      <span className="bg-muted text-foreground inline-flex h-5 w-5 items-center justify-center rounded-full">
-                        <Crown className="h-3 w-3" />
-                      </span>
-                      <span className="text-foreground text-[13px] leading-none font-medium tracking-tight">
-                        Watermark free
-                      </span>
-                    </div>
-
-                    <Button
-                      onClick={handleAddToCart}
-                      disabled={isAddingToCart}
-                      className="bg-foreground text-background hover:bg-foreground/90 h-12 rounded-xl px-4 text-xs font-semibold shadow-[0_8px_18px_rgba(15,23,42,0.22)] transition-transform hover:scale-[1.01]"
-                    >
-                      {isAddingToCart ? (
-                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <ShoppingCart className="mr-1.5 h-3.5 w-3.5" />
+                      {savedCameraViews.length > 0 && (
+                        <>
+                          <div className="border-border/70 my-3 border-t" />
+                          <p className="text-muted-foreground mb-2 text-[10px] font-semibold tracking-wider uppercase">
+                            Saved
+                          </p>
+                          <div className="space-y-1.5">
+                            {savedCameraViews.map((view) => {
+                              const active =
+                                activeCameraViewKey === `saved:${view.id}`;
+                              return (
+                                <button
+                                  key={view.id}
+                                  type="button"
+                                  onClick={() => applySavedCameraView(view.id)}
+                                  className={`flex h-9 w-full items-center justify-between rounded-lg border px-2.5 text-xs transition-colors ${
+                                    active
+                                      ? "border-foreground/20 bg-foreground text-background"
+                                      : "border-border bg-muted/15 text-foreground/80 hover:bg-muted/35 hover:text-foreground"
+                                  }`}
+                                >
+                                  <span className="truncate font-medium">
+                                    {view.label}
+                                  </span>
+                                  <Box className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
                       )}
-                      Add to Cart
-                    </Button>
+
+                      <button
+                        type="button"
+                        onClick={handleSaveCameraView}
+                        className="bg-foreground text-background hover:bg-foreground/90 mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Save Current View
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsCameraDockOpen((prev) => !prev)}
+                  className={`group relative flex h-14 w-14 items-center justify-center rounded-full border shadow-[0_12px_24px_rgba(15,23,42,0.25)] transition-all ${
+                    isCameraDockOpen
+                      ? "border-foreground/20 bg-foreground text-background"
+                      : "border-border bg-background/95 text-foreground hover:bg-muted/50"
+                  }`}
+                  title={isCameraDockOpen ? "Hide views" : "Show views"}
+                >
+                  <Box className="h-5 w-5 transition-transform group-hover:scale-110" />
+                  {savedCameraViews.length > 0 && (
+                    <span className="bg-primary text-primary-foreground absolute -top-1 -right-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1 text-[10px] font-bold">
+                      {savedCameraViews.length}
+                    </span>
+                  )}
+                </button>
               </div>
-            )}
+            </div>
 
             {isUploading && (
               <div className="bg-background/80 absolute inset-0 flex items-center justify-center">
