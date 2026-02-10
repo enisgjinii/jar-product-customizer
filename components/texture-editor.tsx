@@ -1460,7 +1460,7 @@ export const TextureEditor = forwardRef<
                     stroke={placeholderTextColor ?? "#aaaaaa"}
                     strokeWidth={Math.max(2, Math.round(width * 0.001))}
                     lineCap="butt"
-                    opacity={0.12}
+                    opacity={0.15}
                   />
                 ))}
               </KonvaGroup>
@@ -1476,12 +1476,12 @@ export const TextureEditor = forwardRef<
                       <KonvaImage
                         key={`wm-${idx}`}
                         image={watermarkImage}
-                        x={pos.flipped ? pos.x + wmSize : pos.x}
-                        y={pos.flipped ? pos.y + wmH : pos.y}
+                        x={pos.x}
+                        y={pos.y}
                         width={wmSize}
                         height={wmH}
-                        rotation={pos.flipped ? 180 : 0}
-                        opacity={0.13}
+                        rotation={0}
+                        opacity={0.22}
                       />
                     );
                   })}
@@ -1501,7 +1501,7 @@ export const TextureEditor = forwardRef<
                   fontStyle="bold"
                   align="center"
                   fill={placeholderTextColor ?? "#000000"}
-                  opacity={0.18}
+                  opacity={0.22}
                 />
                 <KonvaText
                   text={placeholderSizeText}
@@ -1514,7 +1514,7 @@ export const TextureEditor = forwardRef<
                   fontStyle="bold"
                   align="center"
                   fill={placeholderTextColor ?? "#000000"}
-                  opacity={0.14}
+                  opacity={0.18}
                 />
               </KonvaGroup>
             </Layer>
