@@ -428,7 +428,7 @@ export const TextureEditor = forwardRef<
           items.push({
             x: x + (isOddRow ? stepX * 0.5 : 0),
             y,
-            flipped: isOddRow,
+            flipped: false,
           });
         }
         rowIndex++;
@@ -1452,14 +1452,15 @@ export const TextureEditor = forwardRef<
               scaleY={1}
             >
               {/* Diamond Cross-Hatch Lines */}
-              <KonvaGroup opacity={watermarkOpacity * 0.35}>
+              <KonvaGroup opacity={watermarkOpacity * 0.5}>
                 {crossHatchLines.map((line, idx) => (
                   <KonvaLine
                     key={`xh-${idx}`}
                     points={line.points}
-                    stroke={placeholderTextColor ?? "#000000"}
-                    strokeWidth={1}
+                    stroke={placeholderTextColor ?? "#888888"}
+                    strokeWidth={2}
                     lineCap="butt"
+                    opacity={0.5}
                   />
                 ))}
               </KonvaGroup>
@@ -1475,11 +1476,11 @@ export const TextureEditor = forwardRef<
                       <KonvaImage
                         key={`wm-${idx}`}
                         image={watermarkImage}
-                        x={pos.flipped ? pos.x + wmSize : pos.x}
-                        y={pos.flipped ? pos.y + wmH : pos.y}
+                        x={pos.x}
+                        y={pos.y}
                         width={wmSize}
                         height={wmH}
-                        rotation={pos.flipped ? 180 : 0}
+                        rotation={0}
                         opacity={watermarkOpacity * 0.6}
                       />
                     );
