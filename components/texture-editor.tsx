@@ -1456,8 +1456,37 @@ export const TextureEditor = forwardRef<
               scaleX={1}
               scaleY={1}
             >
-              {/* Diamond Cross-Hatch Lines (behind logos) */}
-              <KonvaGroup opacity={1}>
+              {/* Diamond Cross-Hatch Lines — clipped to reserve space around logos */}
+              <KonvaGroup
+                opacity={1}
+                clipFunc={(ctx: any) => {
+                  // Outer boundary (clockwise) — allows drawing everywhere
+                  ctx.moveTo(0, 0);
+                  ctx.lineTo(width, 0);
+                  ctx.lineTo(width, height);
+                  ctx.lineTo(0, height);
+                  ctx.closePath();
+                  // Cut holes for each logo (counter-clockwise winding → excluded)
+                  const wmSize = Math.round(width * 0.08);
+                  const ratio = watermarkImage
+                    ? watermarkImage.height / watermarkImage.width
+                    : 0.5;
+                  const wmH = Math.round(wmSize * ratio);
+                  const pad = Math.round(wmSize * 0.2);
+                  for (const pos of watermarkItems) {
+                    const lx = pos.x - wmSize / 2 - pad;
+                    const ly = pos.y - wmH / 2 - pad;
+                    const lw = wmSize + pad * 2;
+                    const lh = wmH + pad * 2;
+                    // Counter-clockwise rect to create a hole
+                    ctx.moveTo(lx, ly);
+                    ctx.lineTo(lx, ly + lh);
+                    ctx.lineTo(lx + lw, ly + lh);
+                    ctx.lineTo(lx + lw, ly);
+                    ctx.closePath();
+                  }
+                }}
+              >
                 {crossHatchLines.map((line, idx) => (
                   <KonvaLine
                     key={`xh-${idx}`}
