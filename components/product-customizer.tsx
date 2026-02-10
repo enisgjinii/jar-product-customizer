@@ -3383,16 +3383,17 @@ export default function ProductCustomizer() {
       const container = dielineCanvasContainerRef.current;
       if (!container) return;
       const rect = container.getBoundingClientRect();
+      const isMobile = window.matchMedia("(max-width: 767px)").matches;
       const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
       const dims =
         DIELINE_DIMENSIONS[currentCategory] || DIELINE_DIMENSIONS.default;
       const aspect = Math.max(1, dims.width / Math.max(dims.height, 1));
-      const reservedRight = isDesktop ? 360 : 56;
+      const reservedRight = isDesktop ? 360 : isMobile ? 16 : 56;
       const availableW = rect.width - reservedRight;
       const availableH = rect.height - 64;
 
       let nextWidth = Math.min(1040, availableW, availableH * aspect);
-      nextWidth = Math.max(460, nextWidth);
+      nextWidth = Math.max(200, nextWidth);
       let nextHeight = nextWidth / aspect;
 
       if (nextHeight > availableH) {
@@ -7635,10 +7636,29 @@ export default function ProductCustomizer() {
             }}
             className="flex flex-col bg-[#e8edf3]"
           >
+            {/* Mobile-only top bar */}
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 sm:hidden">
+              <button
+                type="button"
+                onClick={() => setIsDielineEditorOpen(false)}
+                className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={handleAddImageRequest}
+                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Upload
+              </button>
+            </div>
             {/* ─── Body: sidebar + canvas ─── */}
-            <div className="flex flex-1 gap-3 overflow-hidden p-3">
+            <div className="flex flex-1 gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3">
               {/* ─── Editor Left Sidebar ─── */}
-              <div className="flex h-full shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
+              <div className="hidden h-full shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] sm:flex">
                 {/* Icon rail */}
                 <div className="flex w-[60px] flex-col items-center gap-1 border-r border-slate-200 bg-white pt-2">
                   {[
@@ -7784,7 +7804,7 @@ export default function ProductCustomizer() {
               {/* ─── Canvas Area + PiP Preview ─── */}
               <div
                 ref={dielineCanvasContainerRef}
-                className="relative flex flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-4 sm:p-6 lg:pr-[350px] lg:pl-8 xl:pr-[380px]"
+                className="relative flex flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-2 sm:p-4 lg:pr-[350px] lg:pl-8 xl:pr-[380px]"
                 style={{
                   backgroundColor: "#f1f5f9",
                   backgroundImage:
@@ -7933,7 +7953,7 @@ export default function ProductCustomizer() {
                 </div>
 
                 {/* ─── Right Panel: 3D Preview + Package Color ─── */}
-                <div className="absolute top-4 right-4 z-40 flex flex-col gap-3">
+                <div className="absolute top-4 right-4 z-40 hidden flex-col gap-3 lg:flex">
                   {/* 3D Preview Panel */}
                   <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-sm">
                     <div className="flex items-center justify-between border-b border-slate-200 px-3 py-1.5">
