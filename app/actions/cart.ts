@@ -169,18 +169,24 @@ export async function addToCart(item: CartItem): Promise<CartResult> {
 
 /**
  * Integrate with Shopify Storefront API
- * Sends cart data to Shopify when credentials are configured
+ * Creates a new cart (or adds to existing) via the Storefront API
  */
 async function integrateWithShopify(
   cartLineData: any,
   item: CartItem,
 ): Promise<CartResult> {
   try {
-    const ADD_TO_CART_MUTATION = `
-      mutation AddToCart($input: CartLineInput!) {
-        cartLinesAdd(cartId: $cartId, lines: [$input]) {
+    // Use cartCreate mutation — this creates a new cart with the line item.
+    // The Shopify Storefront API doesn't let you add to an existing cart
+    // without a cart ID, so we create a fresh cart each time.
+    // In a real integration the parent page (Shopify theme) handles cart via
+    // /cart/add.js, so this branch is only used in standalone mode.
+    const CART_CREATE_MUTATION = `
+      mutation CartCreate($input: CartInput!) {
+        cartCreate(input: $input) {
           cart {
             id
+            checkoutUrl
             lines(first: 10) {
               edges {
                 node {
@@ -203,6 +209,12 @@ async function integrateWithShopify(
                 }
               }
             }
+            cost {
+              totalAmount {
+                amount
+                currencyCode
+              }
+            }
           }
           userErrors {
             field
@@ -222,9 +234,17 @@ async function integrateWithShopify(
             process.env.SHOPIFY_STOREFRONT_TOKEN!,
         },
         body: JSON.stringify({
-          query: ADD_TO_CART_MUTATION,
+          query: CART_CREATE_MUTATION,
           variables: {
-            input: cartLineData,
+            input: {
+              lines: [
+                {
+                  merchandiseId: cartLineData.merchandiseId,
+                  quantity: cartLineData.quantity,
+                  attributes: cartLineData.attributes,
+                },
+              ],
+            },
           },
         }),
       },
@@ -240,14 +260,15 @@ async function integrateWithShopify(
       throw new Error(`GraphQL error: ${JSON.stringify(result.errors)}`);
     }
 
-    if (result.data?.cartLinesAdd?.userErrors?.length > 0) {
-      const errors = result.data.cartLinesAdd.userErrors
+    if (result.data?.cartCreate?.userErrors?.length > 0) {
+      const errors = result.data.cartCreate.userErrors
         .map((e: any) => `${e.field}: ${e.message}`)
         .join("; ");
       throw new Error(`Shopify validation error: ${errors}`);
     }
 
-    const cartLine = result.data?.cartLinesAdd?.cart?.lines?.edges?.[0]?.node;
+    const cart = result.data?.cartCreate?.cart;
+    const cartLine = cart?.lines?.edges?.[0]?.node;
 
     return {
       success: true,
@@ -265,7 +286,11 @@ async function integrateWithShopify(
         ),
         currency: item.currency,
       },
-      shopifyResponse: result.data?.cartLinesAdd?.cart,
+      shopifyResponse: {
+        cartId: cart?.id,
+        checkoutUrl: cart?.checkoutUrl,
+        cart,
+      },
     };
   } catch (error) {
     console.error("Shopify integration error:", error);

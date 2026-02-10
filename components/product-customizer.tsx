@@ -5240,22 +5240,60 @@ export default function ProductCustomizer() {
     // ==========================================
     if (isEmbeddedInShopify && shopifyProduct.variantId) {
       try {
-        window.parent.postMessage(
-          {
-            type: "addToCart",
-            variantId: shopifyProduct.variantId,
-            quantity: 1,
-            properties: customizationProperties, // Don't include large base64 images
-            redirectToCart: false, // Don't redirect to checkout, just add to cart
-          },
-          "*",
-        );
+        // Wait for Shopify parent to confirm cart add (or timeout after 10s)
+        const cartResult = await new Promise<{
+          success: boolean;
+          error?: string;
+        }>((resolve) => {
+          const timeout = setTimeout(() => {
+            window.removeEventListener("message", handler);
+            resolve({
+              success: false,
+              error: "Cart add timed out — please try again",
+            });
+          }, 10000);
+
+          const handler = (event: MessageEvent) => {
+            if (event.data?.type === "cartAddSuccess") {
+              clearTimeout(timeout);
+              window.removeEventListener("message", handler);
+              resolve({ success: true });
+            } else if (event.data?.type === "cartAddError") {
+              clearTimeout(timeout);
+              window.removeEventListener("message", handler);
+              resolve({
+                success: false,
+                error: event.data.error || "Failed to add to cart",
+              });
+            }
+          };
+          window.addEventListener("message", handler);
+
+          // Send the add-to-cart message to Shopify parent
+          window.parent.postMessage(
+            {
+              type: "addToCart",
+              variantId: shopifyProduct.variantId,
+              quantity: 1,
+              properties: customizationProperties,
+              redirectToCart: false,
+            },
+            "*",
+          );
+        });
 
         setIsAddingToCart(false);
-        toast.success("Added to cart! You can continue shopping.");
+        if (cartResult.success) {
+          toast.success("Added to cart! You can continue shopping.");
+        } else {
+          toast.error(cartResult.error || "Failed to add to cart");
+        }
         return;
       } catch (error) {
         console.error("Failed to send message to Shopify parent:", error);
+        setIsAddingToCart(false);
+        toast.error("Failed to communicate with store — please try again");
+        return;
         // Fall through to regular cart handling
       }
     }
