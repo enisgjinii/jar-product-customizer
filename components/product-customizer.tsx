@@ -130,6 +130,10 @@ import { UploadSettingsPanel } from "@/components/upload-settings-panel";
 
 import { getCurrencyData } from "@/lib/currency";
 import { applyDielineOverlay } from "@/lib/dieline";
+import {
+  getCategoryDisplayName,
+  matchShopifyProductToModel,
+} from "@/lib/shopify-model-matcher";
 
 import { type BackgroundSettings } from "./mockup-layout";
 
@@ -3006,55 +3010,23 @@ export default function ProductCustomizer() {
     ? decodeURIComponent(searchParams.get("title")!)
     : null;
   const shopifyHandle = searchParams.get("product");
+  const shopifySku = searchParams.get("sku");
 
   // Function to get initial model URL based on Shopify product (if present)
   const getInitialModelUrl = () => {
-    const productText = (shopifyTitle || shopifyHandle || "").toLowerCase();
-    if (!productText) return "/models/30 DRAM GLB/30 DRAM CLEAR.glb";
-
-    // Quick DRAM matching for initial state
-    const dramMatch = productText.match(/(\d+)\s*dram/i);
-    if (dramMatch) {
-      const size = dramMatch[1];
-      const colorMap: Record<string, string> = {
-        black: "BLACK",
-        white: "WHITE",
-        clear: "CLEAR",
-        green: "GREEN",
-        blue: "BLUE",
-        red: "RED",
-        gray: "GRAY",
-        grey: "GRAY",
-        golden: "GOLDEN",
-        gold: "GOLDEN",
-        aqua: "AQUA",
-        pink: "PINK",
-        purple: "PURPLE",
-      };
-      let color = "CLEAR";
-      for (const [key, value] of Object.entries(colorMap)) {
-        if (productText.includes(key)) {
-          color = value;
-          break;
-        }
-      }
-
-      // Handle file naming differences
-      if (size === "30") {
-        const fileMap: Record<string, string> = {
-          BLACK: "30 DRAM BLACK - FIXED.glb",
-          WHITE: "30 DRAM WHITE-FIXED.glb",
-          GREEN: "30 DRAM GREEN - FIXED.glb",
-          BLUE: "30 DRAM BLUE - FIXED.glb",
-          AQUA: "30 DRAM AQUA BLUE - FIXED.glb",
-          GRAY: "30 DRAM GRAY - FIXED.glb",
-          GOLDEN: "30 DRAM GOLDEN-FIXED-5.glb",
-          RED: "30 DRAM RED - FIXED .glb",
-          CLEAR: "30 DRAM CLEAR.glb",
-        };
-        return `/models/30 DRAM GLB/${fileMap[color] || fileMap.CLEAR}`;
-      }
-      return `/models/${size} DRAM GLB/${size} DRAM ${color}.glb`;
+    const match = matchShopifyProductToModel(
+      shopifyTitle,
+      shopifyHandle,
+      shopifySku,
+    );
+    if (match) {
+      console.log(
+        "🎯 Initial model match:",
+        match.modelName,
+        "score:",
+        match.score,
+      );
+      return match.modelPath;
     }
     return "/models/30 DRAM GLB/30 DRAM CLEAR.glb";
   };
@@ -3123,6 +3095,7 @@ export default function ProductCustomizer() {
       title: shopifyProduct.title,
       handle: shopifyProduct.handle,
       productId: shopifyProduct.productId,
+      sku: shopifyProduct.sku,
       fullUrl: typeof window !== "undefined" ? window.location.href : "SSR",
     });
 
@@ -3131,286 +3104,60 @@ export default function ProductCustomizer() {
       return;
     }
 
-    const productText = (
-      shopifyProduct.title ||
-      shopifyProduct.handle ||
-      ""
-    ).toLowerCase();
+    // Use smart fuzzy matcher to find best 3D model
+    const match = matchShopifyProductToModel(
+      shopifyProduct.title,
+      shopifyProduct.handle,
+      shopifyProduct.sku,
+    );
 
-    console.log("🔍 Product text for matching:", productText);
+    if (match) {
+      console.log("✅ Smart model match:", {
+        product: shopifyProduct.title || shopifyProduct.handle,
+        matchedModel: match.modelName,
+        category: match.categoryName,
+        score: match.score,
+        topCandidates: match.debug.topCandidates,
+        extractedTokens: match.debug.extractedTokens,
+      });
 
-    // Direct DRAM model mapping with exact file names that exist
-    const dramModels: { [key: string]: { [color: string]: string } } = {
-      "6": {
-        default: "/models/6 DRAM GLB/6 DRAM CLEAR.glb",
-        black: "/models/6 DRAM GLB/6 DRAM BLACK.glb",
-        clear: "/models/6 DRAM GLB/6 DRAM CLEAR.glb",
-        white: "/models/6 DRAM GLB/6 DRAM WHITE.glb",
-        green: "/models/6 DRAM GLB/6 DRAM GREEN.glb",
-        gray: "/models/6 DRAM GLB/6 DRAM GRAY.glb",
-        golden: "/models/6 DRAM GLB/6 DRAM GOLDEN.glb",
-        pink: "/models/6 DRAM GLB/6 DRAM PINK.glb",
-        purple: "/models/6 DRAM GLB/6 DRAM PURPLE.glb",
-      },
-      "13": {
-        default: "/models/13 DRAM GLB/13 DRAM CLEAR.glb",
-        // Add actual 13 DRAM colors here
-      },
-      "19": {
-        default: "/models/19 DRAM GLB/19 DRAM CLEAR.glb",
-        // Add actual 19 DRAM colors here
-      },
-      "30": {
-        default: "/models/30 DRAM GLB/30 DRAM CLEAR.glb",
-        black: "/models/30 DRAM GLB/30 DRAM BLACK - FIXED.glb",
-        clear: "/models/30 DRAM GLB/30 DRAM CLEAR.glb",
-        white: "/models/30 DRAM GLB/30 DRAM WHITE-FIXED.glb",
-        green: "/models/30 DRAM GLB/30 DRAM GREEN - FIXED.glb",
-        blue: "/models/30 DRAM GLB/30 DRAM BLUE - FIXED.glb",
-        aqua: "/models/30 DRAM GLB/30 DRAM AQUA BLUE - FIXED.glb",
-        gray: "/models/30 DRAM GLB/30 DRAM GRAY - FIXED.glb",
-        golden: "/models/30 DRAM GLB/30 DRAM GOLDEN-FIXED-5.glb",
-        red: "/models/30 DRAM GLB/30 DRAM RED - FIXED .glb",
-      },
-      "60": {
-        default: "/models/60 DRAM GLB/60 DRAM CLEAR.glb",
-        black: "/models/60 DRAM GLB/60 DRAM BLACK.glb",
-        clear: "/models/60 DRAM GLB/60 DRAM CLEAR.glb",
-        white: "/models/60 DRAM GLB/60 DRAM  WHITE.glb",
-        green: "/models/60 DRAM GLB/60 DRAM  GREEN.glb",
-        blue: "/models/60 DRAM GLB/60 DRAM  BLUE.glb",
-        aqua: "/models/60 DRAM GLB/60 DRAM AQUA BLUE.glb",
-        gray: "/models/60 DRAM GLB/60 DRAM  GRAY.glb",
-        golden: "/models/60 DRAM GLB/60 DRAM GOLDEN.glb",
-      },
-      "90": {
-        default: "/models/90 DRAM GLB/90 DRAM CLEAR.glb",
-        // Add actual 90 DRAM colors here
-      },
-    };
+      setShopifyDebug({
+        productText: match.debug.productText,
+        matchedFolder: match.categoryName,
+        detectedColor: match.debug.extractedTokens.color,
+        modelPath: match.modelPath,
+      });
 
-    // Check for DRAM products
-    const dramMatch = productText.match(/(\d+)\s*dram/i);
-    if (dramMatch) {
-      const dramSize = dramMatch[1];
-      console.log("🎯 DRAM size detected:", dramSize);
+      setModelUrl(match.modelPath);
+      setCurrentCategory(getCategoryDisplayName(match.categoryName));
 
-      if (dramModels[dramSize]) {
-        const colors = dramModels[dramSize];
+      const matchLabel =
+        match.score > 0
+          ? `Loaded ${match.modelName} model!`
+          : `Using default model (no close match found)`;
 
-        // Check for color in product name
-        let selectedColor = "default";
-        const colorWords = [
-          "black",
-          "white",
-          "clear",
-          "green",
-          "blue",
-          "red",
-          "gray",
-          "grey",
-          "golden",
-          "gold",
-          "aqua",
-          "pink",
-          "purple",
-        ];
-        for (const color of colorWords) {
-          if (productText.includes(color)) {
-            selectedColor =
-              color === "grey" ? "gray" : color === "gold" ? "golden" : color;
-            break;
-          }
-        }
-
-        const modelPath = colors[selectedColor] || colors.default;
-        console.log("✅ DRAM model path:", {
-          dramSize,
-          selectedColor,
-          modelPath,
-        });
-
-        setShopifyDebug({
-          productText,
-          matchedFolder: `${dramSize} DRAM`,
-          detectedColor: selectedColor,
-          modelPath,
-        });
-
-        setModelUrl(modelPath);
-        setCurrentCategory(`${dramSize} DRAM`);
-
-        toast.success(
-          `Loaded ${dramSize} DRAM ${selectedColor.toUpperCase()} model!`,
-          {
-            icon: "🎨",
-            duration: 3000,
-          },
-        );
-        return;
-      }
+      toast.success(matchLabel, {
+        icon: "🎨",
+        duration: 3000,
+      });
+    } else {
+      console.log(
+        "❌ No model match found for product:",
+        shopifyProduct.title || shopifyProduct.handle,
+      );
+      setShopifyDebug({
+        productText: shopifyProduct.title || shopifyProduct.handle || "",
+        matchedFolder: "None",
+        detectedColor: null,
+        modelPath: null,
+      });
     }
-
-    // Other model patterns (non-DRAM)
-    const modelPatterns = [
-      // Aviator series - use first file in folder as default
-      {
-        pattern: /aviator.*1\s*oz|1oz.*aviator/i,
-        folder: "Aviator Container 1OZ",
-        defaultFile: "SKU_ CGAC1-1OZ clear with black lid.glb",
-      },
-      {
-        pattern: /aviator.*2\s*oz|2oz.*aviator/i,
-        folder: "Aviator Container 2OZ",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*3\s*oz|3oz.*aviator/i,
-        folder: "Aviator Container 3OZ",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*4\s*oz|4oz.*aviator/i,
-        folder: "Aviator Container 4OZ",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*5\s*oz|5oz.*aviator/i,
-        folder: "Aviator Container 50Z",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*6\s*oz|6oz.*aviator/i,
-        folder: "Aviator Container 6OZ",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*8\s*oz|8oz.*aviator/i,
-        folder: "Aviator Container 8OZ",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*xl|xl.*aviator/i,
-        folder: "Aviator xl Container",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*tube/i,
-        folder: "Aviator Tubes glb",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*bottle/i,
-        folder: "Aviator Bottle glb",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*base/i,
-        folder: "Aviator Base Bottles glb",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*shot/i,
-        folder: "Aviator shot bottles",
-        defaultFile: null,
-      },
-      {
-        pattern: /aviator.*cartridge/i,
-        folder: "Aviator Cartridge Containers glb",
-        defaultFile: null,
-      },
-
-      // Spiral series
-      {
-        pattern: /spiral.*container/i,
-        folder: "sprial container glb",
-        defaultFile: null,
-      },
-      {
-        pattern: /spiral.*thick/i,
-        folder: "sprial thick wall containers glb",
-        defaultFile: null,
-      },
-      {
-        pattern: /spiral.*xl/i,
-        folder: "sprial xl containers glb",
-        defaultFile: null,
-      },
-      {
-        pattern: /spiral.*tube/i,
-        folder: "sprial tubes glb",
-        defaultFile: null,
-      },
-      {
-        pattern: /spiral.*bottle/i,
-        folder: "sprial bottles glb",
-        defaultFile: null,
-      },
-      {
-        pattern: /spiral.*cartridge/i,
-        folder: "sprial cartridge containers glb",
-        defaultFile: null,
-      },
-
-      // Unicorn bottles
-      {
-        pattern: /unicorn.*bottle/i,
-        folder: "unicorn bottles glb",
-        defaultFile: null,
-      },
-      {
-        pattern: /unicorn.*reducer/i,
-        folder: "Unicorn Bottle Reducer glb",
-        defaultFile: null,
-      },
-
-      // Pouch containers
-      { pattern: /pouch/i, folder: "pouch container glb", defaultFile: null },
-    ];
-
-    // Find matching pattern
-    for (const { pattern, folder, defaultFile } of modelPatterns) {
-      if (pattern.test(productText)) {
-        console.log("✅ Matched pattern:", folder);
-
-        if (defaultFile) {
-          const modelPath = `/models/${folder}/${defaultFile}`;
-          setShopifyDebug({
-            productText,
-            matchedFolder: folder,
-            detectedColor: null,
-            modelPath,
-          });
-          setModelUrl(modelPath);
-          setCurrentCategory(
-            folder.replace(" glb", "").replace(" GLB", "").trim(),
-          );
-
-          toast.success(`Loaded ${folder} model!`, {
-            icon: "🎨",
-            duration: 3000,
-          });
-        } else {
-          console.log("⚠️ No default file for folder:", folder);
-          setShopifyDebug({
-            productText,
-            matchedFolder: folder,
-            detectedColor: null,
-            modelPath: "No default file set",
-          });
-        }
-        return;
-      }
-    }
-
-    console.log("❌ No model pattern matched for product:", productText);
-    setShopifyDebug({
-      productText,
-      matchedFolder: "None",
-      detectedColor: null,
-      modelPath: null,
-    });
-  }, [shopifyProduct.title, shopifyProduct.handle, shopifyProduct.productId]);
+  }, [
+    shopifyProduct.title,
+    shopifyProduct.handle,
+    shopifyProduct.productId,
+    shopifyProduct.sku,
+  ]);
 
   useEffect(() => {
     const normalized = normalizeModelUrl(modelUrl);
