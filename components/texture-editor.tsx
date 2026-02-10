@@ -13,6 +13,7 @@ import type Konva from "konva";
 import {
   Group as KonvaGroup,
   Image as KonvaImage,
+  Line as KonvaLine,
   Rect as KonvaRect,
   Text as KonvaText,
   Transformer as KonvaTransformer,
@@ -404,34 +405,69 @@ export const TextureEditor = forwardRef<
       const items: Array<{ x: number; y: number; flipped: boolean }> = [];
       // Constrain watermark to label area when UV bounds are known
       const startX = uvBounds
-        ? uvBounds.min[0] * width - width * 0.1
+        ? uvBounds.min[0] * width - width * 0.15
         : -width * 0.5;
       const endX = uvBounds
-        ? uvBounds.max[0] * width + width * 0.1
+        ? uvBounds.max[0] * width + width * 0.15
         : width * 1.5;
       const startY = uvBounds
-        ? uvBounds.min[1] * height - height * 0.1
+        ? uvBounds.min[1] * height - height * 0.15
         : -height * 0.5;
       const endY = uvBounds
-        ? uvBounds.max[1] * height + height * 0.1
+        ? uvBounds.max[1] * height + height * 0.15
         : height * 1.5;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      const stepX = Math.round(rangeW * 0.18);
-      const stepY = Math.round(rangeH * 0.22);
+      const stepX = Math.round(rangeW * 0.2);
+      const stepY = Math.round(rangeH * 0.25);
       let rowIndex = 0;
 
       for (let y = startY; y <= endY; y += Math.max(stepY, 20)) {
+        const isOddRow = rowIndex % 2 === 1;
         for (let x = startX; x <= endX; x += Math.max(stepX, 20)) {
           items.push({
-            x: x + (rowIndex % 2 === 1 ? stepX * 0.5 : 0),
+            x: x + (isOddRow ? stepX * 0.5 : 0),
             y,
-            flipped: false,
+            flipped: isOddRow,
           });
         }
         rowIndex++;
       }
       return items;
+    }, [width, height, uvBounds]);
+
+    // Diamond cross-hatch lines (Pacdora style)
+    const crossHatchLines = React.useMemo(() => {
+      const lines: Array<{ points: number[] }> = [];
+      const startX = uvBounds ? uvBounds.min[0] * width : 0;
+      const endX = uvBounds ? uvBounds.max[0] * width : width;
+      const startY = uvBounds ? uvBounds.min[1] * height : 0;
+      const endY = uvBounds ? uvBounds.max[1] * height : height;
+      const rangeW = endX - startX;
+      const rangeH = endY - startY;
+      const cellSize = Math.round(Math.max(rangeW, rangeH) * 0.12);
+
+      // Diagonal lines going top-left to bottom-right ( \ )
+      for (
+        let offset = -(rangeW + rangeH);
+        offset <= rangeW + rangeH;
+        offset += cellSize
+      ) {
+        lines.push({
+          points: [startX + offset, startY, startX + offset + rangeH, endY],
+        });
+      }
+      // Diagonal lines going top-right to bottom-left ( / )
+      for (
+        let offset = -(rangeW + rangeH);
+        offset <= rangeW + rangeH;
+        offset += cellSize
+      ) {
+        lines.push({
+          points: [endX - offset, startY, endX - offset - rangeH, endY],
+        });
+      }
+      return lines;
     }, [width, height, uvBounds]);
 
     // Counter to trigger canvas re-export when images finish loading
@@ -1415,24 +1451,36 @@ export const TextureEditor = forwardRef<
               scaleX={1}
               scaleY={1}
             >
-              {/* Subtle Repeating Logo Pattern */}
+              {/* Diamond Cross-Hatch Lines */}
+              <KonvaGroup opacity={watermarkOpacity * 0.35}>
+                {crossHatchLines.map((line, idx) => (
+                  <KonvaLine
+                    key={`xh-${idx}`}
+                    points={line.points}
+                    stroke={placeholderTextColor ?? "#000000"}
+                    strokeWidth={1}
+                    lineCap="butt"
+                  />
+                ))}
+              </KonvaGroup>
+
+              {/* Repeating Logo Pattern */}
               {watermarkImage && (
-                <KonvaGroup rotation={-14} opacity={1}>
+                <KonvaGroup opacity={1}>
                   {watermarkItems.map((pos, idx) => {
-                    const wmSize = Math.round(width * 0.13);
+                    const wmSize = Math.round(width * 0.1);
+                    const wmH =
+                      wmSize * (watermarkImage.height / watermarkImage.width);
                     return (
                       <KonvaImage
                         key={`wm-${idx}`}
                         image={watermarkImage}
-                        x={pos.x}
-                        y={pos.y}
+                        x={pos.flipped ? pos.x + wmSize : pos.x}
+                        y={pos.flipped ? pos.y + wmH : pos.y}
                         width={wmSize}
-                        height={
-                          wmSize *
-                          (watermarkImage.height / watermarkImage.width)
-                        }
+                        height={wmH}
                         rotation={pos.flipped ? 180 : 0}
-                        opacity={watermarkOpacity * 0.7}
+                        opacity={watermarkOpacity * 0.6}
                       />
                     );
                   })}
@@ -1442,7 +1490,7 @@ export const TextureEditor = forwardRef<
               {/* Central Placeholder Text */}
               <KonvaGroup>
                 <KonvaText
-                  text="Design Preview"
+                  text="Upload your images"
                   x={textLayout.x}
                   y={textLayout.y - textLayout.fontSizeMain * 0.6}
                   offsetX={textLayout.width / 2}
@@ -1452,7 +1500,7 @@ export const TextureEditor = forwardRef<
                   fontStyle="bold"
                   align="center"
                   fill={placeholderTextColor ?? "#000000"}
-                  opacity={0.24}
+                  opacity={0.3}
                 />
                 <KonvaText
                   text={placeholderSizeText}
@@ -1465,7 +1513,7 @@ export const TextureEditor = forwardRef<
                   fontStyle="bold"
                   align="center"
                   fill={placeholderTextColor ?? "#000000"}
-                  opacity={0.2}
+                  opacity={0.25}
                 />
               </KonvaGroup>
             </Layer>
