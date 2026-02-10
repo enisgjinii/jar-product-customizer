@@ -135,14 +135,14 @@ export async function addToCart(item: CartItem): Promise<CartResult> {
     } else {
       // Fallback: Return success with cart data for manual integration
       console.log(
-        "⚠️ Shopify credentials not configured. Cart item prepared but not sent to Shopify:",
+        "⚠️ Shopify credentials not configured (packthc.myshopify.com). Cart item prepared but not sent to Shopify:",
       );
       console.log(JSON.stringify(cartLineData, null, 2));
 
       return {
         success: true,
         message:
-          "Item ready to add to cart (Shopify integration pending configuration)",
+          "Item ready to add to cart (Shopify integration pending — set SHOPIFY_STOREFRONT_TOKEN in .env.local)",
         cartData: cartLineData,
         pricing: {
           basePrice: item.basePrice,
@@ -151,7 +151,7 @@ export async function addToCart(item: CartItem): Promise<CartResult> {
           currency: item.currency,
         },
         cartItemId: `demo-${Date.now()}`,
-        note: "Configure SHOPIFY_STORE_DOMAIN and SHOPIFY_STOREFRONT_TOKEN to enable live cart integration",
+        note: "Configure SHOPIFY_STOREFRONT_TOKEN in .env.local to enable live cart integration with packthc.myshopify.com",
       };
     }
   } catch (error) {
@@ -213,7 +213,7 @@ async function integrateWithShopify(
     `;
 
     const response = await fetch(
-      `https://${process.env.SHOPIFY_STORE_DOMAIN}/api/2024-01/graphql.json`,
+      `https://${process.env.SHOPIFY_STORE_DOMAIN}/api/${process.env.SHOPIFY_API_VERSION || "2025-01"}/graphql.json`,
       {
         method: "POST",
         headers: {
@@ -344,7 +344,7 @@ export async function getCart() {
     const cartId = "gid://shopify/Cart/demo-cart"; // Replace with actual cart ID from session
 
     const response = await fetch(
-      `https://${process.env.SHOPIFY_STORE_DOMAIN}/api/2024-01/graphql.json`,
+      `https://${process.env.SHOPIFY_STORE_DOMAIN}/api/${process.env.SHOPIFY_API_VERSION || "2025-01"}/graphql.json`,
       {
         method: "POST",
         headers: {
