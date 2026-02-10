@@ -1477,17 +1477,29 @@ export const TextureEditor = forwardRef<
                     const wmSize = Math.round(width * 0.08);
                     const wmH =
                       wmSize * (watermarkImage.height / watermarkImage.width);
+                    const pad = Math.round(wmSize * 0.15);
                     return (
-                      <KonvaImage
-                        key={`wm-${idx}`}
-                        image={watermarkImage}
-                        x={pos.x - wmSize / 2}
-                        y={pos.y - wmH / 2}
-                        width={wmSize}
-                        height={wmH}
-                        rotation={0}
-                        opacity={0.22}
-                      />
+                      <React.Fragment key={`wm-${idx}`}>
+                        {/* Opaque background to mask lines behind logo */}
+                        <KonvaRect
+                          x={pos.x - wmSize / 2 - pad}
+                          y={pos.y - wmH / 2 - pad}
+                          width={wmSize + pad * 2}
+                          height={wmH + pad * 2}
+                          fill="white"
+                          opacity={0.85}
+                          cornerRadius={4}
+                        />
+                        <KonvaImage
+                          image={watermarkImage}
+                          x={pos.x - wmSize / 2}
+                          y={pos.y - wmH / 2}
+                          width={wmSize}
+                          height={wmH}
+                          rotation={0}
+                          opacity={0.22}
+                        />
+                      </React.Fragment>
                     );
                   })}
                 </KonvaGroup>
