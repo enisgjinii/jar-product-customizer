@@ -13,10 +13,11 @@ import {
   Wallpaper,
   Wand2,
 } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 
 interface SidebarItem {
   id: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: LucideIcon;
   label: string;
 }
 
@@ -43,21 +44,28 @@ export function SidebarNavigation({
   logoSrc,
 }: SidebarNavigationProps) {
   return (
-    <div className="fixed top-6 left-2 z-40 hidden flex-col items-center gap-3 md:flex lg:left-4">
-      {/* Logo positioned above sidebar */}
-      <div className="flex flex-col items-center">
-        <Image
-          src={logoSrc ?? "/PackTHC Logo - DARK.png"}
-          alt="PackTHC Logo"
-          width={56}
-          height={56}
-          className="h-14 w-auto object-contain"
-        />
-      </div>
+    <div className="fixed top-0 left-0 z-40 hidden h-screen w-[68px] flex-col items-center md:flex">
+      {/* Glass background */}
+      <div className="absolute inset-0 border-r border-gray-200/60 bg-white/80 backdrop-blur-xl" />
 
-      {/* Sidebar container */}
-      <aside className="flex h-auto w-16 flex-col items-center rounded-2xl border border-gray-200 bg-white/95 py-3 shadow-xl backdrop-blur-sm">
-        <div className="flex w-full flex-col gap-2 px-1.5">
+      {/* Content */}
+      <div className="relative z-10 flex h-full flex-col items-center py-4">
+        {/* Logo */}
+        <div className="mb-6 flex flex-col items-center px-2">
+          <Image
+            src={logoSrc ?? "/PackTHC Logo - DARK.png"}
+            alt="PackTHC Logo"
+            width={40}
+            height={40}
+            className="h-9 w-auto object-contain"
+          />
+        </div>
+
+        {/* Divider */}
+        <div className="mx-auto mb-3 h-px w-8 bg-gray-200" />
+
+        {/* Navigation Items */}
+        <div className="flex w-full flex-1 flex-col gap-0.5 overflow-y-auto px-1.5">
           {sidebarItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeStep === item.id;
@@ -66,19 +74,18 @@ export function SidebarNavigation({
               <button
                 key={item.id}
                 onClick={() => onStepChange(item.id)}
-                className={`group relative flex w-full flex-col items-center justify-center gap-0.5 rounded-lg p-2 transition-all ${
+                className={`group relative flex w-full flex-col items-center justify-center gap-0.5 rounded-xl py-2.5 transition-all duration-200 ${
                   isActive
-                    ? "bg-black text-white shadow-md ring-1 ring-black"
-                    : "text-gray-500 hover:bg-gray-100 hover:text-black"
+                    ? "bg-gray-900 text-white shadow-sm"
+                    : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
                 }`}
               >
-                <div className="relative">
-                  <Icon
-                    className={`h-5 w-5 transition-transform duration-300 ${isActive ? "scale-100" : "group-hover:scale-110"}`}
-                  />
-                </div>
+                <Icon
+                  className={`h-[18px] w-[18px] transition-transform duration-200 ${isActive ? "" : "group-hover:scale-110"}`}
+                  strokeWidth={isActive ? 2.2 : 1.8}
+                />
                 <span
-                  className={`text-[9px] font-medium transition-colors ${isActive ? "text-white" : "text-gray-500 group-hover:text-black"}`}
+                  className={`text-[9px] leading-tight font-medium tracking-wide ${isActive ? "text-white/90" : "text-gray-400 group-hover:text-gray-600"}`}
                 >
                   {item.label}
                 </span>
@@ -86,7 +93,7 @@ export function SidebarNavigation({
             );
           })}
         </div>
-      </aside>
+      </div>
     </div>
   );
 }

@@ -24,6 +24,7 @@ import {
   Bounds,
   Bvh,
   Center,
+  ContactShadows,
   Decal,
   Environment,
   Html,
@@ -70,6 +71,7 @@ import {
   Redo2,
   RefreshCw,
   RotateCw,
+  Save,
   Search,
   Share2,
   ShoppingCart,
@@ -133,10 +135,10 @@ import { type BackgroundSettings } from "./mockup-layout";
 
 // Shared DRACO loader instance - reuse across all models for better performance
 const sharedDracoLoader = new DRACOLoader();
-sharedDracoLoader.setDecoderPath(
-  "https://www.gstatic.com/draco/versioned/decoders/1.5.7/",
-);
-sharedDracoLoader.preload();
+sharedDracoLoader.setDecoderPath("/draco/");
+if (typeof window !== "undefined") {
+  sharedDracoLoader.preload();
+}
 
 // Model loading state tracking for retry functionality
 const modelLoadAttempts = new Map<string, number>();
@@ -151,9 +153,9 @@ type DeviceRenderProfile = {
 };
 
 const DEFAULT_DEVICE_RENDER_PROFILE: DeviceRenderProfile = {
-  mainDpr: 1.15,
-  maxMainDpr: 1.35,
-  previewDpr: 0.9,
+  mainDpr: 1.2,
+  maxMainDpr: 1.5,
+  previewDpr: 1,
   preloadCount: 2,
   enableBvh: false,
 };
@@ -182,9 +184,9 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
       (typeof hardwareConcurrency === "number" && hardwareConcurrency <= 4)
     ) {
       return {
-        mainDpr: Math.min(0.95, dpr),
-        maxMainDpr: 1.1,
-        previewDpr: 0.7,
+        mainDpr: Math.min(1, dpr),
+        maxMainDpr: 1.2,
+        previewDpr: 0.85,
         preloadCount: 1,
         enableBvh: false,
       };
@@ -195,18 +197,18 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
       (typeof hardwareConcurrency === "number" && hardwareConcurrency <= 8)
     ) {
       return {
-        mainDpr: Math.min(1.2, dpr),
-        maxMainDpr: 1.45,
-        previewDpr: 0.95,
+        mainDpr: Math.min(1.3, dpr),
+        maxMainDpr: 1.7,
+        previewDpr: 1,
         preloadCount: 2,
-        enableBvh: false,
+        enableBvh: true,
       };
     }
 
     return {
-      mainDpr: Math.min(1.45, dpr),
-      maxMainDpr: 2,
-      previewDpr: 1.15,
+      mainDpr: Math.min(1.6, dpr),
+      maxMainDpr: 2.2,
+      previewDpr: 1.2,
       preloadCount: 3,
       enableBvh: true,
     };
@@ -244,8 +246,10 @@ const preloadWithRetry = (url: string) => {
 };
 
 // Preload common models for better performance
-preloadWithRetry("/models/30 DRAM GLB/30 DRAM CLEAR.glb");
-preloadWithRetry("/models/13 DRAM GLB/13 DRAM CLEAR.glb");
+if (typeof window !== "undefined") {
+  preloadWithRetry("/models/30 DRAM GLB/30 DRAM CLEAR.glb");
+  preloadWithRetry("/models/13 DRAM GLB/13 DRAM CLEAR.glb");
+}
 
 const FONT_FAMILIES = [
   "Poppins, sans-serif",
@@ -972,7 +976,7 @@ function Model({
         if (!preserveAuthoredShading) {
           mat.flatShading = false;
         }
-        mat.envMapIntensity = 1.0;
+        mat.envMapIntensity = 1.25;
         mat.needsUpdate = true;
         return;
       }
@@ -984,7 +988,7 @@ function Model({
         if (!preserveAuthoredShading) {
           mat.flatShading = false;
         }
-        mat.envMapIntensity = 1.0;
+        mat.envMapIntensity = 1.25;
         mat.needsUpdate = true;
         return;
       }
@@ -995,7 +999,7 @@ function Model({
         if (!preserveAuthoredShading) {
           mat.flatShading = false;
         }
-        mat.envMapIntensity = 1.0;
+        mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.1);
         mat.needsUpdate = true;
       }
     });
@@ -2802,14 +2806,38 @@ function Scene({
         target={[0, 0, 0]}
         makeDefault
       />
-      {/* Soft Lighting restored as per request */}
-      <ambientLight intensity={isPreviewQuality ? 0.45 : 0.4} />
-      <directionalLight
-        position={[0, 2, 10]}
-        intensity={isPreviewQuality ? 0.6 : 0.7}
-        castShadow={isRecording && !isPreviewQuality}
+      <ambientLight intensity={isPreviewQuality ? 0.5 : 0.35} />
+      <hemisphereLight
+        color="#ffffff"
+        groundColor="#d4dbe3"
+        intensity={isPreviewQuality ? 0.4 : 0.5}
       />
-      {!isPreviewQuality && <Environment preset="city" background={false} />}
+      <directionalLight
+        position={[3.5, 5.2, 5]}
+        intensity={isPreviewQuality ? 0.75 : 1.05}
+        castShadow={!isPreviewQuality}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-normalBias={0.02}
+      />
+      <directionalLight
+        position={[-4, 2, -3]}
+        intensity={isPreviewQuality ? 0.3 : 0.45}
+        color="#cfe4ff"
+      />
+      {!isPreviewQuality && (
+        <>
+          <Environment preset="studio" background={false} />
+          <ContactShadows
+            position={[0, -1.15 + modelYOffset, 0]}
+            opacity={0.35}
+            scale={6}
+            blur={2.4}
+            far={2.6}
+            resolution={512}
+          />
+        </>
+      )}
 
       {/* 3D Layer Controls Overlay */}
 
@@ -3382,7 +3410,7 @@ export default function ProductCustomizer() {
       detectedColor: null,
       modelPath: null,
     });
-  }, [shopifyProduct.title, shopifyProduct.handle]);
+  }, [shopifyProduct.title, shopifyProduct.handle, shopifyProduct.productId]);
 
   useEffect(() => {
     const normalized = normalizeModelUrl(modelUrl);
@@ -3571,6 +3599,9 @@ export default function ProductCustomizer() {
 
   // 2D Dieline Editor Mode
   const [isDielineEditorOpen, setIsDielineEditorOpen] = useState(false);
+  const [editorSidebarTab, setEditorSidebarTab] = useState<
+    "uploads" | "elements" | "inspirations"
+  >("uploads");
   const dielineEditorRef = useRef<any>(null);
   const dielineCanvasContainerRef = useRef<HTMLDivElement | null>(null);
   const [dielineCanvasSize, setDielineCanvasSize] = useState(500);
@@ -5694,9 +5725,12 @@ export default function ProductCustomizer() {
       <div className="border-b border-emerald-200 bg-gradient-to-r from-emerald-50 to-green-50 px-4 py-3">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4">
           {shopifyProduct.image && (
-            <img
+            <NextImage
               src={shopifyProduct.image}
               alt={shopifyProduct.title || "Product"}
+              width={48}
+              height={48}
+              unoptimized
               className="h-12 w-12 rounded-lg border border-emerald-200 bg-white object-contain p-1"
             />
           )}
@@ -5744,14 +5778,15 @@ export default function ProductCustomizer() {
         activeStep={currentStep.id}
         backgroundSettings={backgroundSettings}
         logoSrc={uiLogoSrc}
+        hideChrome={isUploadDielineMode}
         onStepChange={(id) => {
           const idx = STEPS.findIndex((s) => s.id === id);
           if (idx !== -1) setStepIndex(idx);
         }}
         leftPanel={
           <div className="space-y-4 md:space-y-6">
-            <div className="hidden items-center justify-between border-b border-gray-100 pb-3 md:flex md:pb-4">
-              <h2 className="text-base font-bold tracking-tight text-gray-900 md:text-lg">
+            <div className="hidden items-center justify-between pb-2 md:flex">
+              <h2 className="text-sm font-semibold tracking-tight text-gray-900">
                 {currentStep.label}
               </h2>
             </div>
@@ -5768,45 +5803,92 @@ export default function ProductCustomizer() {
 
             {/* MATERIAL STEP */}
             {currentStep.id === "material" && (
-              <div className="grid grid-cols-2 gap-3">
-                {MATERIALS.map((mat) => (
-                  <button
-                    key={mat.id}
-                    onClick={() =>
-                      updateCustomization({
-                        material: mat.id,
-                        roughness: mat.roughness,
-                        metalness: mat.metalness,
-                      })
+              <div className="grid grid-cols-2 gap-2.5">
+                {MATERIALS.map((mat) => {
+                  const isActive = customization.material === mat.id;
+                  // Material-specific swatch styles
+                  const swatchStyle: React.CSSProperties = (() => {
+                    switch (mat.id) {
+                      case "glossy":
+                        return {
+                          background:
+                            "linear-gradient(135deg, #ffffff 0%, #e8e8e8 35%, #ffffff 50%, #d4d4d4 75%, #ffffff 100%)",
+                          boxShadow: "inset 0 1px 2px rgba(255,255,255,0.8)",
+                        };
+                      case "matte":
+                        return { background: "#d4d4d4" };
+                      case "satin":
+                        return {
+                          background:
+                            "linear-gradient(135deg, #e8e8e8 0%, #d9d9d9 50%, #e4e4e4 100%)",
+                        };
+                      case "frosted":
+                        return {
+                          background:
+                            "linear-gradient(135deg, #e8ecf0 0%, #d1d8e0 50%, #e4eaf0 100%)",
+                          opacity: 0.85,
+                        };
+                      case "translucent":
+                        return {
+                          background:
+                            "linear-gradient(135deg, rgba(200,220,240,0.4) 0%, rgba(180,200,220,0.3) 50%, rgba(200,220,240,0.4) 100%)",
+                          border: "1px solid rgba(200,210,230,0.5)",
+                        };
+                      case "soft_touch":
+                        return { background: "#c8c8c8" };
+                      case "hard_plastic":
+                        return {
+                          background:
+                            "linear-gradient(135deg, #f5f5f5 0%, #ddd 40%, #f0f0f0 100%)",
+                          boxShadow: "inset 0 1px 3px rgba(255,255,255,0.6)",
+                        };
+                      case "ceramic":
+                        return {
+                          background:
+                            "linear-gradient(135deg, #fafafa 0%, #e8e4e0 40%, #f5f2ef 100%)",
+                          boxShadow: "inset 0 1px 2px rgba(255,255,255,0.9)",
+                        };
+                      case "rubber":
+                        return { background: "#3a3a3a" };
+                      default:
+                        return {
+                          background:
+                            "linear-gradient(135deg, #f0f0f0 0%, #e0e0e0 100%)",
+                        };
                     }
-                    className={`group relative flex flex-col items-center gap-3 rounded-xl border-2 p-3 transition-all ${
-                      customization.material === mat.id
-                        ? "border-black bg-gray-50"
-                        : "border-gray-100 bg-white hover:border-gray-300"
-                    }`}
-                  >
-                    <div
-                      className="h-10 w-10 rounded-full shadow-sm ring-1 ring-black/5"
-                      style={{
-                        background:
-                          mat.metalness > 0.5
-                            ? "linear-gradient(135deg, #eee 0%, #999 50%, #eee 100%)"
-                            : mat.roughness > 0.5
-                              ? "#e5e5e5"
-                              : "#fff",
-                      }}
-                    />
-                    <span
-                      className={`text-[10px] font-medium ${
-                        customization.material === mat.id
-                          ? "text-black"
-                          : "text-gray-600"
+                  })();
+                  return (
+                    <button
+                      key={mat.id}
+                      onClick={() =>
+                        updateCustomization({
+                          material: mat.id,
+                          roughness: mat.roughness,
+                          metalness: mat.metalness,
+                        })
+                      }
+                      className={`group relative flex flex-col items-center gap-2.5 rounded-xl border p-3 transition-all duration-200 ${
+                        isActive
+                          ? "border-gray-900 bg-gray-50 ring-1 ring-gray-900/10"
+                          : "border-gray-100 bg-white hover:border-gray-200 hover:shadow-sm"
                       }`}
                     >
-                      {mat.label}
-                    </span>
-                  </button>
-                ))}
+                      <div
+                        className="h-11 w-11 rounded-full ring-1 ring-black/[0.06]"
+                        style={swatchStyle}
+                      />
+                      <span
+                        className={`text-[10px] font-semibold tracking-wide ${
+                          isActive
+                            ? "text-gray-900"
+                            : "text-gray-500 group-hover:text-gray-700"
+                        }`}
+                      >
+                        {mat.label}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -7532,188 +7614,460 @@ export default function ProductCustomizer() {
           </div>
         }
       >
-        {/* 2D Dieline Editor View (when active) */}
+        {/* 2D Dieline Editor — Full-Screen Dialog */}
         {isUploadDielineMode && (
-          <div className="absolute inset-0 z-30 flex flex-col bg-gray-50 md:pl-[18.5rem] lg:pl-[22rem]">
-            {/* Dieline Editor Header */}
-            <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2 md:hidden">
+          <div
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              zIndex: 99999,
+            }}
+            className="flex flex-col bg-slate-50"
+          >
+            {/* ─── Header ─── */}
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4">
               <div className="flex items-center gap-3">
-                <h3 className="text-sm font-bold text-gray-900">
-                  2D Dieline Editor
-                </h3>
-                <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600">
-                  {currentDielineDims.label} — {currentDielineDims.width}mm ×{" "}
-                  {currentDielineDims.height}mm
+                <button
+                  onClick={() => setIsDielineEditorOpen(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
+                  title="Close editor"
+                >
+                  <X className="h-4.5 w-4.5" />
+                </button>
+                <span className="text-sm font-semibold text-slate-900">
+                  Upload &amp; Design
                 </span>
               </div>
               <Button
-                variant="outline"
                 size="sm"
-                className="h-8 gap-2 text-xs"
-                onClick={() => setIsDielineEditorOpen(false)}
+                className="h-8 rounded-lg bg-violet-600 px-5 text-xs font-semibold text-white hover:bg-violet-700"
+                onClick={() => toast.success("Design saved!")}
               >
-                <Eye className="h-3.5 w-3.5" />
-                Back to 3D View
+                Save
               </Button>
             </div>
 
-            {/* Dieline Canvas Area + PiP Preview */}
-            <div
-              ref={dielineCanvasContainerRef}
-              className="relative flex flex-1 items-center justify-center bg-slate-100/80 p-4 sm:p-6 lg:pr-[22rem]"
-            >
-              {/* Dieline dimension labels */}
-              <div className="relative flex items-center justify-center">
-                {/* Width label (top) */}
-                <div className="absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
-                  <span className="rounded-md border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700 shadow-sm">
-                    ← {currentDielineDims.width}mm →
-                  </span>
-                </div>
-                {/* Height label (right) */}
-                <div className="absolute top-1/2 -right-14 z-10 -translate-y-1/2 rotate-90 whitespace-nowrap">
-                  <span className="rounded-md border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700 shadow-sm">
-                    ← {currentDielineDims.height}mm →
-                  </span>
-                </div>
-                {/* Main Canvas Container with proper clipping */}
-                <div
-                  style={{
-                    width: dielineCanvasSize,
-                    height: dielineCanvasSize,
-                    overflow: "hidden",
-                    position: "relative",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: "0.75rem",
-                    backgroundColor: "white",
-                    boxShadow: "0 18px 40px -24px rgb(15 23 42 / 0.4)",
-                  }}
-                >
-                  {/* Scaled content wrapper */}
-                  <div
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      width: dielineCanvasSize,
-                      height: dielineCanvasSize,
-                      overflow: "hidden",
-                    }}
-                  >
-                    <div
-                      style={{
-                        transform: `scale(${dielineCanvasSize / TEXTURE_SIZE})`,
-                        transformOrigin: "0 0",
-                        width: TEXTURE_SIZE,
-                        height: TEXTURE_SIZE,
-                      }}
+            {/* ─── Body: sidebar + canvas ─── */}
+            <div className="flex flex-1 overflow-hidden">
+              {/* ─── Editor Left Sidebar ─── */}
+              <div className="flex h-full shrink-0">
+                {/* Icon rail */}
+                <div className="flex w-[60px] flex-col items-center gap-1 border-r border-slate-200 bg-white pt-3">
+                  {[
+                    { id: "uploads" as const, icon: Upload, label: "Uploads" },
+                    { id: "elements" as const, icon: Type, label: "Elements" },
+                    {
+                      id: "inspirations" as const,
+                      icon: Sparkles,
+                      label: "Inspirations",
+                    },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setEditorSidebarTab(tab.id)}
+                      className={`flex w-[52px] flex-col items-center gap-0.5 rounded-lg px-1 py-2 text-[10px] font-medium transition-colors ${
+                        editorSidebarTab === tab.id
+                          ? "bg-violet-50 text-violet-700"
+                          : "text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+                      }`}
                     >
-                      <TextureEditor
-                        ref={dielineEditorRef}
-                        width={TEXTURE_SIZE}
-                        height={TEXTURE_SIZE}
-                        layers={layers}
-                        selectedLayerId={selectedLayerId}
-                        onLayerSelect={setSelectedLayerId}
-                        onLayerUpdate={handleLayerUpdate}
-                        onLayerDelete={removeLayer}
-                        onLayerDuplicate={duplicateLayer}
-                        onTextureUpdate={handleTextureUpdate}
-                        uvOverlayUrl={uvOverlayUrl || undefined}
-                        uvBounds={uvBounds}
-                        targetSize={(() => {
-                          const size = targetDims?.size ?? modelDims;
-                          return size
-                            ? { x: size.x, y: size.y, z: size.z }
-                            : null;
-                        })()}
-                        showWatermarkOverlay={showWatermarkOverlay}
-                        placeholderTextColor={mainAutoTextColor}
-                        watermarkUrl={mainWatermarkLogo}
-                        watermarkOpacity={0.25}
-                        stickerMaterial={
-                          customization.labelFinish.stickerMaterial
-                        }
-                        labelFinishes={customization.labelFinish.finishes}
-                        extraFinishes={customization.labelFinish.extraFinishes}
-                      />
+                      <tab.icon className="h-5 w-5" />
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Content panel */}
+                <div className="flex w-[200px] flex-col border-r border-slate-200 bg-white">
+                  {/* ── Uploads Tab ── */}
+                  {editorSidebarTab === "uploads" && (
+                    <div className="flex flex-1 flex-col overflow-hidden">
+                      <div className="p-3">
+                        <button
+                          type="button"
+                          onClick={handleAddImageRequest}
+                          className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
+                        >
+                          <Upload className="h-4 w-4" />
+                          JPG, PNG, SVG
+                        </button>
+                      </div>
+                      {/* Layer thumbnails */}
+                      <div className="flex-1 overflow-y-auto px-3 pb-3">
+                        {layers.filter((l) => l.type === "image").length ===
+                        0 ? (
+                          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 p-6 text-center">
+                            <ImageIcon className="h-8 w-8 text-slate-300" />
+                            <p className="text-[11px] text-slate-400">
+                              Upload images to get started
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-2">
+                            {layers
+                              .filter((l) => l.type === "image")
+                              .map((layer) => (
+                                <button
+                                  key={layer.id}
+                                  onClick={() => setSelectedLayerId(layer.id)}
+                                  className={`group relative aspect-square overflow-hidden rounded-lg border-2 transition-all ${
+                                    selectedLayerId === layer.id
+                                      ? "border-violet-500 ring-2 ring-violet-200"
+                                      : "border-slate-200 hover:border-slate-300"
+                                  }`}
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={layer.content}
+                                    alt={layer.name || "Layer"}
+                                    className="h-full w-full object-cover"
+                                  />
+                                </button>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                      {/* Upload count */}
+                      <div className="border-t border-slate-100 px-3 py-2">
+                        <span className="text-[10px] text-slate-400">
+                          {layers.filter((l) => l.type === "image").length} /
+                          10000 Uploaded
+                        </span>
+                      </div>
                     </div>
-                  </div>
+                  )}
+
+                  {/* ── Elements Tab ── */}
+                  {editorSidebarTab === "elements" && (
+                    <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
+                      <button
+                        type="button"
+                        onClick={handleAddTextRequest}
+                        className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
+                      >
+                        <Type className="h-4 w-4" />
+                        Add Text
+                      </button>
+                      {/* Text layers list */}
+                      {layers
+                        .filter((l) => l.type === "text")
+                        .map((layer) => (
+                          <button
+                            key={layer.id}
+                            onClick={() => setSelectedLayerId(layer.id)}
+                            className={`flex items-center gap-2 rounded-lg border p-2 text-left text-xs transition-all ${
+                              selectedLayerId === layer.id
+                                ? "border-violet-400 bg-violet-50"
+                                : "border-slate-200 hover:border-slate-300"
+                            }`}
+                          >
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-slate-100 text-[10px] font-bold text-slate-500">
+                              Aa
+                            </span>
+                            <span className="truncate text-slate-700">
+                              {layer.name || layer.content || "Text"}
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+
+                  {/* ── Inspirations Tab ── */}
+                  {editorSidebarTab === "inspirations" && (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                      <Sparkles className="h-8 w-8 text-slate-300" />
+                      <p className="text-xs text-slate-400">
+                        Inspiration templates coming soon
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Picture-in-Picture 3D Preview */}
-              <div className="absolute top-4 right-4 z-40 overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-sm">
-                <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
-                  <span className="text-[11px] font-semibold text-slate-700">
-                    3D Preview
-                  </span>
-                  <span className="rounded bg-slate-100 px-2 py-0.5 text-[9px] font-medium text-slate-600">
-                    Live
-                  </span>
-                </div>
-                <div className="relative aspect-[4/3] w-[min(300px,calc(100vw-7rem))]">
-                  <Canvas
-                    className="absolute inset-0"
-                    flat
-                    gl={{
-                      powerPreference: "high-performance",
-                      antialias: true,
-                      precision: "highp",
-                      stencil: false,
-                      depth: true,
-                      alpha: true,
-                    }}
-                    dpr={pipPreviewDpr}
-                    frameloop="demand"
-                    performance={{ min: 0.4, max: 1, debounce: 120 }}
-                  >
-                    <AutoResize dpr={pipPreviewDpr} />
-                    <ThemeBackground
-                      backgroundSettings={backgroundSettings}
-                      isRecording={false}
-                    />
-                    <Scene
-                      modelUrl={modelUrl}
-                      printAreaMeshName={
-                        allModelsWithCategory.find((m) => m.path === modelUrl)
-                          ?.printAreaMeshName
-                      }
-                      disableCap={isCapDisabled}
-                      customization={customization}
-                      textureCanvas={textureCanvas}
-                      capTextureCanvas={capTextureCanvas}
-                      onCapPresenceChange={() => {}}
-                      onCapTargetFound={() => {}}
-                      onTargetFound={() => {}}
-                      requestUvOverlay={false}
-                      meshColorOverrides={meshColorOverrides}
-                      onMeshSelect={() => {}}
-                      onMeshesReady={() => {}}
-                      currentCategory={currentCategory}
-                      autoRotate={false}
-                      layers={layers}
-                      selectedLayerId={null}
-                      onLayerUpdate={() => {}}
-                      onLayerDelete={() => {}}
-                      onLayerDuplicate={() => {}}
-                      onLayerSelect={() => {}}
-                      onLayerRotate={() => {}}
-                      globalMaterialOverride={isGlobalMaterialOverrideActive}
-                      activeTool="select"
-                      activeAnimation="none"
-                      isRecording={false}
-                      zoomAction={null}
-                      cameraViewAction={null}
-                      onCameraPoseChange={undefined}
-                      capRotationAngle={capRotationAngle}
-                      renderQuality="preview"
-                    />
-                  </Canvas>
-                  <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2">
-                    <span className="rounded bg-black/60 px-2 py-0.5 text-[9px] font-medium text-white">
-                      Drag model to inspect
+              {/* ─── Canvas Area + PiP Preview ─── */}
+              <div
+                ref={dielineCanvasContainerRef}
+                className="relative flex flex-1 items-center justify-center overflow-hidden p-4 sm:p-6"
+                style={{
+                  backgroundColor: "#f1f5f9",
+                  backgroundImage:
+                    "radial-gradient(circle, #cbd5e1 0.75px, transparent 0.75px)",
+                  backgroundSize: "20px 20px",
+                }}
+              >
+                {/* Dieline dimension labels */}
+                <div className="relative flex items-center justify-center">
+                  {/* Width label (top) */}
+                  <div className="absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
+                    <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
+                      ← {currentDielineDims.width}mm →
                     </span>
+                  </div>
+                  {/* Height label (right) */}
+                  <div className="absolute top-1/2 -right-14 z-10 -translate-y-1/2 rotate-90 whitespace-nowrap">
+                    <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
+                      ← {currentDielineDims.height}mm →
+                    </span>
+                  </div>
+                  {/* Main Canvas Container */}
+                  <div
+                    style={{
+                      width: dielineCanvasSize,
+                      height: dielineCanvasSize,
+                      overflow: "hidden",
+                      position: "relative",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "0.75rem",
+                      backgroundColor: "white",
+                      boxShadow:
+                        "0 4px 6px -1px rgb(0 0 0 / 0.05), 0 20px 40px -12px rgb(15 23 42 / 0.15)",
+                    }}
+                  >
+                    {/* Scaled content wrapper */}
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        width: dielineCanvasSize,
+                        height: dielineCanvasSize,
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          transform: `scale(${dielineCanvasSize / TEXTURE_SIZE})`,
+                          transformOrigin: "0 0",
+                          width: TEXTURE_SIZE,
+                          height: TEXTURE_SIZE,
+                        }}
+                      >
+                        <TextureEditor
+                          ref={dielineEditorRef}
+                          width={TEXTURE_SIZE}
+                          height={TEXTURE_SIZE}
+                          layers={layers}
+                          selectedLayerId={selectedLayerId}
+                          onLayerSelect={setSelectedLayerId}
+                          onLayerUpdate={handleLayerUpdate}
+                          onLayerDelete={removeLayer}
+                          onLayerDuplicate={duplicateLayer}
+                          onTextureUpdate={handleTextureUpdate}
+                          uvOverlayUrl={uvOverlayUrl || undefined}
+                          uvBounds={uvBounds}
+                          targetSize={(() => {
+                            const size = targetDims?.size ?? modelDims;
+                            return size
+                              ? { x: size.x, y: size.y, z: size.z }
+                              : null;
+                          })()}
+                          showWatermarkOverlay={showWatermarkOverlay}
+                          placeholderTextColor={mainAutoTextColor}
+                          watermarkUrl={mainWatermarkLogo}
+                          watermarkOpacity={0.25}
+                          stickerMaterial={
+                            customization.labelFinish.stickerMaterial
+                          }
+                          labelFinishes={customization.labelFinish.finishes}
+                          extraFinishes={
+                            customization.labelFinish.extraFinishes
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Floating Bottom Toolbar */}
+                <div className="absolute bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-slate-200 bg-white/95 px-2 py-1.5 shadow-lg backdrop-blur-sm">
+                  {/* Tool Select */}
+                  <button
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-white transition-colors"
+                    title="Select tool"
+                  >
+                    <MousePointer2 className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    title="Hand tool"
+                    onClick={() => toast("Pan mode coming soon")}
+                  >
+                    <Hand className="h-3.5 w-3.5" />
+                  </button>
+
+                  <div className="mx-1.5 h-5 w-px bg-slate-200" />
+
+                  {/* Undo / Redo */}
+                  <button
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    title="Undo"
+                    onClick={() => toast("Undo coming soon")}
+                  >
+                    <Undo2 className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    title="Redo"
+                    onClick={() => toast("Redo coming soon")}
+                  >
+                    <Redo2 className="h-3.5 w-3.5" />
+                  </button>
+
+                  <div className="mx-1.5 h-5 w-px bg-slate-200" />
+
+                  {/* Zoom Controls */}
+                  <button
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    title="Zoom out"
+                    onClick={() => toast("Zoom coming soon")}
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="min-w-[3rem] text-center text-[11px] font-semibold text-slate-600">
+                    100%
+                  </span>
+                  <button
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    title="Zoom in"
+                    onClick={() => toast("Zoom coming soon")}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* ─── Right Panel: 3D Preview + Package Color ─── */}
+                <div className="absolute top-4 right-4 z-40 flex flex-col gap-3">
+                  {/* 3D Preview Panel */}
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-sm">
+                    <div className="flex items-center justify-between border-b border-slate-200 px-3 py-1.5">
+                      <span className="text-[11px] font-semibold text-slate-700">
+                        3D Preview
+                      </span>
+                      <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-semibold text-emerald-600">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                        Live
+                      </span>
+                    </div>
+                    <div className="relative aspect-[4/3] w-[min(260px,calc(100vw-7rem))]">
+                      <Canvas
+                        className="absolute inset-0"
+                        flat
+                        gl={{
+                          powerPreference: "high-performance",
+                          antialias: true,
+                          precision: "highp",
+                          stencil: false,
+                          depth: true,
+                          alpha: true,
+                        }}
+                        dpr={pipPreviewDpr}
+                        frameloop="demand"
+                        performance={{ min: 0.4, max: 1, debounce: 120 }}
+                      >
+                        <AutoResize dpr={pipPreviewDpr} />
+                        <ThemeBackground
+                          backgroundSettings={backgroundSettings}
+                          isRecording={false}
+                        />
+                        <Scene
+                          modelUrl={modelUrl}
+                          printAreaMeshName={
+                            allModelsWithCategory.find(
+                              (m) => m.path === modelUrl,
+                            )?.printAreaMeshName
+                          }
+                          disableCap={isCapDisabled}
+                          customization={customization}
+                          textureCanvas={textureCanvas}
+                          capTextureCanvas={capTextureCanvas}
+                          onCapPresenceChange={() => {}}
+                          onCapTargetFound={() => {}}
+                          onTargetFound={() => {}}
+                          requestUvOverlay={false}
+                          meshColorOverrides={meshColorOverrides}
+                          onMeshSelect={() => {}}
+                          onMeshesReady={() => {}}
+                          currentCategory={currentCategory}
+                          autoRotate={false}
+                          layers={layers}
+                          selectedLayerId={null}
+                          onLayerUpdate={() => {}}
+                          onLayerDelete={() => {}}
+                          onLayerDuplicate={() => {}}
+                          onLayerSelect={() => {}}
+                          onLayerRotate={() => {}}
+                          globalMaterialOverride={
+                            isGlobalMaterialOverrideActive
+                          }
+                          activeTool="select"
+                          activeAnimation="none"
+                          isRecording={false}
+                          zoomAction={null}
+                          cameraViewAction={null}
+                          onCameraPoseChange={undefined}
+                          capRotationAngle={capRotationAngle}
+                          renderQuality="preview"
+                        />
+                      </Canvas>
+                    </div>
+                  </div>
+
+                  {/* Package Color Selector */}
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur-sm">
+                    <p className="mb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                      Package Color
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        customization.color,
+                        ...(targetMeshInfo?.color &&
+                        targetMeshInfo.color !== customization.color
+                          ? [targetMeshInfo.color]
+                          : []),
+                        ...(capMeshInfo?.color &&
+                        capMeshInfo.color !== customization.color &&
+                        capMeshInfo.color !== targetMeshInfo?.color
+                          ? [capMeshInfo.color]
+                          : []),
+                        "#ffffff",
+                        "#1e293b",
+                        "#0f766e",
+                        "#b91c1c",
+                        "#c2410c",
+                        "#a16207",
+                        "#4338ca",
+                      ].map((color, idx) => {
+                        const isActive =
+                          Object.keys(meshColorOverrides).length === 0
+                            ? color === customization.color && idx === 0
+                            : Object.values(meshColorOverrides).every(
+                                (v) => v === color,
+                              );
+                        return (
+                          <button
+                            key={`${color}-${idx}`}
+                            onClick={() => {
+                              const newOverrides: Record<string, string> = {};
+                              if (targetMeshInfo?.id)
+                                newOverrides[targetMeshInfo.id] = color;
+                              if (capMeshInfo?.id)
+                                newOverrides[capMeshInfo.id] = color;
+                              setMeshColorOverrides(newOverrides);
+                            }}
+                            className={`h-7 w-7 rounded-full border-2 transition-all hover:scale-110 ${
+                              isActive
+                                ? "border-violet-500 ring-2 ring-violet-200"
+                                : "border-slate-200 hover:border-slate-300"
+                            }`}
+                            style={{ backgroundColor: color }}
+                            title={color}
+                          />
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -7740,7 +8094,7 @@ export default function ProductCustomizer() {
             >
               <Canvas
                 className="absolute inset-0 h-full w-full"
-                shadows={isRecording ? "soft" : false}
+                shadows={enableBvh || isRecording ? "soft" : false}
                 flat
                 gl={{
                   preserveDrawingBuffer: isRecording,
@@ -7756,17 +8110,23 @@ export default function ProductCustomizer() {
                 frameloop={isRecording || autoRotate ? "always" : "demand"}
                 performance={{ min: 0.55, max: 1, debounce: 180 }}
                 onCreated={({ gl }) => {
-                  // Optimized tone mapping for performance
+                  // Keep physically based rendering consistent for product materials
+                  (
+                    gl as THREE.WebGLRenderer & {
+                      physicallyCorrectLights?: boolean;
+                    }
+                  ).physicallyCorrectLights = true;
                   gl.toneMapping = THREE.ACESFilmicToneMapping;
-                  gl.toneMappingExposure = 1.0;
+                  gl.toneMappingExposure = 1.06;
                   gl.outputColorSpace = THREE.SRGBColorSpace;
 
                   // Allow CSS background to show through when using gradients/images
                   gl.setClearColor(0x000000, 0);
 
-                  // Performance optimizations
-                  gl.shadowMap.autoUpdate = false;
-                  gl.info.autoReset = false;
+                  gl.shadowMap.enabled = enableBvh || isRecording;
+                  gl.shadowMap.type = THREE.PCFSoftShadowMap;
+                  gl.shadowMap.autoUpdate = enableBvh || isRecording;
+                  gl.info.autoReset = true;
 
                   // Handle context loss gracefully
                   gl.domElement.addEventListener("webglcontextlost", (e) => {

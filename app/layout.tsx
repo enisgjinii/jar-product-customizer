@@ -1,7 +1,6 @@
 import type React from "react";
 
 import type { Metadata } from "next";
-import { Instrument_Sans } from "next/font/google";
 
 import { Analytics } from "@vercel/analytics/next";
 
@@ -20,11 +19,6 @@ export const metadata: Metadata = {
   },
 };
 
-const instrumentSans = Instrument_Sans({
-  subsets: ["latin"],
-  variable: "--font-instrument-sans",
-});
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -32,7 +26,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${instrumentSans.variable} font-sans antialiased`}>
+      <body className="font-sans antialiased">
         <ThemeProvider
           attribute="class"
           defaultTheme="light"

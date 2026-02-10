@@ -3,33 +3,33 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Updated theme to professional blue/navy tones for product customizer */
+/* Clean neutral theme for product customizer */
 :root {
-  --background: oklch(0.99 0.002 264);
-  --foreground: oklch(0.15 0.01 264);
+  --background: oklch(0.995 0 0);
+  --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.15 0.01 264);
+  --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.15 0.01 264);
-  --primary: oklch(0.35 0.15 264);
-  --primary-foreground: oklch(0.99 0.002 264);
-  --secondary: oklch(0.96 0.005 264);
-  --secondary-foreground: oklch(0.15 0.01 264);
-  --muted: oklch(0.97 0.003 264);
-  --muted-foreground: oklch(0.5 0.01 264);
-  --accent: oklch(0.94 0.01 40);
-  --accent-foreground: oklch(0.15 0.01 264);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.965 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.965 0 0);
+  --muted-foreground: oklch(0.5 0 0);
+  --accent: oklch(0.965 0 0);
+  --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.55 0.22 25);
-  --destructive-foreground: oklch(0.99 0.002 264);
-  --border: oklch(0.9 0.005 264);
-  --input: oklch(0.9 0.005 264);
-  --ring: oklch(0.35 0.15 264);
+  --destructive-foreground: oklch(0.99 0 0);
+  --border: oklch(0.91 0 0);
+  --input: oklch(0.91 0 0);
+  --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.55 0.2 264);
   --chart-2: oklch(0.65 0.18 40);
   --chart-3: oklch(0.45 0.15 300);
   --chart-4: oklch(0.6 0.16 180);
   --chart-5: oklch(0.7 0.14 80);
-  --radius: 0.5rem;
+  --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -41,25 +41,25 @@
 }
 
 .dark {
-  --background: oklch(0.1 0.01 264);
-  --foreground: oklch(0.98 0.002 264);
-  --card: oklch(0.12 0.01 264);
-  --card-foreground: oklch(0.98 0.002 264);
-  --popover: oklch(0.12 0.01 264);
-  --popover-foreground: oklch(0.98 0.002 264);
-  --primary: oklch(0.6 0.18 264);
-  --primary-foreground: oklch(0.1 0.01 264);
-  --secondary: oklch(0.18 0.01 264);
-  --secondary-foreground: oklch(0.98 0.002 264);
-  --muted: oklch(0.18 0.01 264);
-  --muted-foreground: oklch(0.65 0.01 264);
-  --accent: oklch(0.25 0.02 40);
-  --accent-foreground: oklch(0.98 0.002 264);
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.145 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.145 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.985 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.45 0.2 25);
-  --destructive-foreground: oklch(0.98 0.002 264);
-  --border: oklch(0.25 0.01 264);
-  --input: oklch(0.25 0.01 264);
-  --ring: oklch(0.6 0.18 264);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.269 0 0);
+  --input: oklch(0.269 0 0);
+  --ring: oklch(0.439 0 0);
   --chart-1: oklch(0.6 0.22 264);
   --chart-2: oklch(0.7 0.2 40);
   --chart-3: oklch(0.55 0.18 300);
@@ -76,8 +76,8 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-instrument-sans);
-  --font-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-sans: "Inter", "Sora", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SFMono-Regular", "Menlo", "Monaco", "Consolas", monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -137,9 +137,9 @@ input[type="range"]::-webkit-slider-thumb {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: oklch(var(--primary));
+  background: var(--primary);
   cursor: pointer;
-  border: 2px solid oklch(var(--background));
+  border: 2px solid var(--background);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
@@ -147,20 +147,20 @@ input[type="range"]::-moz-range-thumb {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: oklch(var(--primary));
+  background: var(--primary);
   cursor: pointer;
-  border: 2px solid oklch(var(--background));
+  border: 2px solid var(--background);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
 input[type="range"]::-webkit-slider-track {
-  background: oklch(var(--muted));
+  background: var(--muted);
   border-radius: 9999px;
   height: 8px;
 }
 
 input[type="range"]::-moz-range-track {
-  background: oklch(var(--muted));
+  background: var(--muted);
   border-radius: 9999px;
   height: 8px;
 }
@@ -169,4 +169,40 @@ input[type="range"]::-moz-range-track {
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* Remove blue focus ring / outline from canvas and main containers */
+canvas:focus,
+canvas:focus-visible,
+div:focus-visible,
+main:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Remove any browser default outline on the entire app shell */
+*:focus {
+  outline-color: transparent;
+}
+*:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+canvas:focus-visible {
+  outline: none !important;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-foreground);
 }

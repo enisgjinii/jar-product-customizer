@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import Image from "next/image";
 
-import { ChevronUp, X } from "lucide-react";
+import { X } from "lucide-react";
 
 import { MobileBottomNav } from "./mobile-bottom-nav";
 import { SidebarNavigation } from "./sidebar-navigation";
@@ -21,6 +21,7 @@ interface MockupLayoutProps {
   leftPanel?: React.ReactNode;
   backgroundSettings?: BackgroundSettings;
   logoSrc?: string;
+  hideChrome?: boolean;
 }
 
 export function MockupLayout({
@@ -30,29 +31,28 @@ export function MockupLayout({
   leftPanel,
   backgroundSettings,
   logoSrc,
+  hideChrome,
 }: MockupLayoutProps) {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const hasLeftPanel = Boolean(leftPanel);
 
   // Auto-open panel when step changes on mobile
   useEffect(() => {
-    if (leftPanel) {
-      setIsPanelOpen(true);
-    }
+    if (!leftPanel) return;
+    setIsPanelOpen(Boolean(activeStep));
   }, [activeStep, leftPanel]);
 
   const handleStepChange = (id: string) => {
     onStepChange(id);
-    // Open panel when changing steps on mobile
-    if (leftPanel) {
-      setIsPanelOpen(true);
-    }
+    if (!leftPanel) return;
+    setIsPanelOpen(Boolean(id));
   };
 
   const getBackgroundStyle = () => {
     if (!backgroundSettings)
       return {
-        background: "linear-gradient(to bottom, #f9fafb 0%, #e5e7eb 100%)",
+        background:
+          "radial-gradient(ellipse at center, #ffffff 0%, #f8f9fa 40%, #f1f3f5 100%)",
       };
 
     switch (backgroundSettings.type) {
@@ -68,7 +68,8 @@ export function MockupLayout({
         };
       default:
         return {
-          background: "linear-gradient(to bottom, #f9fafb 0%, #e5e7eb 100%)",
+          background:
+            "radial-gradient(ellipse at center, #ffffff 0%, #f8f9fa 40%, #f1f3f5 100%)",
         };
     }
   };
@@ -76,52 +77,59 @@ export function MockupLayout({
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-white">
       {/* Desktop Sidebar */}
-      <SidebarNavigation
-        activeStep={activeStep}
-        onStepChange={onStepChange}
-        logoSrc={logoSrc}
-      />
+      {!hideChrome && (
+        <SidebarNavigation
+          activeStep={activeStep}
+          onStepChange={onStepChange}
+          logoSrc={logoSrc}
+        />
+      )}
 
       {/* Mobile Bottom Navigation - with panel toggle */}
-      <MobileBottomNav
-        activeStep={activeStep}
-        onStepChange={handleStepChange}
-      />
+      {!hideChrome && (
+        <MobileBottomNav
+          activeStep={activeStep}
+          onStepChange={handleStepChange}
+        />
+      )}
 
       <div className="relative flex flex-1 flex-col">
         {/* Mobile Header - Logo centered */}
-        <div className="flex h-11 items-center justify-center border-b border-gray-100 bg-white md:hidden">
-          <Image
-            src={logoSrc ?? "/PackTHC Logo - DARK.png"}
-            alt="PackTHC"
-            width={24}
-            height={24}
-            className="h-5 w-auto object-contain"
-          />
-        </div>
+        {!hideChrome && (
+          <div className="flex h-11 items-center justify-center border-b border-gray-100 bg-white md:hidden">
+            <Image
+              src={logoSrc ?? "/PackTHC Logo - DARK.png"}
+              alt="PackTHC"
+              width={24}
+              height={24}
+              className="h-5 w-auto object-contain"
+            />
+          </div>
+        )}
 
         <div className="relative flex flex-1 overflow-hidden">
           {/* Main 3D Viewer Area */}
           <div
             className={`relative flex flex-1 items-center justify-center overflow-hidden transition-transform duration-500 ease-in-out will-change-transform md:translate-y-0 md:transform-none ${
               isPanelOpen ? "-translate-y-[20vh]" : ""
-            } ${hasLeftPanel ? "md:pl-[18.5rem] lg:pl-[22rem]" : ""}`}
+            } ${hasLeftPanel ? "md:pl-[19rem] lg:pl-[22rem]" : ""}`}
             style={getBackgroundStyle()}
           >
             {children}
           </div>
 
           {/* Desktop Floating Left Panel */}
-          {leftPanel && (
-            <div className="pointer-events-none absolute top-[5.75rem] left-[5.5rem] z-20 hidden h-auto max-h-[calc(100vh-6rem)] w-[18rem] max-w-[calc(100vw-7rem)] flex-col md:flex lg:left-24 lg:w-[20rem] xl:w-[22rem]">
-              <div className="pointer-events-auto h-fit max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border border-black/5 bg-white/95 p-3 shadow-xl shadow-black/5 backdrop-blur-sm lg:p-4">
-                {leftPanel}
+          {leftPanel && !hideChrome && (
+            <div className="pointer-events-none absolute top-3 left-[72px] z-20 hidden h-auto max-h-[calc(100vh-1.5rem)] w-[17.5rem] max-w-[calc(100vw-7rem)] flex-col md:flex lg:w-[20rem] xl:w-[22rem]">
+              <div className="pointer-events-auto flex h-fit max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-[0_4px_24px_rgba(0,0,0,0.06)]">
+                {/* Panel scrollable content */}
+                <div className="flex-1 overflow-y-auto p-4">{leftPanel}</div>
               </div>
             </div>
           )}
 
           {/* Mobile Sliding Panel */}
-          {leftPanel && (
+          {leftPanel && !hideChrome && (
             <>
               {/* Panel */}
               <div

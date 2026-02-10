@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "node scripts/generate-models-json.js && next build",
+    "build": "node scripts/generate-models-json.js && next build --webpack",
     "dev": "next dev",
     "lint": "eslint .",
     "format": "prettier --write .",

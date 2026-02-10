@@ -628,9 +628,10 @@ export const TextureEditor = forwardRef<
 
     return (
       <div
+        suppressHydrationWarning
         style={{
-          width,
-          height,
+          width: `${width}px`,
+          height: `${height}px`,
           overflow: "hidden",
           backgroundColor: "white",
           position: "relative",
