@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import Image from "next/image";
 
+import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 
 import { MobileBottomNav } from "./mobile-bottom-nav";
@@ -22,6 +23,10 @@ interface MockupLayoutProps {
   backgroundSettings?: BackgroundSettings;
   logoSrc?: string;
   hideChrome?: boolean;
+  showCart?: boolean;
+  onAddToCart?: () => void;
+  isAddingToCart?: boolean;
+  cartPrice?: string | null;
 }
 
 export function MockupLayout({
@@ -32,9 +37,23 @@ export function MockupLayout({
   backgroundSettings,
   logoSrc,
   hideChrome,
+  showCart,
+  onAddToCart,
+  isAddingToCart,
+  cartPrice,
 }: MockupLayoutProps) {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const hasLeftPanel = Boolean(leftPanel);
+
+  // Track viewport size so 3D viewer shift only happens on mobile
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    setIsMobile(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
 
   // Auto-open panel when step changes on mobile
   useEffect(() => {
@@ -87,13 +106,22 @@ export function MockupLayout({
         <MobileBottomNav
           activeStep={activeStep}
           onStepChange={handleStepChange}
+          showCart={showCart}
+          onAddToCart={onAddToCart}
+          isAddingToCart={isAddingToCart}
+          cartPrice={cartPrice}
         />
       )}
 
       <div className="relative flex flex-1 flex-col">
         {/* Mobile Header - Logo centered */}
         {!hideChrome && (
-          <div className="flex h-11 items-center justify-center border-b border-gray-100 bg-white md:hidden">
+          <motion.div
+            initial={{ y: -40, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 400, damping: 30 }}
+            className="flex h-11 items-center justify-center border-b border-gray-100 bg-white/95 backdrop-blur-sm md:hidden"
+          >
             <Image
               src={logoSrc ?? "/PackTHC Logo - DARK.png"}
               alt="PackTHC"
@@ -101,67 +129,93 @@ export function MockupLayout({
               height={24}
               className="h-5 w-auto object-contain"
             />
-          </div>
+          </motion.div>
         )}
         <div className="relative flex flex-1 overflow-hidden">
           {/* Main 3D Viewer Area */}
-          <div
-            className={`relative flex flex-1 items-center justify-center overflow-hidden transition-transform duration-500 ease-in-out will-change-transform md:translate-y-0 md:transform-none ${
-              isPanelOpen ? "-translate-y-[20vh]" : ""
-            }`}
+          <motion.div
+            animate={{
+              y: isMobile && isPanelOpen ? "-15vh" : "0vh",
+            }}
+            transition={{ type: "spring", stiffness: 280, damping: 30 }}
+            className="relative flex flex-1 items-center justify-center overflow-hidden will-change-transform"
             style={getBackgroundStyle()}
           >
             {children}
-          </div>
+          </motion.div>
 
           {/* Desktop Floating Left Panel */}
           {leftPanel && !hideChrome && (
-            <div className="pointer-events-none absolute top-20 left-[108px] z-20 hidden h-auto max-h-[calc(100vh-5rem)] w-[260px] max-w-[calc(100vw-7.5rem)] flex-col md:flex">
+            <motion.div
+              initial={{ x: -40, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              transition={{
+                type: "spring",
+                stiffness: 300,
+                damping: 28,
+                delay: 0.1,
+              }}
+              className="pointer-events-none absolute top-20 left-[108px] z-20 hidden h-auto max-h-[calc(100vh-5rem)] w-[260px] max-w-[calc(100vw-7.5rem)] flex-col md:flex"
+            >
               <div className="pointer-events-auto flex h-fit max-h-[calc(100vh-5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-[0_8px_18px_rgba(15,23,42,0.12)] backdrop-blur-sm">
                 {/* Panel scrollable content */}
                 <div className="flex-1 overflow-y-auto p-3 pt-3">
                   {leftPanel}
                 </div>
               </div>
-            </div>
+            </motion.div>
           )}
 
           {/* Mobile Sliding Panel */}
-          {leftPanel && !hideChrome && (
-            <>
-              {/* Panel */}
-              <div
-                className={`fixed inset-x-0 bottom-0 z-50 transform transition-transform duration-300 ease-out md:hidden ${
-                  isPanelOpen ? "translate-y-0" : "translate-y-full"
-                }`}
+          <AnimatePresence>
+            {leftPanel && !hideChrome && isPanelOpen && (
+              <motion.div
+                initial={{ y: "100%" }}
+                animate={{ y: 0 }}
+                exit={{ y: "100%" }}
+                transition={{ type: "spring", stiffness: 350, damping: 32 }}
+                className="fixed inset-x-0 bottom-0 z-50 md:hidden"
               >
                 {/* Handle bar */}
-                <div className="flex items-center justify-center rounded-t-2xl bg-white pt-1.5 pb-1">
-                  <div className="h-1 w-9 rounded-full bg-gray-300" />
+                <div className="flex items-center justify-center rounded-t-2xl bg-white pt-2 pb-1 shadow-[0_-8px_30px_rgba(0,0,0,0.08)]">
+                  <div className="h-1 w-10 rounded-full bg-gray-300" />
                 </div>
 
                 {/* Panel Content */}
-                <div className="max-h-[50vh] overflow-y-auto bg-white px-3 pb-14 sm:max-h-[60vh] sm:pb-16">
+                <div className="max-h-[55vh] overflow-y-auto bg-white px-3 pb-28 sm:max-h-[60vh] sm:pb-20">
                   {/* Header */}
-                  <div className="sticky top-0 z-10 -mx-3 mb-3 flex items-center justify-between border-b border-gray-100 bg-white px-3 py-1.5">
-                    <h3 className="text-xs font-semibold text-gray-900">
+                  <div className="sticky top-0 z-10 -mx-3 mb-3 flex items-center justify-between border-b border-gray-100 bg-white/95 px-3 py-2 backdrop-blur-sm">
+                    <motion.h3
+                      key={activeStep}
+                      initial={{ x: -10, opacity: 0 }}
+                      animate={{ x: 0, opacity: 1 }}
+                      transition={{ duration: 0.2 }}
+                      className="text-xs font-semibold text-gray-900"
+                    >
                       {activeStep.charAt(0).toUpperCase() +
                         activeStep.slice(1).replace("_", " ")}
-                    </h3>
-                    <button
+                    </motion.h3>
+                    <motion.button
+                      whileTap={{ scale: 0.85, rotate: 90 }}
                       onClick={() => setIsPanelOpen(false)}
-                      className="rounded-full p-1 hover:bg-gray-100"
+                      className="rounded-full p-1.5 hover:bg-gray-100"
                     >
                       <X className="h-4 w-4 text-gray-500" />
-                    </button>
+                    </motion.button>
                   </div>
 
                   {/* Content */}
-                  {leftPanel}
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.1, duration: 0.25 }}
+                  >
+                    {leftPanel}
+                  </motion.div>
                 </div>
-              </div>
-            </>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </div>

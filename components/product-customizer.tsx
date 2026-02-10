@@ -42,9 +42,11 @@ import {
   useFrame,
   useThree,
 } from "@react-three/fiber";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Bot,
   Box,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -5559,63 +5561,181 @@ export default function ProductCustomizer() {
     if (!shopifyProduct.title && !shopifyProduct.handle) return null;
 
     return (
-      <div className="border-b border-emerald-200 bg-gradient-to-r from-emerald-50 to-green-50 px-4 py-3">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4">
+      <motion.div
+        initial={{ y: -60, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{
+          type: "spring",
+          stiffness: 300,
+          damping: 28,
+          delay: 0.05,
+        }}
+        className="relative z-[55] border-b border-emerald-200/60 bg-gradient-to-r from-emerald-50 via-green-50 to-emerald-50 px-2 py-2 shadow-sm sm:px-4 sm:py-2.5"
+      >
+        <div className="mx-auto flex max-w-7xl items-center gap-2 sm:gap-3">
           {shopifyProduct.image && (
-            <NextImage
-              src={shopifyProduct.image}
-              alt={shopifyProduct.title || "Product"}
-              width={48}
-              height={48}
-              unoptimized
-              className="h-12 w-12 rounded-lg border border-emerald-200 bg-white object-contain p-1"
-            />
+            <motion.div
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              transition={{
+                type: "spring",
+                stiffness: 400,
+                damping: 20,
+                delay: 0.2,
+              }}
+            >
+              <NextImage
+                src={shopifyProduct.image}
+                alt={shopifyProduct.title || "Product"}
+                width={40}
+                height={40}
+                unoptimized
+                className="h-9 w-9 flex-shrink-0 rounded-xl border border-emerald-200 bg-white object-contain p-0.5 shadow-sm sm:h-11 sm:w-11 sm:p-1"
+              />
+            </motion.div>
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-emerald-900">
-              Customizing: {shopifyProduct.title || shopifyProduct.handle}
+            <p className="truncate text-xs font-semibold text-emerald-900 sm:text-sm">
+              {shopifyProduct.title || shopifyProduct.handle}
             </p>
-            <div className="flex items-center gap-3 text-xs text-emerald-700">
-              {shopifyProduct.sku && <span>SKU: {shopifyProduct.sku}</span>}
+            <div className="flex items-center gap-2 text-[10px] text-emerald-700 sm:gap-3 sm:text-xs">
+              {shopifyProduct.price && (
+                <span className="font-bold text-emerald-800">
+                  ${shopifyProduct.price}
+                </span>
+              )}
               {shopifyProduct.vendor && (
-                <span>By: {shopifyProduct.vendor}</span>
+                <span className="hidden text-emerald-600 sm:inline">
+                  {shopifyProduct.vendor}
+                </span>
               )}
             </div>
           </div>
-          {shopifyProduct.price && (
-            <div className="text-lg font-bold text-emerald-800">
-              ${shopifyProduct.price}
-            </div>
-          )}
-          {shopifyProduct.handle && (
-            <a
-              href={
-                isEmbeddedInShopify ? "#" : `/products/${shopifyProduct.handle}`
-              }
-              onClick={(e) => {
-                if (isEmbeddedInShopify) {
-                  e.preventDefault();
-                  window.parent.postMessage({ type: "goBack" }, "*");
+
+          {/* Desktop Add to Cart in banner */}
+          <motion.button
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{
+              type: "spring",
+              stiffness: 400,
+              damping: 25,
+              delay: 0.3,
+            }}
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={handleAddToCart}
+            disabled={isAddingToCart}
+            className="hidden items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-md transition-colors hover:bg-emerald-800 disabled:opacity-60 sm:flex"
+          >
+            {isAddingToCart ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ShoppingCart className="h-3.5 w-3.5" />
+            )}
+            Add to Cart
+          </motion.button>
+
+          <div className="flex flex-shrink-0 items-center gap-1.5">
+            {shopifyProduct.handle && (
+              <a
+                href={
+                  isEmbeddedInShopify
+                    ? "#"
+                    : `/products/${shopifyProduct.handle}`
                 }
-              }}
-              className="flex items-center gap-2 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-50"
-            >
-              <ChevronLeft className="h-3 w-3" />
-              Back to Product
-            </a>
-          )}
+                onClick={(e) => {
+                  if (isEmbeddedInShopify) {
+                    e.preventDefault();
+                    window.parent.postMessage({ type: "goBack" }, "*");
+                  }
+                }}
+                className="flex items-center gap-1 rounded-lg border border-emerald-300/70 bg-white/80 px-2 py-1.5 text-[10px] font-medium text-emerald-700 transition-colors hover:bg-emerald-50 sm:gap-2 sm:px-3 sm:text-xs"
+              >
+                <ChevronLeft className="h-3 w-3" />
+                <span className="hidden sm:inline">Back</span>
+              </a>
+            )}
+          </div>
         </div>
-      </div>
+      </motion.div>
+    );
+  };
+
+  // Floating Add to Cart Button - always visible when coming from Shopify
+  const FloatingCartButton = () => {
+    if (!shopifyProduct.title && !shopifyProduct.handle) return null;
+
+    return (
+      <motion.div
+        initial={{ y: 80, opacity: 0, scale: 0.8 }}
+        animate={{ y: 0, opacity: 1, scale: 1 }}
+        transition={{ type: "spring", stiffness: 260, damping: 22, delay: 0.5 }}
+        className="fixed right-3 bottom-20 z-[60] md:right-6 md:bottom-6"
+      >
+        <motion.button
+          onClick={handleAddToCart}
+          disabled={isAddingToCart}
+          whileHover={{ scale: 1.07, y: -2 }}
+          whileTap={{ scale: 0.93 }}
+          className="group relative flex items-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-gray-900 via-black to-gray-900 px-5 py-3 text-sm font-bold text-white shadow-2xl shadow-black/40 transition-shadow hover:shadow-black/50 disabled:opacity-60 md:px-6 md:py-3.5 md:text-base"
+        >
+          {/* Shimmer effect */}
+          <div className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition-transform duration-1000 group-hover:translate-x-full" />
+
+          <AnimatePresence mode="wait">
+            {isAddingToCart ? (
+              <motion.div
+                key="spin"
+                initial={{ rotate: 0 }}
+                animate={{ rotate: 360 }}
+                transition={{ duration: 0.6, repeat: Infinity, ease: "linear" }}
+              >
+                <Loader2 className="h-5 w-5" />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="icon"
+                initial={{ scale: 0.5 }}
+                animate={{ scale: 1 }}
+                transition={{ type: "spring", stiffness: 400, damping: 20 }}
+              >
+                <ShoppingCart className="h-5 w-5" />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <span className="relative hidden sm:inline">
+            {isAddingToCart ? "Adding..." : "Add to Cart"}
+          </span>
+          {shopifyProduct.price && (
+            <motion.span
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.7 }}
+              className="relative rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold backdrop-blur-sm"
+            >
+              ${shopifyProduct.price}
+            </motion.span>
+          )}
+        </motion.button>
+      </motion.div>
     );
   };
 
   return (
     <>
+      <ShopifyProductBanner />
+      <FloatingCartButton />
       <MockupLayout
         activeStep={currentStep.id}
         backgroundSettings={backgroundSettings}
         logoSrc={uiLogoSrc}
         hideChrome={isUploadDielineMode}
+        showCart={Boolean(shopifyProduct.title || shopifyProduct.handle)}
+        onAddToCart={handleAddToCart}
+        isAddingToCart={isAddingToCart}
+        cartPrice={shopifyProduct.price}
         onStepChange={(id) => {
           const idx = STEPS.findIndex((s) => s.id === id);
           if (idx !== -1) {
