@@ -1452,15 +1452,15 @@ export const TextureEditor = forwardRef<
               scaleY={1}
             >
               {/* Diamond Cross-Hatch Lines */}
-              <KonvaGroup opacity={watermarkOpacity * 0.5}>
+              <KonvaGroup opacity={1}>
                 {crossHatchLines.map((line, idx) => (
                   <KonvaLine
                     key={`xh-${idx}`}
                     points={line.points}
-                    stroke={placeholderTextColor ?? "#888888"}
-                    strokeWidth={2}
+                    stroke={placeholderTextColor ?? "#999999"}
+                    strokeWidth={Math.max(4, Math.round(width * 0.002))}
                     lineCap="butt"
-                    opacity={0.5}
+                    opacity={0.18}
                   />
                 ))}
               </KonvaGroup>
