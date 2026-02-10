@@ -417,8 +417,8 @@ export const TextureEditor = forwardRef<
         : height * 1.5;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      const stepX = Math.round(rangeW * 0.22);
-      const stepY = Math.round(rangeH * 0.28);
+      const stepX = Math.round(rangeW * 0.18);
+      const stepY = Math.round(rangeH * 0.22);
       let rowIndex = 0;
 
       for (let y = startY; y <= endY; y += Math.max(stepY, 20)) {
@@ -1417,9 +1417,9 @@ export const TextureEditor = forwardRef<
             >
               {/* Subtle Repeating Logo Pattern */}
               {watermarkImage && (
-                <KonvaGroup rotation={-14} opacity={watermarkOpacity * 0.5}>
+                <KonvaGroup rotation={-14} opacity={1}>
                   {watermarkItems.map((pos, idx) => {
-                    const wmSize = Math.round(width * 0.065);
+                    const wmSize = Math.round(width * 0.13);
                     return (
                       <KonvaImage
                         key={`wm-${idx}`}
@@ -1432,7 +1432,7 @@ export const TextureEditor = forwardRef<
                           (watermarkImage.height / watermarkImage.width)
                         }
                         rotation={pos.flipped ? 180 : 0}
-                        opacity={0.26}
+                        opacity={watermarkOpacity * 0.7}
                       />
                     );
                   })}
