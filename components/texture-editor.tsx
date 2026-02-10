@@ -445,26 +445,34 @@ export const TextureEditor = forwardRef<
       const endY = uvBounds ? uvBounds.max[1] * height : height;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      const cellSize = Math.round(Math.max(rangeW, rangeH) * 0.16);
+      // Wide horizontal diamonds: large cellW, smaller cellH
+      const cellW = Math.round(rangeW * 0.35);
+      const cellH = Math.round(rangeH * 0.28);
 
       // Diagonal lines going top-left to bottom-right ( \ )
+      // Slope = cellH / cellW  →  for each cellW horizontal, drop cellH vertical
+      const slope = cellH / cellW;
       for (
         let offset = -(rangeW + rangeH);
         offset <= rangeW + rangeH;
-        offset += cellSize
+        offset += cellW
       ) {
+        const x0 = startX + offset;
+        const x1 = startX + offset + rangeH / slope;
         lines.push({
-          points: [startX + offset, startY, startX + offset + rangeH, endY],
+          points: [x0, startY, x1, endY],
         });
       }
       // Diagonal lines going top-right to bottom-left ( / )
       for (
         let offset = -(rangeW + rangeH);
         offset <= rangeW + rangeH;
-        offset += cellSize
+        offset += cellW
       ) {
+        const x0 = endX - offset;
+        const x1 = endX - offset - rangeH / slope;
         lines.push({
-          points: [endX - offset, startY, endX - offset - rangeH, endY],
+          points: [x0, startY, x1, endY],
         });
       }
       return lines;
@@ -1451,7 +1459,7 @@ export const TextureEditor = forwardRef<
               scaleX={1}
               scaleY={1}
             >
-              {/* Diamond Cross-Hatch Lines */}
+              {/* Diamond Cross-Hatch Lines (behind logos) */}
               <KonvaGroup opacity={1}>
                 {crossHatchLines.map((line, idx) => (
                   <KonvaLine
@@ -1465,7 +1473,7 @@ export const TextureEditor = forwardRef<
                 ))}
               </KonvaGroup>
 
-              {/* Repeating Logo Pattern */}
+              {/* Repeating Logo Pattern (on top of lines) */}
               {watermarkImage && (
                 <KonvaGroup opacity={1}>
                   {watermarkItems.map((pos, idx) => {
@@ -1476,8 +1484,8 @@ export const TextureEditor = forwardRef<
                       <KonvaImage
                         key={`wm-${idx}`}
                         image={watermarkImage}
-                        x={pos.x}
-                        y={pos.y}
+                        x={pos.x - wmSize / 2}
+                        y={pos.y - wmH / 2}
                         width={wmSize}
                         height={wmH}
                         rotation={0}
