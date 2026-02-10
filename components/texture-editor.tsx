@@ -418,8 +418,8 @@ export const TextureEditor = forwardRef<
         : height * 1.5;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      const stepX = Math.round(rangeW * 0.2);
-      const stepY = Math.round(rangeH * 0.25);
+      const stepX = Math.round(rangeW * 0.25);
+      const stepY = Math.round(rangeH * 0.3);
       let rowIndex = 0;
 
       for (let y = startY; y <= endY; y += Math.max(stepY, 20)) {
@@ -428,7 +428,7 @@ export const TextureEditor = forwardRef<
           items.push({
             x: x + (isOddRow ? stepX * 0.5 : 0),
             y,
-            flipped: false,
+            flipped: isOddRow,
           });
         }
         rowIndex++;
@@ -445,7 +445,7 @@ export const TextureEditor = forwardRef<
       const endY = uvBounds ? uvBounds.max[1] * height : height;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      const cellSize = Math.round(Math.max(rangeW, rangeH) * 0.12);
+      const cellSize = Math.round(Math.max(rangeW, rangeH) * 0.16);
 
       // Diagonal lines going top-left to bottom-right ( \ )
       for (
@@ -1457,10 +1457,10 @@ export const TextureEditor = forwardRef<
                   <KonvaLine
                     key={`xh-${idx}`}
                     points={line.points}
-                    stroke={placeholderTextColor ?? "#999999"}
-                    strokeWidth={Math.max(4, Math.round(width * 0.002))}
+                    stroke={placeholderTextColor ?? "#aaaaaa"}
+                    strokeWidth={Math.max(2, Math.round(width * 0.001))}
                     lineCap="butt"
-                    opacity={0.18}
+                    opacity={0.12}
                   />
                 ))}
               </KonvaGroup>
@@ -1469,19 +1469,19 @@ export const TextureEditor = forwardRef<
               {watermarkImage && (
                 <KonvaGroup opacity={1}>
                   {watermarkItems.map((pos, idx) => {
-                    const wmSize = Math.round(width * 0.1);
+                    const wmSize = Math.round(width * 0.08);
                     const wmH =
                       wmSize * (watermarkImage.height / watermarkImage.width);
                     return (
                       <KonvaImage
                         key={`wm-${idx}`}
                         image={watermarkImage}
-                        x={pos.x}
-                        y={pos.y}
+                        x={pos.flipped ? pos.x + wmSize : pos.x}
+                        y={pos.flipped ? pos.y + wmH : pos.y}
                         width={wmSize}
                         height={wmH}
-                        rotation={0}
-                        opacity={watermarkOpacity * 0.6}
+                        rotation={pos.flipped ? 180 : 0}
+                        opacity={0.13}
                       />
                     );
                   })}
@@ -1501,7 +1501,7 @@ export const TextureEditor = forwardRef<
                   fontStyle="bold"
                   align="center"
                   fill={placeholderTextColor ?? "#000000"}
-                  opacity={0.3}
+                  opacity={0.18}
                 />
                 <KonvaText
                   text={placeholderSizeText}
@@ -1514,7 +1514,7 @@ export const TextureEditor = forwardRef<
                   fontStyle="bold"
                   align="center"
                   fill={placeholderTextColor ?? "#000000"}
-                  opacity={0.25}
+                  opacity={0.14}
                 />
               </KonvaGroup>
             </Layer>
