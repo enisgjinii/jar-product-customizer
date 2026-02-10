@@ -4801,9 +4801,15 @@ export default function ProductCustomizer() {
   );
 
   const defaultLayerCenter = useMemo(() => {
-    // Always center layers in the middle of the texture canvas
+    // Center layers in the middle of the UV area (label region)
+    if (uvBounds) {
+      return {
+        x: ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE,
+        y: ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE,
+      };
+    }
     return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 };
-  }, [TEXTURE_SIZE]);
+  }, [TEXTURE_SIZE, uvBounds]);
 
   const defaultImageScale = useMemo(() => {
     if (!uvBounds) return 1;
@@ -4831,15 +4837,15 @@ export default function ProductCustomizer() {
       ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
       : TEXTURE_SIZE * 0.3;
 
-    // Auto-size font to fit ~60% of available width for default text
+    // Auto-size font: fit within ~40% of label height, max 60% of width
     const defaultText = "Your Text";
-    const charWidth = 0.6; // approximate char width as fraction of font size
-    const targetWidth = availableWidth * 0.6;
-    const autoFontSize = Math.min(
-      Math.round(targetWidth / (defaultText.length * charWidth)),
-      Math.round(availableHeight * 0.8),
-      200, // Max font size cap
+    const charWidth = 0.6;
+    const targetWidth = availableWidth * 0.5;
+    const maxFromWidth = Math.round(
+      targetWidth / (defaultText.length * charWidth),
     );
+    const maxFromHeight = Math.round(availableHeight * 0.35);
+    const autoFontSize = Math.min(maxFromWidth, maxFromHeight, 120);
 
     const newLayer: DesignLayer = {
       id,
@@ -7896,7 +7902,7 @@ export default function ProductCustomizer() {
                 </div>
 
                 {/* Floating Bottom Toolbar */}
-                <div className="absolute bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-slate-200 bg-white/95 px-2 py-1.5 shadow-lg backdrop-blur-sm">
+                <div className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-slate-200 bg-white/95 px-2 py-1.5 shadow-lg backdrop-blur-sm sm:bottom-5">
                   {/* Tool Select */}
                   <button
                     className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-white transition-colors"
@@ -7912,7 +7918,7 @@ export default function ProductCustomizer() {
                     <Hand className="h-3.5 w-3.5" />
                   </button>
 
-                  <div className="mx-1.5 h-5 w-px bg-slate-200" />
+                  <div className="mx-1 h-5 w-px bg-slate-200 sm:mx-1.5" />
 
                   {/* Undo / Redo */}
                   <button
@@ -7930,21 +7936,21 @@ export default function ProductCustomizer() {
                     <Redo2 className="h-3.5 w-3.5" />
                   </button>
 
-                  <div className="mx-1.5 h-5 w-px bg-slate-200" />
+                  <div className="mx-1 hidden h-5 w-px bg-slate-200 sm:mx-1.5 sm:block" />
 
-                  {/* Zoom Controls */}
+                  {/* Zoom Controls - hidden on mobile */}
                   <button
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    className="hidden h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:flex"
                     title="Zoom out"
                     onClick={() => toast("Zoom coming soon")}
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
-                  <span className="min-w-[3rem] text-center text-[11px] font-semibold text-slate-600">
+                  <span className="hidden min-w-[3rem] text-center text-[11px] font-semibold text-slate-600 sm:block">
                     100%
                   </span>
                   <button
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    className="hidden h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:flex"
                     title="Zoom in"
                     onClick={() => toast("Zoom coming soon")}
                   >
