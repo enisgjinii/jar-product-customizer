@@ -7702,29 +7702,34 @@ export default function ProductCustomizer() {
             }}
             className="flex flex-col bg-[#e8edf3]"
           >
-            {/* Mobile-only top bar */}
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 sm:hidden">
+            {/* ─── Top Header Bar ─── */}
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 sm:px-4">
               <button
                 type="button"
                 onClick={() => setIsDielineEditorOpen(false)}
-                className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100"
               >
-                <X className="h-4 w-4" />
-                Close
+                <ChevronLeft className="h-4 w-4" />
+                Back to 3D
               </button>
+              <span className="hidden text-xs font-semibold text-slate-500 sm:block">
+                Dieline Editor
+              </span>
               <button
                 type="button"
                 onClick={handleAddImageRequest}
-                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 sm:hidden"
               >
                 <Upload className="h-3.5 w-3.5" />
                 Upload
               </button>
+              {/* Desktop placeholder for layout balance */}
+              <div className="hidden w-[88px] sm:block" />
             </div>
             {/* ─── Body: sidebar + canvas ─── */}
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 sm:flex-row sm:gap-3 sm:p-3">
               {/* ─── Editor Left Sidebar ─── */}
-              <div className="flex h-auto max-h-[46vh] min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] sm:h-full sm:max-h-none sm:flex-row">
+              <div className="flex h-auto max-h-[46vh] min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] sm:max-h-full sm:flex-row">
                 {/* Icon rail */}
                 <div className="flex w-full shrink-0 flex-row items-center gap-1 border-b border-slate-200 bg-white p-2 sm:w-[60px] sm:flex-col sm:items-center sm:border-r sm:border-b-0 sm:p-0 sm:pt-2">
                   {[
@@ -7752,10 +7757,10 @@ export default function ProductCustomizer() {
                 </div>
 
                 {/* Content panel */}
-                <div className="flex h-full min-h-0 w-full flex-1 flex-col bg-white sm:w-[clamp(204px,22vw,268px)] sm:flex-none">
+                <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-white sm:w-[clamp(204px,22vw,268px)] sm:flex-none">
                   {/* ── Uploads Tab ── */}
                   {editorSidebarTab === "uploads" && (
-                    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                       <Input
                         id="editor-image-upload-main"
                         type="file"
