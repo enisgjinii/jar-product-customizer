@@ -7722,11 +7722,11 @@ export default function ProductCustomizer() {
               </button>
             </div>
             {/* ─── Body: sidebar + canvas ─── */}
-            <div className="flex flex-1 gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3">
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 sm:flex-row sm:gap-3 sm:p-3">
               {/* ─── Editor Left Sidebar ─── */}
-              <div className="hidden h-full shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] sm:flex">
+              <div className="flex h-auto max-h-[46vh] min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] sm:h-full sm:max-h-none sm:flex-row">
                 {/* Icon rail */}
-                <div className="flex w-[60px] flex-col items-center gap-1 border-r border-slate-200 bg-white pt-2">
+                <div className="flex w-full shrink-0 flex-row items-center gap-1 border-b border-slate-200 bg-white p-2 sm:w-[60px] sm:flex-col sm:items-center sm:border-r sm:border-b-0 sm:p-0 sm:pt-2">
                   {[
                     { id: "uploads" as const, icon: Upload, label: "Uploads" },
                     { id: "elements" as const, icon: Type, label: "Elements" },
@@ -7739,20 +7739,20 @@ export default function ProductCustomizer() {
                     <button
                       key={tab.id}
                       onClick={() => setEditorSidebarTab(tab.id)}
-                      className={`flex w-[52px] flex-col items-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-medium transition-colors ${
+                      className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-medium transition-colors sm:w-[52px] sm:flex-none sm:flex-col sm:gap-0.5 sm:px-1 ${
                         editorSidebarTab === tab.id
                           ? "bg-slate-900 text-white"
                           : "text-slate-400 hover:bg-slate-50 hover:text-slate-700"
                       }`}
                     >
-                      <tab.icon className="h-5 w-5" />
+                      <tab.icon className="h-4 w-4 sm:h-5 sm:w-5" />
                       {tab.label}
                     </button>
                   ))}
                 </div>
 
                 {/* Content panel */}
-                <div className="flex h-full min-h-0 w-[204px] flex-col bg-white">
+                <div className="flex h-full min-h-0 w-full flex-1 flex-col bg-white sm:w-[clamp(204px,22vw,268px)] sm:flex-none">
                   {/* ── Uploads Tab ── */}
                   {editorSidebarTab === "uploads" && (
                     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -7801,7 +7801,7 @@ export default function ProductCustomizer() {
                             </p>
                           </div>
                         ) : (
-                          <div className="grid grid-cols-2 gap-2">
+                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-2">
                             {layers
                               .filter((l) => l.type === "image")
                               .map((layer) => (
@@ -7879,7 +7879,7 @@ export default function ProductCustomizer() {
               <div
                 ref={dielineCanvasContainerRef}
                 onWheel={handleDielineCanvasWheel}
-                className="relative flex flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-2 lg:px-4"
+                className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-2 lg:px-4"
                 style={{
                   backgroundColor: "#f1f5f9",
                   backgroundImage:
