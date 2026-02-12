@@ -3830,27 +3830,43 @@ export default function ProductCustomizer() {
           icon: "ℹ️",
         });
       }
-    } else if (videoFormat === "avi" || videoFormat === "gif") {
-      toast(`${videoFormat.toUpperCase()} not supported directly, using WebM`, {
+    } else if (videoFormat === "gif") {
+      toast("GIF export uses WebM capture — convert with an online tool", {
         icon: "ℹ️",
       });
     }
 
     // Final fallback check
     if (!MediaRecorder.isTypeSupported(mimeType)) {
-      mimeType = "video/webm"; // Standard fallback
+      mimeType = "video/webm";
       extension = "webm";
     }
 
+    // Start animation first, then wait a beat for R3F to switch to "always" frameloop
     setActiveAnimation(preset);
     setIsRecording(true);
-    toast.loading(`Recording ${preset} animation...`, { id: "video-export" });
+
+    // Give the renderer 3 frames to stabilize before capture begins
+    await new Promise<void>((resolve) => {
+      let frames = 0;
+      const tick = () => {
+        frames++;
+        if (frames >= 3) return resolve();
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+
+    toast.loading(
+      `Recording ${VIDEO_PRESETS.find((p) => p.id === presetId)?.name || preset}…`,
+      { id: "video-export" },
+    );
 
     try {
       const stream = canvas.captureStream(60);
       const mediaRecorder = new MediaRecorder(stream, {
         mimeType,
-        videoBitsPerSecond: 8000000, // 8 Mbps
+        videoBitsPerSecond: 8_000_000,
       });
       const chunks: Blob[] = [];
 
@@ -3863,23 +3879,30 @@ export default function ProductCustomizer() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `packthc-export-${preset}-${Date.now()}.${extension}`;
+        a.download = `packthc-${preset}-${Date.now()}.${extension}`;
         a.click();
         URL.revokeObjectURL(url);
 
         setActiveAnimation("none");
         setIsRecording(false);
-        toast.success("Video export complete!", { id: "video-export" });
+        toast.success("Video exported!", { id: "video-export" });
       };
 
-      mediaRecorder.start();
+      mediaRecorder.onerror = () => {
+        setActiveAnimation("none");
+        setIsRecording(false);
+        toast.error("Recording failed.", { id: "video-export" });
+      };
 
-      // Allow slight buffer
+      mediaRecorder.start(100); // Collect data every 100ms for smoother capture
+
       setTimeout(() => {
         if (mediaRecorder.state === "recording") {
           mediaRecorder.stop();
         }
-      }, duration + 100);
+        // Stop the stream tracks
+        stream.getTracks().forEach((t) => t.stop());
+      }, duration + 200);
     } catch (err) {
       console.error("Video export failed:", err);
       toast.error("Video export failed. Browser may not support it.", {
@@ -3943,9 +3966,9 @@ export default function ProductCustomizer() {
   const [exportResolution, setExportResolution] = useState<"1k" | "2k" | "4k">(
     "4k",
   );
-  const [videoFormat, setVideoFormat] = useState<
-    "webm" | "mp4" | "gif" | "avi"
-  >("webm");
+  const [videoFormat, setVideoFormat] = useState<"webm" | "mp4" | "gif">(
+    "webm",
+  );
   const [exportQuality, setExportQuality] = useState(90);
   const [videoPresetTab, setVideoPresetTab] = useState<"basic" | "advanced">(
     "basic",
@@ -5426,7 +5449,12 @@ export default function ProductCustomizer() {
 
   const handleExportImage = async () => {
     const canvas = getMainViewerCanvas();
-    if (!canvas) return;
+    if (!canvas) {
+      toast.error("Could not find the 3D canvas to export.");
+      return;
+    }
+
+    toast.loading("Preparing export…", { id: "img-export" });
 
     const nextFrame = () =>
       new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -5450,26 +5478,52 @@ export default function ProductCustomizer() {
     // Allow React + R3F a couple frames to render updates
     await nextFrame();
     await nextFrame();
+    await nextFrame();
 
-    const link = document.createElement("a");
-    link.download = `custom-design-${Date.now()}.${exportFormat}`;
     const mimeType =
       exportFormat === "jpg"
         ? "image/jpeg"
         : exportFormat === "webp"
           ? "image/webp"
           : "image/png";
-    // Map resolution to quality roughly if applicable, but mostly just standard
-    link.href = canvas.toDataURL(
-      mimeType,
-      exportFormat === "png" ? undefined : 0.95,
-    );
-    link.click();
+    const quality = exportFormat === "png" ? undefined : 0.95;
+
+    // Map resolution setting to target pixel width
+    const resMap: Record<string, number> = {
+      "1k": 1024,
+      "2k": 2048,
+      "4k": 4096,
+    };
+    const targetWidth = resMap[exportResolution] || 4096;
+
+    try {
+      // Up-scale to target resolution via offscreen canvas
+      const offscreen = document.createElement("canvas");
+      const aspect = canvas.height / canvas.width;
+      offscreen.width = targetWidth;
+      offscreen.height = Math.round(targetWidth * aspect);
+      const ctx = offscreen.getContext("2d");
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(canvas, 0, 0, offscreen.width, offscreen.height);
+      }
+
+      const link = document.createElement("a");
+      link.download = `custom-design-${exportResolution}-${Date.now()}.${exportFormat}`;
+      link.href = (ctx ? offscreen : canvas).toDataURL(mimeType, quality);
+      link.click();
+      toast.success(`${exportResolution.toUpperCase()} image exported!`, {
+        id: "img-export",
+      });
+    } catch (err) {
+      console.error("Image export failed:", err);
+      toast.error("Image export failed.", { id: "img-export" });
+    }
 
     // Restore
     if (dielineTexture) setTextureCanvas(prevTexture);
     if (prevSelected) setSelectedLayerId(prevSelected);
-    toast.success("4K Image Exported");
   };
 
   // AI Image Generation Handlers
@@ -7467,19 +7521,19 @@ export default function ProductCustomizer() {
             )}
 
             {/* EXPORT STEP */}
-            {/* EXPORT STEP */}
             {currentStep.id === "export" && (
-              <div className="space-y-6">
-                <div className="text-center">
-                  <h3 className="text-sm font-semibold text-gray-900">
-                    Export & Share
-                  </h3>
-                  <p className="text-muted-foreground text-xs">
-                    High-quality renders and animations
-                  </p>
-                </div>
+              <div className="space-y-4">
+                {/* Recording indicator */}
+                {isRecording && (
+                  <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+                    <span className="text-xs font-semibold text-red-700">
+                      Recording in progress…
+                    </span>
+                  </div>
+                )}
 
-                {/* Image Export */}
+                {/* ── Image Export ── */}
                 <div className="space-y-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
                   <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
                     <ImageIcon className="h-4 w-4 text-gray-700" />
@@ -7511,19 +7565,21 @@ export default function ProductCustomizer() {
                     </div>
                     <div className="space-y-1">
                       <label className="text-[10px] font-medium text-gray-500">
-                        Quality
+                        Resolution
                       </label>
                       <Select
                         value={exportResolution}
-                        onValueChange={(v) => setExportResolution(v as any)}
+                        onValueChange={(v) =>
+                          setExportResolution(v as "1k" | "2k" | "4k")
+                        }
                       >
                         <SelectTrigger className="h-8 w-full text-xs">
-                          <SelectValue placeholder="Quality" />
+                          <SelectValue placeholder="Resolution" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="1k">1K (Standard)</SelectItem>
-                          <SelectItem value="2k">2K (High)</SelectItem>
-                          <SelectItem value="4k">4K (Ultra)</SelectItem>
+                          <SelectItem value="1k">1K (1024px)</SelectItem>
+                          <SelectItem value="2k">2K (2048px)</SelectItem>
+                          <SelectItem value="4k">4K (4096px)</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -7531,6 +7587,7 @@ export default function ProductCustomizer() {
 
                   <Button
                     onClick={handleExportImage}
+                    disabled={isRecording}
                     className="w-full rounded-lg bg-gray-900 text-xs font-medium text-white hover:bg-gray-800"
                   >
                     <Download className="mr-2 h-3.5 w-3.5" />
@@ -7538,7 +7595,7 @@ export default function ProductCustomizer() {
                   </Button>
                 </div>
 
-                {/* Video Export */}
+                {/* ── Video / Animations ── */}
                 <div className="space-y-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
                   <div className="flex items-center justify-between border-b border-gray-100 pb-2">
                     <div className="flex items-center gap-2">
@@ -7550,7 +7607,9 @@ export default function ProductCustomizer() {
                     <div className="w-[90px]">
                       <Select
                         value={videoFormat}
-                        onValueChange={(v) => setVideoFormat(v as any)}
+                        onValueChange={(v) =>
+                          setVideoFormat(v as "webm" | "mp4" | "gif")
+                        }
                       >
                         <SelectTrigger className="h-7 px-2 text-[10px]">
                           <SelectValue placeholder="Format" />
@@ -7558,7 +7617,6 @@ export default function ProductCustomizer() {
                         <SelectContent>
                           <SelectItem value="webm">WebM</SelectItem>
                           <SelectItem value="mp4">MP4</SelectItem>
-                          <SelectItem value="avi">AVI</SelectItem>
                           <SelectItem value="gif">GIF</SelectItem>
                         </SelectContent>
                       </Select>
@@ -7574,8 +7632,9 @@ export default function ProductCustomizer() {
                         <div className="flex items-center gap-3">
                           <button
                             onClick={() => handlePreviewVideo(preset.id)}
-                            className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm transition-all hover:scale-110 hover:bg-gray-900 hover:text-white"
-                            title="Preview"
+                            disabled={isRecording}
+                            className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm transition-all hover:scale-110 hover:bg-gray-900 hover:text-white disabled:opacity-40 disabled:hover:scale-100 disabled:hover:bg-white disabled:hover:text-gray-400"
+                            title="Preview animation"
                           >
                             <Play className="h-3.5 w-3.5 fill-current" />
                           </button>
@@ -7583,8 +7642,8 @@ export default function ProductCustomizer() {
                             <p className="text-xs font-medium text-gray-700 group-hover:text-gray-900">
                               {preset.name}
                             </p>
-                            <p className="text-muted-foreground text-[10px]">
-                              {preset.duration}s • {videoFormat.toUpperCase()}
+                            <p className="text-[10px] text-gray-400">
+                              {preset.duration}s
                             </p>
                           </div>
                         </div>
@@ -7592,9 +7651,10 @@ export default function ProductCustomizer() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-8 w-8 rounded-full p-0 text-gray-400 hover:bg-white hover:text-gray-700 hover:shadow-sm"
+                          className="h-8 w-8 rounded-full p-0 text-gray-400 hover:bg-white hover:text-gray-700 hover:shadow-sm disabled:opacity-40"
                           onClick={() => handleExportVideo(preset.id)}
-                          title="Download"
+                          disabled={isRecording}
+                          title={`Download as ${videoFormat.toUpperCase()}`}
                         >
                           <Download className="h-4 w-4" />
                         </Button>
@@ -7603,9 +7663,10 @@ export default function ProductCustomizer() {
                   </div>
                 </div>
 
+                {/* ── Add to Cart ── */}
                 <Button
                   onClick={handleAddToCart}
-                  disabled={isAddingToCart}
+                  disabled={isAddingToCart || isRecording}
                   className="h-12 w-full rounded-xl bg-black text-sm font-semibold text-white shadow-lg shadow-gray-200 transition-all hover:scale-[1.02] hover:bg-gray-900"
                 >
                   {isAddingToCart ? (
@@ -7616,45 +7677,44 @@ export default function ProductCustomizer() {
                   Add to Cart
                 </Button>
 
-                {/* Dieline Preview Trigger */}
+                {/* ── Dieline Preview ── */}
                 <button
                   type="button"
                   onClick={() => setIsDielinePreviewOpen(!isDielinePreviewOpen)}
-                  className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 transition-all ${isDielinePreviewOpen ? "bg-primary/10 border-primary/50 ring-primary/20 ring-1" : "border-border/60 bg-muted/20 hover:bg-muted/35 hover:border-primary/40"}`}
+                  className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 transition-all ${isDielinePreviewOpen ? "border-gray-300 bg-gray-50 ring-1 ring-gray-200" : "border-gray-200 bg-white hover:bg-gray-50"}`}
                 >
                   <div
-                    className={`flex h-8 w-8 items-center justify-center rounded-lg ${isDielinePreviewOpen ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary"}`}
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg ${isDielinePreviewOpen ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-500"}`}
                   >
                     <Layers className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1 text-left">
-                    <p className="text-xs font-semibold">Dieline Preview</p>
-                    <p className="text-muted-foreground truncate text-[10px]">
-                      View trim/bleed lines
+                    <p className="text-xs font-semibold text-gray-800">
+                      Dieline Preview
+                    </p>
+                    <p className="truncate text-[10px] text-gray-400">
+                      View trim / bleed lines
                     </p>
                   </div>
                   <ChevronRight
-                    className={`text-muted-foreground h-4 w-4 transition-transform ${isDielinePreviewOpen ? "rotate-90" : ""}`}
+                    className={`h-4 w-4 text-gray-400 transition-transform ${isDielinePreviewOpen ? "rotate-90" : ""}`}
                   />
                 </button>
 
-                {/* Inline Dieline Preview */}
                 {isDielinePreviewOpen && (
-                  <div className="border-border/50 bg-secondary/20 animate-in fade-in slide-in-from-top-2 mt-2 space-y-3 rounded-xl border p-3 duration-200">
+                  <div className="mt-1 space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
                     <div className="flex items-center justify-between">
-                      <p className="text-muted-foreground text-[10px] font-bold tracking-wider uppercase">
+                      <p className="text-[10px] font-bold tracking-wider text-gray-400 uppercase">
                         Preview
                       </p>
-                      <div className="flex gap-2">
-                        <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[9px]">
-                          {modelDims
-                            ? `${modelDims.x.toFixed(1)}×${modelDims.y.toFixed(1)}`
-                            : "—"}
-                        </span>
-                      </div>
+                      <span className="rounded bg-white px-1.5 py-0.5 text-[9px] font-medium text-gray-500">
+                        {modelDims
+                          ? `${modelDims.x.toFixed(1)} × ${modelDims.y.toFixed(1)}`
+                          : "—"}
+                      </span>
                     </div>
 
-                    <div className="border-border relative aspect-square w-full overflow-hidden rounded-lg border bg-white">
+                    <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-gray-200 bg-white">
                       {dielinePreviewUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -7663,10 +7723,10 @@ export default function ProductCustomizer() {
                           className="h-full w-full object-contain"
                         />
                       ) : (
-                        <div className="flex h-full flex-col items-center justify-center p-4 text-center">
-                          <Loader2 className="text-muted-foreground mb-2 h-4 w-4 animate-spin" />
-                          <p className="text-muted-foreground text-[10px]">
-                            Generating...
+                        <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center">
+                          <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                          <p className="text-[10px] text-gray-400">
+                            Generating…
                           </p>
                         </div>
                       )}
@@ -8218,7 +8278,7 @@ export default function ProductCustomizer() {
                 shadows={enableBvh || isRecording ? "soft" : false}
                 flat
                 gl={{
-                  preserveDrawingBuffer: isRecording,
+                  preserveDrawingBuffer: true,
                   powerPreference: "high-performance",
                   antialias: true,
                   precision: "highp",
@@ -8673,19 +8733,21 @@ export default function ProductCustomizer() {
                         </div>
                         <div>
                           <label className="text-muted-foreground mb-1 block text-xs">
-                            Quality
+                            Resolution
                           </label>
                           <Select
                             value={exportResolution}
-                            onValueChange={(v) => setExportResolution(v as any)}
+                            onValueChange={(v) =>
+                              setExportResolution(v as "1k" | "2k" | "4k")
+                            }
                           >
                             <SelectTrigger className="bg-background h-8 w-full text-xs">
-                              <SelectValue placeholder="Quality" />
+                              <SelectValue placeholder="Resolution" />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="1k">1K (Standard)</SelectItem>
-                              <SelectItem value="2k">2K (High)</SelectItem>
-                              <SelectItem value="4k">4K (Ultra)</SelectItem>
+                              <SelectItem value="1k">1K (1024px)</SelectItem>
+                              <SelectItem value="2k">2K (2048px)</SelectItem>
+                              <SelectItem value="4k">4K (4096px)</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
@@ -8712,7 +8774,9 @@ export default function ProductCustomizer() {
                         <div className="w-[90px]">
                           <Select
                             value={videoFormat}
-                            onValueChange={(v) => setVideoFormat(v as any)}
+                            onValueChange={(v) =>
+                              setVideoFormat(v as "webm" | "mp4" | "gif")
+                            }
                           >
                             <SelectTrigger className="bg-background h-7 px-2 text-[10px]">
                               <SelectValue placeholder="Format" />
@@ -8720,7 +8784,6 @@ export default function ProductCustomizer() {
                             <SelectContent>
                               <SelectItem value="webm">WebM</SelectItem>
                               <SelectItem value="mp4">MP4</SelectItem>
-                              <SelectItem value="avi">AVI</SelectItem>
                               <SelectItem value="gif">GIF</SelectItem>
                             </SelectContent>
                           </Select>
