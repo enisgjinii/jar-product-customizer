@@ -190,9 +190,9 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
       (typeof hardwareConcurrency === "number" && hardwareConcurrency <= 4)
     ) {
       return {
-        mainDpr: Math.min(1, dpr),
-        maxMainDpr: 1.2,
-        previewDpr: 0.85,
+        mainDpr: Math.min(0.85, dpr),
+        maxMainDpr: 1,
+        previewDpr: 0.7,
         preloadCount: 1,
         enableBvh: false,
       };
@@ -203,18 +203,18 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
       (typeof hardwareConcurrency === "number" && hardwareConcurrency <= 8)
     ) {
       return {
-        mainDpr: Math.min(1.3, dpr),
-        maxMainDpr: 1.7,
-        previewDpr: 1,
+        mainDpr: Math.min(1, dpr),
+        maxMainDpr: 1.4,
+        previewDpr: 0.85,
         preloadCount: 2,
-        enableBvh: true,
+        enableBvh: false,
       };
     }
 
     return {
-      mainDpr: Math.min(1.6, dpr),
-      maxMainDpr: 2.2,
-      previewDpr: 1.2,
+      mainDpr: Math.min(1.2, dpr),
+      maxMainDpr: 1.8,
+      previewDpr: 1,
       preloadCount: 3,
       enableBvh: true,
     };
@@ -818,14 +818,14 @@ function Model({
   const configureCanvasTextureSampling = useCallback(
     (texture: THREE.Texture) => {
       texture.flipY = false;
-      texture.generateMipmaps = true;
-      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.generateMipmaps = false;
+      texture.minFilter = THREE.LinearFilter;
       texture.magFilter = THREE.LinearFilter;
-      texture.anisotropy = maxSupportedAnisotropy;
+      texture.anisotropy = 1;
       texture.wrapS = THREE.ClampToEdgeWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
     },
-    [maxSupportedAnisotropy],
+    [],
   );
   const getMeshColorHex = useCallback((mesh: THREE.Mesh) => {
     const extractColor = (material: any) =>
@@ -2768,8 +2768,12 @@ function Scene({
     };
   }, [captureCurrentPose, onCameraPoseChange, modelUrl]);
 
+  const cameraPoseThrottleRef = useRef(0);
   useFrame(() => {
     if (!onCameraPoseChange) return;
+    const now = performance.now();
+    if (now - cameraPoseThrottleRef.current < 100) return;
+    cameraPoseThrottleRef.current = now;
     const pose = captureCurrentPose();
     if (!pose) return;
 
@@ -2822,8 +2826,8 @@ function Scene({
         position={[3.5, 5.2, 5]}
         intensity={isPreviewQuality ? 0.5 : 0.72}
         castShadow={!isPreviewQuality}
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
         shadow-normalBias={0.02}
       />
       <directionalLight
@@ -2836,11 +2840,12 @@ function Scene({
           <Environment preset="studio" background={false} />
           <ContactShadows
             position={[0, -1.15 + modelYOffset, 0]}
-            opacity={0.35}
+            opacity={0.3}
             scale={6}
-            blur={2.4}
+            blur={2}
             far={2.6}
-            resolution={512}
+            resolution={256}
+            frames={1}
           />
         </>
       )}
@@ -8132,7 +8137,7 @@ export default function ProductCustomizer() {
                 }}
                 dpr={renderDpr}
                 frameloop={isRecording || autoRotate ? "always" : "demand"}
-                performance={{ min: 0.55, max: 1, debounce: 180 }}
+                performance={{ min: 0.4, max: 1, debounce: 200 }}
                 onCreated={({ gl }) => {
                   mainViewerCanvasRef.current = gl.domElement;
                   gl.domElement.dataset.viewerRole = "main";

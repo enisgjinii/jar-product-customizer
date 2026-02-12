@@ -551,7 +551,7 @@ export const TextureEditor = forwardRef<
         const run = () => {
           exportRafRef.current = null;
           const now = performance.now();
-          const minInterval = forceNextExportRef.current ? 0 : 50;
+          const minInterval = forceNextExportRef.current ? 0 : 80;
           const elapsed = now - lastExportAtRef.current;
 
           if (elapsed < minInterval) {
