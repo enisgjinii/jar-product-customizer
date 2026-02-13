@@ -460,21 +460,6 @@ const preloadWithRetry = (url: string) => {
   }
 };
 
-// Preload common models only on devices that can afford it
-if (typeof window !== "undefined") {
-  const initialProfile = detectDeviceRenderProfile();
-  if (initialProfile.tier !== "ultra-low") {
-    // Defer preloading slightly so render isn't blocked on low-end devices
-    const preloadDelay = initialProfile.tier === "low" ? 2000 : 500;
-    setTimeout(() => {
-      preloadWithRetry("/models/30%20DRAM%20GLB/30%20DRAM%20CLEAR.glb");
-      if (initialProfile.preloadCount >= 2) {
-        preloadWithRetry("/models/13%20DRAM%20GLB/13%20DRAM%20CLEAR.glb");
-      }
-    }, preloadDelay);
-  }
-}
-
 const FONT_FAMILIES = [
   "Poppins, sans-serif",
   "Inter, sans-serif",
@@ -3787,6 +3772,7 @@ export default function ProductCustomizer() {
   const [capTexturePreviewUrl, setCapTexturePreviewUrl] = useState<
     string | null
   >(null);
+  const capTexturePreviewObjectUrlRef = useRef<string | null>(null);
   const [capShowWatermarkOverlay, setCapShowWatermarkOverlay] = useState(true);
   const [layerPlacementMode, setLayerPlacementMode] = useState<
     "ask" | "main" | "cap"
@@ -3816,6 +3802,31 @@ export default function ProductCustomizer() {
     isGlobalMaterialOverrideActive,
     customization.color,
   ]);
+  const revokeCapTexturePreviewUrl = useCallback((url: string | null) => {
+    if (!url || !url.startsWith("blob:")) return;
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  }, []);
+  const scheduleIdleTask = useCallback((task: () => void, timeout = 1200) => {
+    const win = window as Window & {
+      requestIdleCallback?: (
+        callback: () => void,
+        options?: { timeout?: number },
+      ) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === "function") {
+      const id = win.requestIdleCallback(task, { timeout });
+      return () => win.cancelIdleCallback?.(id);
+    }
+
+    const id = window.setTimeout(task, 0);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const targetEffectiveColor = useMemo(() => {
     if (!targetMeshInfo?.id) return targetMeshInfo?.color;
@@ -4613,6 +4624,7 @@ export default function ProductCustomizer() {
     [allModelsWithCategory, modelUrl],
   );
   const isCapDisabled = Boolean(activeModelConfig?.disableCap);
+  const activePrintAreaMeshName = activeModelConfig?.printAreaMeshName;
 
   useEffect(() => {
     if (
@@ -4648,16 +4660,30 @@ export default function ProductCustomizer() {
   useEffect(() => {
     if (displayModels.length === 0) return;
     if (modelPreloadCount <= 0) return;
+    if (deviceTier === "ultra-low") return;
     const modelsToPreload = displayModels.slice(0, modelPreloadCount);
-    modelsToPreload.forEach((model) => {
-      if (preloadedModelUrlsRef.current.has(model.path)) return;
-      preloadedModelUrlsRef.current.add(model.path);
-      preloadWithRetry(model.path);
-    });
-  }, [displayModels, modelPreloadCount]);
+    let cancelled = false;
+    const cancelIdle = scheduleIdleTask(
+      () => {
+        if (cancelled) return;
+        modelsToPreload.forEach((model) => {
+          if (preloadedModelUrlsRef.current.has(model.path)) return;
+          preloadedModelUrlsRef.current.add(model.path);
+          preloadWithRetry(model.path);
+        });
+      },
+      deviceTier === "low" ? 2600 : 1200,
+    );
+
+    return () => {
+      cancelled = true;
+      cancelIdle();
+    };
+  }, [displayModels, modelPreloadCount, deviceTier, scheduleIdleTask]);
 
   // Preload adjacent models when current model changes (smart prefetching)
   useEffect(() => {
+    if (deviceTier === "ultra-low" || deviceTier === "low") return;
     const currentIndex = displayModels.findIndex((m) => m.path === modelUrl);
     if (currentIndex === -1) return;
 
@@ -4669,14 +4695,29 @@ export default function ProductCustomizer() {
       .flat()
       .filter((i) => i >= 0 && i < displayModels.length);
 
-    adjacentIndices.forEach((index) => {
-      const model = displayModels[index];
-      if (!model) return;
-      if (preloadedModelUrlsRef.current.has(model.path)) return;
-      preloadedModelUrlsRef.current.add(model.path);
-      preloadWithRetry(model.path);
-    });
-  }, [modelUrl, displayModels, modelPreloadCount]);
+    let cancelled = false;
+    const cancelIdle = scheduleIdleTask(() => {
+      if (cancelled) return;
+      adjacentIndices.forEach((index) => {
+        const model = displayModels[index];
+        if (!model) return;
+        if (preloadedModelUrlsRef.current.has(model.path)) return;
+        preloadedModelUrlsRef.current.add(model.path);
+        preloadWithRetry(model.path);
+      });
+    }, 1800);
+
+    return () => {
+      cancelled = true;
+      cancelIdle();
+    };
+  }, [
+    modelUrl,
+    displayModels,
+    modelPreloadCount,
+    deviceTier,
+    scheduleIdleTask,
+  ]);
 
   useEffect(() => {
     setMeshList([]);
@@ -4832,7 +4873,6 @@ export default function ProductCustomizer() {
     setSelectedCapLayerId(textLayer.id);
     if (fallbackCanvas) {
       setCapTextureCanvas(fallbackCanvas);
-      setCapTexturePreviewUrl(fallbackCanvas.toDataURL("image/png"));
     }
   }, [
     hasCap,
@@ -4866,11 +4906,6 @@ export default function ProductCustomizer() {
         layers: capLayers.length,
       });
       setCapTextureCanvas(canvas);
-      try {
-        setCapTexturePreviewUrl(canvas.toDataURL("image/png"));
-      } catch {
-        setCapTexturePreviewUrl(null);
-      }
     };
 
     render();
@@ -4880,17 +4915,63 @@ export default function ProductCustomizer() {
     };
   }, [hasCap, capLayers, renderCapLayersToCanvas]);
 
+  const shouldGenerateCapTexturePreview =
+    hasCap && currentStep.id === "upload" && isDielineEditorOpen;
+
   useEffect(() => {
-    if (!capTextureCanvas) {
-      if (capTexturePreviewUrl) setCapTexturePreviewUrl(null);
+    if (!shouldGenerateCapTexturePreview || !capTextureCanvas) {
+      revokeCapTexturePreviewUrl(capTexturePreviewObjectUrlRef.current);
+      capTexturePreviewObjectUrlRef.current = null;
+      setCapTexturePreviewUrl((prev) => (prev === null ? prev : null));
       return;
     }
-    try {
-      setCapTexturePreviewUrl(capTextureCanvas.toDataURL("image/png"));
-    } catch {
-      setCapTexturePreviewUrl(null);
+
+    let cancelled = false;
+    const previousUrl = capTexturePreviewObjectUrlRef.current;
+
+    const commitPreviewUrl = (nextUrl: string | null) => {
+      if (cancelled) {
+        revokeCapTexturePreviewUrl(nextUrl);
+        return;
+      }
+      capTexturePreviewObjectUrlRef.current = nextUrl;
+      setCapTexturePreviewUrl(nextUrl);
+      if (previousUrl && previousUrl !== nextUrl) {
+        revokeCapTexturePreviewUrl(previousUrl);
+      }
+    };
+
+    if (typeof capTextureCanvas.toBlob === "function") {
+      capTextureCanvas.toBlob((blob) => {
+        if (!blob) {
+          commitPreviewUrl(null);
+          return;
+        }
+        commitPreviewUrl(URL.createObjectURL(blob));
+      }, "image/png");
+    } else {
+      try {
+        commitPreviewUrl(capTextureCanvas.toDataURL("image/png"));
+      } catch {
+        commitPreviewUrl(null);
+      }
     }
-  }, [capTextureCanvas, capTexturePreviewUrl]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    capTextureCanvas,
+    shouldGenerateCapTexturePreview,
+    revokeCapTexturePreviewUrl,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      revokeCapTexturePreviewUrl(capTexturePreviewObjectUrlRef.current);
+      capTexturePreviewObjectUrlRef.current = null;
+    };
+  }, [revokeCapTexturePreviewUrl]);
 
   // Ensure the cap gets a placeholder watermark texture when detected
   useEffect(() => {
@@ -8466,11 +8547,7 @@ export default function ProductCustomizer() {
                           />
                           <Scene
                             modelUrl={modelUrl}
-                            printAreaMeshName={
-                              allModelsWithCategory.find(
-                                (m) => m.path === modelUrl,
-                              )?.printAreaMeshName
-                            }
+                            printAreaMeshName={activePrintAreaMeshName}
                             disableCap={isCapDisabled}
                             customization={customization}
                             textureCanvas={textureCanvas}
@@ -8738,10 +8815,7 @@ export default function ProductCustomizer() {
                   <Bvh firstHitOnly>
                     <Scene
                       modelUrl={modelUrl}
-                      printAreaMeshName={
-                        allModelsWithCategory.find((m) => m.path === modelUrl)
-                          ?.printAreaMeshName
-                      }
+                      printAreaMeshName={activePrintAreaMeshName}
                       disableCap={isCapDisabled}
                       customization={customization}
                       textureCanvas={textureCanvas}
@@ -8777,10 +8851,7 @@ export default function ProductCustomizer() {
                 ) : (
                   <Scene
                     modelUrl={modelUrl}
-                    printAreaMeshName={
-                      allModelsWithCategory.find((m) => m.path === modelUrl)
-                        ?.printAreaMeshName
-                    }
+                    printAreaMeshName={activePrintAreaMeshName}
                     disableCap={isCapDisabled}
                     customization={customization}
                     textureCanvas={textureCanvas}
