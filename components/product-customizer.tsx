@@ -152,18 +152,26 @@ const MAX_LOAD_RETRIES = 3;
 
 type DeviceRenderProfile = {
   mainDpr: number;
+  minMainDpr: number;
   maxMainDpr: number;
   previewDpr: number;
   preloadCount: number;
   enableBvh: boolean;
+  mainAntialias: boolean;
+  mainPrecision: "highp" | "mediump";
+  preferReducedEffects: boolean;
 };
 
 const DEFAULT_DEVICE_RENDER_PROFILE: DeviceRenderProfile = {
-  mainDpr: 1.2,
+  mainDpr: 1.1,
+  minMainDpr: 0.95,
   maxMainDpr: 1.5,
   previewDpr: 1,
   preloadCount: 2,
   enableBvh: false,
+  mainAntialias: true,
+  mainPrecision: "highp",
+  preferReducedEffects: false,
 };
 
 const detectDeviceRenderProfile = (): DeviceRenderProfile => {
@@ -182,19 +190,38 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
     const saveData = Boolean(nav?.connection?.saveData);
     const isMobile = window.matchMedia("(max-width: 767px)").matches;
     const dpr = window.devicePixelRatio || 1;
+    const userAgent = navigator.userAgent.toLowerCase();
+    const androidVersionMatch = userAgent.match(/android\s(\d+)/);
+    const iosVersionMatch = userAgent.match(/os (\d+)_/);
+    const androidMajor = androidVersionMatch
+      ? Number.parseInt(androidVersionMatch[1], 10)
+      : null;
+    const iosMajor = iosVersionMatch
+      ? Number.parseInt(iosVersionMatch[1], 10)
+      : null;
+    const isLegacyMobileOs =
+      (typeof androidMajor === "number" &&
+        androidMajor > 0 &&
+        androidMajor < 10) ||
+      (typeof iosMajor === "number" && iosMajor > 0 && iosMajor < 15);
 
     if (
       saveData ||
       isMobile ||
+      isLegacyMobileOs ||
       (typeof deviceMemory === "number" && deviceMemory <= 4) ||
       (typeof hardwareConcurrency === "number" && hardwareConcurrency <= 4)
     ) {
       return {
-        mainDpr: Math.min(0.85, dpr),
-        maxMainDpr: 1,
-        previewDpr: 0.7,
+        mainDpr: Math.min(0.75, dpr),
+        minMainDpr: 0.65,
+        maxMainDpr: 0.9,
+        previewDpr: 0.65,
         preloadCount: 1,
         enableBvh: false,
+        mainAntialias: false,
+        mainPrecision: "mediump",
+        preferReducedEffects: true,
       };
     }
 
@@ -203,20 +230,28 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
       (typeof hardwareConcurrency === "number" && hardwareConcurrency <= 8)
     ) {
       return {
-        mainDpr: Math.min(1, dpr),
-        maxMainDpr: 1.4,
-        previewDpr: 0.85,
+        mainDpr: Math.min(0.95, dpr),
+        minMainDpr: 0.8,
+        maxMainDpr: 1.2,
+        previewDpr: 0.8,
         preloadCount: 2,
         enableBvh: false,
+        mainAntialias: false,
+        mainPrecision: "highp",
+        preferReducedEffects: true,
       };
     }
 
     return {
       mainDpr: Math.min(1.2, dpr),
+      minMainDpr: 1,
       maxMainDpr: 1.8,
       previewDpr: 1,
       preloadCount: 3,
       enableBvh: true,
+      mainAntialias: true,
+      mainPrecision: "highp",
+      preferReducedEffects: false,
     };
   } catch {
     return DEFAULT_DEVICE_RENDER_PROFILE;
@@ -2624,6 +2659,7 @@ function Scene({
   printAreaMeshName,
   capRotationAngle,
   renderQuality = "full",
+  lowPerformanceMode = false,
 }: {
   modelUrl: string;
   printAreaMeshName?: string;
@@ -2668,12 +2704,17 @@ function Scene({
   onCameraPoseChange?: (pose: CameraPose) => void;
   capRotationAngle?: number;
   renderQuality?: "full" | "preview";
+  lowPerformanceMode?: boolean;
 }) {
   const preset = MODEL_PRESETS[currentCategory] || MODEL_PRESETS.default;
   const { size } = useThree();
   const isMobile = size.width < 768;
   const modelYOffset = isMobile ? 0.25 : 0;
   const isPreviewQuality = renderQuality === "preview";
+  const shouldReduceEffects = lowPerformanceMode && !isRecording;
+  const useHighQualityLighting = !isPreviewQuality && !shouldReduceEffects;
+  const shouldRenderShadows =
+    !isPreviewQuality && (!shouldReduceEffects || isRecording);
   const controlsRef = useRef<any>(null);
   const animationGroupRef = useRef<THREE.Group>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -2798,7 +2839,7 @@ function Scene({
         enablePan={activeTool === "hand"}
         enableZoom={true}
         enableRotate={activeTool === "select"}
-        enableDamping={!isPreviewQuality}
+        enableDamping={!isPreviewQuality && !shouldReduceEffects}
         dampingFactor={0.08}
         minPolarAngle={0}
         maxPolarAngle={Math.PI}
@@ -2825,9 +2866,9 @@ function Scene({
       <directionalLight
         position={[3.5, 5.2, 5]}
         intensity={isPreviewQuality ? 0.5 : 0.72}
-        castShadow={!isPreviewQuality}
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
+        castShadow={shouldRenderShadows}
+        shadow-mapSize-width={shouldReduceEffects ? 512 : 1024}
+        shadow-mapSize-height={shouldReduceEffects ? 512 : 1024}
         shadow-normalBias={0.02}
       />
       <directionalLight
@@ -2835,7 +2876,7 @@ function Scene({
         intensity={isPreviewQuality ? 0.12 : 0.16}
         color="#cfe4ff"
       />
-      {!isPreviewQuality && (
+      {useHighQualityLighting && (
         <>
           <Environment preset="studio" background={false} />
           <ContactShadows
@@ -3214,23 +3255,38 @@ export default function ProductCustomizer() {
   const [modelLoadProgress, setModelLoadProgress] = useState(0);
   const modelLoadTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const preloadedModelUrlsRef = useRef<Set<string>>(new Set());
+  const initialRenderProfileRef = useRef<DeviceRenderProfile>(
+    detectDeviceRenderProfile(),
+  );
   const [modelPreloadCount, setModelPreloadCount] = useState(() => {
-    return detectDeviceRenderProfile().preloadCount;
+    return initialRenderProfileRef.current.preloadCount;
   });
   const [enableBvh, setEnableBvh] = useState(() => {
-    return detectDeviceRenderProfile().enableBvh;
+    return initialRenderProfileRef.current.enableBvh;
   });
   const [renderDpr, setRenderDpr] = useState(() => {
-    return detectDeviceRenderProfile().mainDpr;
+    return initialRenderProfileRef.current.mainDpr;
+  });
+  const [minRenderDpr, setMinRenderDpr] = useState(() => {
+    return initialRenderProfileRef.current.minMainDpr;
   });
   const [maxRenderDpr, setMaxRenderDpr] = useState(() => {
-    return detectDeviceRenderProfile().maxMainDpr;
+    return initialRenderProfileRef.current.maxMainDpr;
   });
   const [previewDpr, setPreviewDpr] = useState(() => {
-    return detectDeviceRenderProfile().previewDpr;
+    return initialRenderProfileRef.current.previewDpr;
+  });
+  const [mainAntialias, setMainAntialias] = useState(() => {
+    return initialRenderProfileRef.current.mainAntialias;
+  });
+  const [mainPrecision, setMainPrecision] = useState<"highp" | "mediump">(
+    () => initialRenderProfileRef.current.mainPrecision,
+  );
+  const [useReducedEffects, setUseReducedEffects] = useState(() => {
+    return initialRenderProfileRef.current.preferReducedEffects;
   });
   const pipPreviewDpr = useMemo(
-    () => Math.min(1.5, Math.max(previewDpr, 1)),
+    () => Math.min(1.2, Math.max(previewDpr, 0.55)),
     [previewDpr],
   );
   const mainViewerCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -3256,8 +3312,12 @@ export default function ProductCustomizer() {
     setModelPreloadCount(profile.preloadCount);
     setEnableBvh(profile.enableBvh);
     setRenderDpr(profile.mainDpr);
+    setMinRenderDpr(profile.minMainDpr);
     setMaxRenderDpr(profile.maxMainDpr);
     setPreviewDpr(profile.previewDpr);
+    setMainAntialias(profile.mainAntialias);
+    setMainPrecision(profile.mainPrecision);
+    setUseReducedEffects(profile.preferReducedEffects);
   }, []);
 
   // Track model loading state
@@ -8189,6 +8249,7 @@ export default function ProductCustomizer() {
                             onCameraPoseChange={undefined}
                             capRotationAngle={capRotationAngle}
                             renderQuality="preview"
+                            lowPerformanceMode={useReducedEffects}
                           />
                         </Canvas>
                       </div>
@@ -8280,8 +8341,8 @@ export default function ProductCustomizer() {
                 gl={{
                   preserveDrawingBuffer: true,
                   powerPreference: "high-performance",
-                  antialias: true,
-                  precision: "highp",
+                  antialias: mainAntialias,
+                  precision: mainPrecision,
                   stencil: false,
                   depth: true,
                   alpha: true,
@@ -8299,9 +8360,11 @@ export default function ProductCustomizer() {
                     gl as THREE.WebGLRenderer & {
                       physicallyCorrectLights?: boolean;
                     }
-                  ).physicallyCorrectLights = true;
-                  gl.toneMapping = THREE.ACESFilmicToneMapping;
-                  gl.toneMappingExposure = 0.9;
+                  ).physicallyCorrectLights = !useReducedEffects;
+                  gl.toneMapping = useReducedEffects
+                    ? THREE.NoToneMapping
+                    : THREE.ACESFilmicToneMapping;
+                  gl.toneMappingExposure = useReducedEffects ? 1 : 0.9;
                   gl.outputColorSpace = THREE.SRGBColorSpace;
 
                   // Allow CSS background to show through when using gradients/images
@@ -8333,7 +8396,7 @@ export default function ProductCustomizer() {
                 <PerformanceMonitor
                   onDecline={() =>
                     setRenderDpr((prev) =>
-                      Math.max(1, Number((prev - 0.1).toFixed(2))),
+                      Math.max(minRenderDpr, Number((prev - 0.08).toFixed(2))),
                     )
                   }
                   onIncline={() =>
@@ -8341,7 +8404,14 @@ export default function ProductCustomizer() {
                       Math.min(maxRenderDpr, Number((prev + 0.1).toFixed(2))),
                     )
                   }
-                  onFallback={() => setRenderDpr(1.05)}
+                  onFallback={() =>
+                    setRenderDpr((prev) =>
+                      Math.max(
+                        minRenderDpr,
+                        Math.min(prev, Number((minRenderDpr + 0.1).toFixed(2))),
+                      ),
+                    )
+                  }
                 />
                 <AutoResize dpr={renderDpr} />
                 <ThemeBackground
@@ -8385,6 +8455,7 @@ export default function ProductCustomizer() {
                       onCameraPoseChange={handleCameraPoseChange}
                       capRotationAngle={capRotationAngle}
                       renderQuality="full"
+                      lowPerformanceMode={useReducedEffects}
                     />
                   </Bvh>
                 ) : (
@@ -8423,6 +8494,7 @@ export default function ProductCustomizer() {
                     onCameraPoseChange={handleCameraPoseChange}
                     capRotationAngle={capRotationAngle}
                     renderQuality="full"
+                    lowPerformanceMode={useReducedEffects}
                   />
                 )}
               </Canvas>
