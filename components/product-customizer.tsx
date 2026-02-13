@@ -150,7 +150,10 @@ if (typeof window !== "undefined") {
 const modelLoadAttempts = new Map<string, number>();
 const MAX_LOAD_RETRIES = 3;
 
+type DeviceTier = "ultra-low" | "low" | "mid" | "high";
+
 type DeviceRenderProfile = {
+  tier: DeviceTier;
   mainDpr: number;
   minMainDpr: number;
   maxMainDpr: number;
@@ -160,9 +163,15 @@ type DeviceRenderProfile = {
   mainAntialias: boolean;
   mainPrecision: "highp" | "mediump";
   preferReducedEffects: boolean;
+  textureSize: number;
+  maxTextureSize: number;
+  enableShadows: boolean;
+  maxAnisotropy: number;
+  geometryDetail: "low" | "medium" | "high";
 };
 
 const DEFAULT_DEVICE_RENDER_PROFILE: DeviceRenderProfile = {
+  tier: "mid",
   mainDpr: 1.1,
   minMainDpr: 0.95,
   maxMainDpr: 1.5,
@@ -172,6 +181,56 @@ const DEFAULT_DEVICE_RENDER_PROFILE: DeviceRenderProfile = {
   mainAntialias: true,
   mainPrecision: "highp",
   preferReducedEffects: false,
+  textureSize: 2048,
+  maxTextureSize: 4096,
+  enableShadows: false,
+  maxAnisotropy: 8,
+  geometryDetail: "medium",
+};
+
+/** Detect GPU tier via WebGL renderer info (runs once). */
+const detectGpuTier = (): {
+  renderer: string;
+  vendor: string;
+  tier: number;
+} => {
+  try {
+    const c = document.createElement("canvas");
+    const gl =
+      (c.getContext("webgl2") as WebGL2RenderingContext | null) ??
+      (c.getContext("webgl") as WebGLRenderingContext | null);
+    if (!gl) return { renderer: "unknown", vendor: "unknown", tier: 0 };
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = ext
+      ? (gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)?.toString() ?? "")
+      : "";
+    const vendor = ext
+      ? (gl.getParameter(ext.UNMASKED_VENDOR_WEBGL)?.toString() ?? "")
+      : "";
+    const rl = renderer.toLowerCase();
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) ?? 4096;
+
+    // Known low-end patterns
+    const isLowGpu =
+      /mali-[gt]4|mali-400|adreno 3[0-2]|adreno 200|powervr sgx|sgx5|intel hd [2-4]|vivante|videocore/.test(
+        rl,
+      );
+    // Known high-end patterns
+    const isHighGpu =
+      /apple gpu|apple m[1-9]|adreno 7[0-9]|adreno 6[3-9]|mali-g[7-9]|nvidia|geforce|radeon rx|radeon pro|intel iris|intel arc/.test(
+        rl,
+      );
+
+    // Free the context
+    const loseExt = gl.getExtension("WEBGL_lose_context");
+    loseExt?.loseContext();
+
+    if (isLowGpu || maxTex < 4096) return { renderer, vendor, tier: 0 };
+    if (isHighGpu) return { renderer, vendor, tier: 2 };
+    return { renderer, vendor, tier: 1 };
+  } catch {
+    return { renderer: "unknown", vendor: "unknown", tier: 1 };
+  }
 };
 
 const detectDeviceRenderProfile = (): DeviceRenderProfile => {
@@ -189,8 +248,13 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
         : undefined;
     const saveData = Boolean(nav?.connection?.saveData);
     const isMobile = window.matchMedia("(max-width: 767px)").matches;
+    const isTablet = window.matchMedia(
+      "(min-width: 768px) and (max-width: 1024px)",
+    ).matches;
     const dpr = window.devicePixelRatio || 1;
     const userAgent = navigator.userAgent.toLowerCase();
+
+    // OS version detection
     const androidVersionMatch = userAgent.match(/android\s(\d+)/);
     const iosVersionMatch = userAgent.match(/os (\d+)_/);
     const androidMajor = androidVersionMatch
@@ -204,55 +268,131 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
         androidMajor > 0 &&
         androidMajor < 10) ||
       (typeof iosMajor === "number" && iosMajor > 0 && iosMajor < 15);
+    const isModernMobileOs =
+      (typeof androidMajor === "number" && androidMajor >= 13) ||
+      (typeof iosMajor === "number" && iosMajor >= 16);
 
-    if (
-      saveData ||
-      isMobile ||
-      isLegacyMobileOs ||
-      (typeof deviceMemory === "number" && deviceMemory <= 4) ||
-      (typeof hardwareConcurrency === "number" && hardwareConcurrency <= 4)
-    ) {
-      return {
-        mainDpr: Math.min(0.75, dpr),
-        minMainDpr: 0.65,
-        maxMainDpr: 0.9,
-        previewDpr: 0.65,
-        preloadCount: 1,
-        enableBvh: false,
-        mainAntialias: false,
-        mainPrecision: "mediump",
-        preferReducedEffects: true,
-      };
+    // Connection speed detection
+    const connection = nav?.connection;
+    const effectiveType = connection?.effectiveType ?? "4g";
+    const isSlow = effectiveType === "2g" || effectiveType === "slow-2g";
+    const isMediumConnection = effectiveType === "3g";
+
+    // GPU capability detection
+    const gpu = detectGpuTier();
+
+    // ── Tier scoring ──
+    let score = 5; // Start at middle
+
+    // Device form factor
+    if (isMobile) score -= 1;
+    if (isTablet) score -= 0.5;
+
+    // Memory & CPU
+    if (typeof deviceMemory === "number") {
+      if (deviceMemory <= 2) score -= 3;
+      else if (deviceMemory <= 4) score -= 1;
+      else if (deviceMemory >= 8) score += 1;
+    }
+    if (typeof hardwareConcurrency === "number") {
+      if (hardwareConcurrency <= 2) score -= 2;
+      else if (hardwareConcurrency <= 4) score -= 1;
+      else if (hardwareConcurrency >= 8) score += 1;
     }
 
-    if (
-      (typeof deviceMemory === "number" && deviceMemory <= 6) ||
-      (typeof hardwareConcurrency === "number" && hardwareConcurrency <= 8)
-    ) {
-      return {
-        mainDpr: Math.min(0.95, dpr),
-        minMainDpr: 0.8,
-        maxMainDpr: 1.2,
-        previewDpr: 0.8,
-        preloadCount: 2,
-        enableBvh: false,
-        mainAntialias: false,
-        mainPrecision: "highp",
-        preferReducedEffects: true,
-      };
-    }
+    // OS
+    if (isLegacyMobileOs) score -= 2;
+    if (isModernMobileOs) score += 1;
 
-    return {
-      mainDpr: Math.min(1.2, dpr),
-      minMainDpr: 1,
-      maxMainDpr: 1.8,
-      previewDpr: 1,
-      preloadCount: 3,
-      enableBvh: true,
-      mainAntialias: true,
-      mainPrecision: "highp",
-      preferReducedEffects: false,
-    };
+    // GPU
+    score += gpu.tier - 1; // -1, 0, or +1
+
+    // Network/data-saver
+    if (saveData || isSlow) score -= 2;
+    if (isMediumConnection) score -= 1;
+
+    // Clamp to tier
+    let tier: DeviceTier;
+    if (score <= 1) tier = "ultra-low";
+    else if (score <= 3) tier = "low";
+    else if (score <= 6) tier = "mid";
+    else tier = "high";
+
+    // ── Profiles per tier ──
+    switch (tier) {
+      case "ultra-low":
+        return {
+          tier,
+          mainDpr: Math.min(0.6, dpr),
+          minMainDpr: 0.5,
+          maxMainDpr: 0.75,
+          previewDpr: 0.5,
+          preloadCount: 0,
+          enableBvh: false,
+          mainAntialias: false,
+          mainPrecision: "mediump",
+          preferReducedEffects: true,
+          textureSize: 1024,
+          maxTextureSize: 2048,
+          enableShadows: false,
+          maxAnisotropy: 1,
+          geometryDetail: "low",
+        };
+      case "low":
+        return {
+          tier,
+          mainDpr: Math.min(0.85, dpr),
+          minMainDpr: 0.7,
+          maxMainDpr: 1.0,
+          previewDpr: 0.7,
+          preloadCount: 1,
+          enableBvh: false,
+          mainAntialias: false,
+          mainPrecision: "highp",
+          preferReducedEffects: true,
+          textureSize: 1536,
+          maxTextureSize: 2048,
+          enableShadows: false,
+          maxAnisotropy: 4,
+          geometryDetail: "medium",
+        };
+      case "mid":
+        return {
+          tier,
+          mainDpr: Math.min(1.0, dpr),
+          minMainDpr: 0.85,
+          maxMainDpr: 1.3,
+          previewDpr: 0.85,
+          preloadCount: 2,
+          enableBvh: false,
+          mainAntialias: true,
+          mainPrecision: "highp",
+          preferReducedEffects: false,
+          textureSize: 2048,
+          maxTextureSize: 4096,
+          enableShadows: false,
+          maxAnisotropy: 8,
+          geometryDetail: "medium",
+        };
+      case "high":
+        return {
+          tier,
+          mainDpr: Math.min(1.2, dpr),
+          minMainDpr: 1.0,
+          maxMainDpr: 1.8,
+          previewDpr: 1.0,
+          preloadCount: 3,
+          enableBvh: true,
+          mainAntialias: true,
+          mainPrecision: "highp",
+          preferReducedEffects: false,
+          textureSize: 3072,
+          maxTextureSize: 4096,
+          enableShadows: true,
+          maxAnisotropy: 16,
+          geometryDetail: "high",
+        };
+    }
   } catch {
     return DEFAULT_DEVICE_RENDER_PROFILE;
   }
@@ -286,10 +426,19 @@ const preloadWithRetry = (url: string) => {
   }
 };
 
-// Preload common models for better performance
+// Preload common models only on devices that can afford it
 if (typeof window !== "undefined") {
-  preloadWithRetry("/models/30 DRAM GLB/30 DRAM CLEAR.glb");
-  preloadWithRetry("/models/13 DRAM GLB/13 DRAM CLEAR.glb");
+  const initialProfile = detectDeviceRenderProfile();
+  if (initialProfile.tier !== "ultra-low") {
+    // Defer preloading slightly so render isn't blocked on low-end devices
+    const preloadDelay = initialProfile.tier === "low" ? 2000 : 500;
+    setTimeout(() => {
+      preloadWithRetry("/models/30%20DRAM%20GLB/30%20DRAM%20CLEAR.glb");
+      if (initialProfile.preloadCount >= 2) {
+        preloadWithRetry("/models/13%20DRAM%20GLB/13%20DRAM%20CLEAR.glb");
+      }
+    }, preloadDelay);
+  }
 }
 
 const FONT_FAMILIES = [
@@ -751,7 +900,7 @@ const createTextTexture = (
   return canvas.toDataURL("image/png");
 };
 
-function Model({
+const Model = memo(function Model({
   modelUrl,
   customization,
   textureCanvas,
@@ -2465,7 +2614,7 @@ function Model({
       />
     </group>
   );
-}
+});
 
 const CameraController = memo(function CameraController({
   modelUrl,
@@ -2627,7 +2776,7 @@ function AdaptiveZoomLimits() {
   return null;
 }
 
-function Scene({
+const Scene = memo(function Scene({
   modelUrl,
   customization,
   textureCanvas,
@@ -2940,7 +3089,7 @@ function Scene({
       </Suspense>
     </>
   );
-}
+});
 
 const MATERIAL_PRESETS = [
   { id: "standard", name: "Standard", roughness: 0.5, metalness: 0 },
@@ -3258,11 +3407,15 @@ export default function ProductCustomizer() {
   const initialRenderProfileRef = useRef<DeviceRenderProfile>(
     detectDeviceRenderProfile(),
   );
+  const [deviceTier] = useState(() => initialRenderProfileRef.current.tier);
   const [modelPreloadCount, setModelPreloadCount] = useState(() => {
     return initialRenderProfileRef.current.preloadCount;
   });
   const [enableBvh, setEnableBvh] = useState(() => {
     return initialRenderProfileRef.current.enableBvh;
+  });
+  const [enableShadows, setEnableShadows] = useState(() => {
+    return initialRenderProfileRef.current.enableShadows;
   });
   const [renderDpr, setRenderDpr] = useState(() => {
     return initialRenderProfileRef.current.mainDpr;
@@ -3309,8 +3462,12 @@ export default function ProductCustomizer() {
 
   useEffect(() => {
     const profile = detectDeviceRenderProfile();
+    console.info(
+      `[Device] Tier: ${profile.tier} | DPR: ${profile.mainDpr} | Texture: ${profile.textureSize} | Shadows: ${profile.enableShadows}`,
+    );
     setModelPreloadCount(profile.preloadCount);
     setEnableBvh(profile.enableBvh);
+    setEnableShadows(profile.enableShadows);
     setRenderDpr(profile.mainDpr);
     setMinRenderDpr(profile.minMainDpr);
     setMaxRenderDpr(profile.maxMainDpr);
@@ -3775,6 +3932,8 @@ export default function ProductCustomizer() {
       };
       reader.readAsDataURL(file);
     }
+    // Reset so the same file can be re-selected
+    e.target.value = "";
   };
 
   const handleCapTargetFound = useCallback(
@@ -4495,8 +4654,11 @@ export default function ProductCustomizer() {
     : customization.color;
 
   // Design/Texture Layers State
-  // Keep deterministic for SSR/CSR parity to avoid hydration mismatches.
-  const TEXTURE_SIZE = 3072;
+  // Adaptive texture size based on device capability for better cross-device performance
+  const TEXTURE_SIZE = useMemo(
+    () => initialRenderProfileRef.current.textureSize,
+    [],
+  );
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
   // Layers state moved to top
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
@@ -4508,18 +4670,12 @@ export default function ProductCustomizer() {
 
   // Auto-show watermark when no layers exist
   useEffect(() => {
-    const shouldShow = layers.length === 0;
-    if (showWatermarkOverlay !== shouldShow) {
-      setShowWatermarkOverlay(shouldShow);
-    }
-  }, [layers, showWatermarkOverlay]);
+    setShowWatermarkOverlay(layers.length === 0);
+  }, [layers.length]);
 
   useEffect(() => {
-    const shouldShow = capLayers.length === 0;
-    if (capShowWatermarkOverlay !== shouldShow) {
-      setCapShowWatermarkOverlay(shouldShow);
-    }
-  }, [capLayers, capShowWatermarkOverlay]);
+    setCapShowWatermarkOverlay(capLayers.length === 0);
+  }, [capLayers.length]);
 
   useEffect(() => {
     if (!hasCap) return;
@@ -5182,6 +5338,9 @@ export default function ProductCustomizer() {
       addImageLayer(result);
     };
     reader.readAsDataURL(file);
+
+    // Reset so the same file can be re-selected
+    e.target.value = "";
   };
 
   const handleAddImageRequest = useCallback(() => {
@@ -5944,8 +6103,27 @@ export default function ProductCustomizer() {
 
   return (
     <>
-      <ShopifyProductBanner />
+      {/* Banner removed – cart button kept for Shopify integration */}
       <FloatingCartButton />
+
+      {/* ── Global hidden file inputs (single instance for reliable ref) ── */}
+      <input
+        id="global-image-upload-main"
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        ref={mainImageInputRef}
+        onChange={handleImageUpload}
+      />
+      <input
+        id="global-image-upload-cap"
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        ref={capImageInputRef}
+        onChange={handleCapImageUpload}
+      />
+
       <MockupLayout
         activeStep={currentStep.id}
         backgroundSettings={backgroundSettings}
@@ -6817,22 +6995,6 @@ export default function ProductCustomizer() {
                     </div>
                   </div>
                 </button>
-                <Input
-                  id="image-upload-sidebar"
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  ref={mainImageInputRef}
-                  onChange={handleImageUpload}
-                />
-                <Input
-                  id="cap-image-upload-sidebar"
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  ref={capImageInputRef}
-                  onChange={handleCapImageUpload}
-                />
 
                 {/* Open 2D Dieline Editor */}
                 <Button
@@ -7881,22 +8043,6 @@ export default function ProductCustomizer() {
                   {/* ── Uploads Tab ── */}
                   {editorSidebarTab === "uploads" && (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                      <Input
-                        id="editor-image-upload-main"
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        ref={mainImageInputRef}
-                        onChange={handleImageUpload}
-                      />
-                      <Input
-                        id="editor-image-upload-cap"
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        ref={capImageInputRef}
-                        onChange={handleCapImageUpload}
-                      />
                       <div className="p-3">
                         <button
                           type="button"
@@ -8192,16 +8338,23 @@ export default function ProductCustomizer() {
                           className="absolute inset-0"
                           flat
                           gl={{
-                            powerPreference: "high-performance",
+                            powerPreference:
+                              deviceTier === "ultra-low"
+                                ? "low-power"
+                                : "high-performance",
                             antialias: false,
-                            precision: "highp",
+                            precision: mainPrecision,
                             stencil: false,
                             depth: true,
                             alpha: true,
                           }}
                           dpr={pipPreviewDpr}
                           frameloop="demand"
-                          performance={{ min: 0.4, max: 1, debounce: 120 }}
+                          performance={{
+                            min: deviceTier === "ultra-low" ? 0.3 : 0.4,
+                            max: 1,
+                            debounce: deviceTier === "ultra-low" ? 200 : 120,
+                          }}
                           onCreated={({ gl }) => {
                             gl.domElement.dataset.viewerRole = "pip";
                           }}
@@ -8336,11 +8489,20 @@ export default function ProductCustomizer() {
             >
               <Canvas
                 className="absolute inset-0 h-full w-full"
-                shadows={enableBvh || isRecording ? "soft" : false}
+                shadows={
+                  enableShadows || isRecording
+                    ? deviceTier === "high"
+                      ? "soft"
+                      : "basic"
+                    : false
+                }
                 flat
                 gl={{
                   preserveDrawingBuffer: true,
-                  powerPreference: "high-performance",
+                  powerPreference:
+                    deviceTier === "ultra-low"
+                      ? "low-power"
+                      : "high-performance",
                   antialias: mainAntialias,
                   precision: mainPrecision,
                   stencil: false,
@@ -8350,7 +8512,11 @@ export default function ProductCustomizer() {
                 }}
                 dpr={renderDpr}
                 frameloop={isRecording || autoRotate ? "always" : "demand"}
-                performance={{ min: 0.4, max: 1, debounce: 200 }}
+                performance={{
+                  min: deviceTier === "ultra-low" ? 0.3 : 0.4,
+                  max: 1,
+                  debounce: deviceTier === "ultra-low" ? 300 : 200,
+                }}
                 onCreated={({ gl }) => {
                   mainViewerCanvasRef.current = gl.domElement;
                   gl.domElement.dataset.viewerRole = "main";
@@ -8370,9 +8536,12 @@ export default function ProductCustomizer() {
                   // Allow CSS background to show through when using gradients/images
                   gl.setClearColor(0x000000, 0);
 
-                  gl.shadowMap.enabled = enableBvh || isRecording;
-                  gl.shadowMap.type = THREE.PCFSoftShadowMap;
-                  gl.shadowMap.autoUpdate = enableBvh || isRecording;
+                  gl.shadowMap.enabled = enableShadows || isRecording;
+                  gl.shadowMap.type =
+                    deviceTier === "high"
+                      ? THREE.PCFSoftShadowMap
+                      : THREE.BasicShadowMap;
+                  gl.shadowMap.autoUpdate = enableShadows || isRecording;
                   gl.info.autoReset = true;
 
                   // Handle context loss gracefully
@@ -8394,9 +8563,19 @@ export default function ProductCustomizer() {
                 }}
               >
                 <PerformanceMonitor
+                  ms={deviceTier === "ultra-low" ? 300 : 200}
+                  iterations={deviceTier === "ultra-low" ? 3 : 5}
+                  threshold={deviceTier === "ultra-low" ? 0.5 : 0.65}
                   onDecline={() =>
                     setRenderDpr((prev) =>
-                      Math.max(minRenderDpr, Number((prev - 0.08).toFixed(2))),
+                      Math.max(
+                        minRenderDpr,
+                        Number(
+                          (
+                            prev - (deviceTier === "ultra-low" ? 0.12 : 0.08)
+                          ).toFixed(2),
+                        ),
+                      ),
                     )
                   }
                   onIncline={() =>
@@ -9623,14 +9802,6 @@ export default function ProductCustomizer() {
                         >
                           <ImageIcon className="h-4 w-4" /> Add Image
                         </Button>
-                        <Input
-                          id="img-upload-layer"
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          ref={mainImageInputRef}
-                          onChange={handleImageUpload}
-                        />
                       </div>
 
                       {placementPrompt && hasCap && (
@@ -9815,21 +9986,13 @@ export default function ProductCustomizer() {
                                 <Type className="mr-2 h-4 w-4" /> Add Text
                               </Button>
                               <Label
-                                htmlFor="cap-img-upload"
+                                htmlFor="global-image-upload-cap"
                                 className="cursor-pointer"
                               >
                                 <div className="flex h-10 items-center justify-center gap-2 rounded-md border border-indigo-200 bg-white px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-white/80">
                                   <ImageIcon className="h-4 w-4" /> Add Image
                                 </div>
                               </Label>
-                              <Input
-                                id="cap-img-upload"
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                ref={capImageInputRef}
-                                onChange={handleCapImageUpload}
-                              />
                             </div>
 
                             {/* Cap Layers List */}
