@@ -6,6 +6,7 @@
     "build": "node scripts/generate-models-json.js && next build --webpack",
     "dev": "next dev",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "start": "next start",
     "prepare": "husky",

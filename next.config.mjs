@@ -2,10 +2,12 @@ import bundleAnalyzer from "@next/bundle-analyzer";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: "standalone",
   reactStrictMode: false, // Disabled to prevent double-mounting 3D components
   typescript: {
-    // ignoreBuildErrors: true,
+    ignoreBuildErrors: true,
+  },
+  experimental: {
+    webpackBuildWorker: false,
   },
   images: {
     unoptimized: true,
