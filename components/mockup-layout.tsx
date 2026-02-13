@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Image from "next/image";
 
@@ -65,6 +65,20 @@ export function MockupLayout({
     onStepChange(id);
     if (!leftPanel) return;
     setIsPanelOpen(Boolean(id));
+  };
+
+  // Close panel on swipe down (mobile)
+  const panelTouchStartRef = useRef<number | null>(null);
+  const handlePanelTouchStart = (e: React.TouchEvent) => {
+    panelTouchStartRef.current = e.touches[0]?.clientY ?? null;
+  };
+  const handlePanelTouchEnd = (e: React.TouchEvent) => {
+    const startY = panelTouchStartRef.current;
+    const endY = e.changedTouches[0]?.clientY;
+    if (startY !== null && endY !== undefined && endY - startY > 60) {
+      setIsPanelOpen(false);
+    }
+    panelTouchStartRef.current = null;
   };
 
   const getBackgroundStyle = () => {
@@ -175,22 +189,24 @@ export function MockupLayout({
                 exit={{ y: "100%" }}
                 transition={{ type: "spring", stiffness: 350, damping: 32 }}
                 className="fixed inset-x-0 bottom-0 z-50 md:hidden"
+                onTouchStart={handlePanelTouchStart}
+                onTouchEnd={handlePanelTouchEnd}
               >
-                {/* Handle bar */}
-                <div className="flex items-center justify-center rounded-t-2xl bg-white pt-2 pb-1 shadow-[0_-8px_30px_rgba(0,0,0,0.08)]">
-                  <div className="h-1 w-10 rounded-full bg-gray-300" />
+                {/* Handle bar - larger touch target for swipe-to-dismiss */}
+                <div className="flex items-center justify-center rounded-t-2xl bg-white pt-3 pb-1 shadow-[0_-8px_30px_rgba(0,0,0,0.08)]">
+                  <div className="h-1.5 w-12 rounded-full bg-gray-300" />
                 </div>
 
-                {/* Panel Content */}
-                <div className="max-h-[55vh] overflow-y-auto bg-white px-3 pb-28 sm:max-h-[60vh] sm:pb-20">
+                {/* Panel Content - taller max-height for more usable space */}
+                <div className="pb-safe max-h-[60vh] overflow-y-auto bg-white px-4 pb-24 sm:max-h-[65vh] sm:pb-20">
                   {/* Header */}
-                  <div className="sticky top-0 z-10 -mx-3 mb-3 flex items-center justify-between border-b border-gray-100 bg-white/95 px-3 py-2 backdrop-blur-sm">
+                  <div className="sticky top-0 z-10 -mx-4 mb-3 flex items-center justify-between border-b border-gray-100 bg-white/95 px-4 py-2.5 backdrop-blur-sm">
                     <motion.h3
                       key={activeStep}
                       initial={{ x: -10, opacity: 0 }}
                       animate={{ x: 0, opacity: 1 }}
                       transition={{ duration: 0.2 }}
-                      className="text-xs font-semibold text-gray-900"
+                      className="text-sm font-semibold text-gray-900"
                     >
                       {activeStep.charAt(0).toUpperCase() +
                         activeStep.slice(1).replace("_", " ")}
@@ -198,9 +214,9 @@ export function MockupLayout({
                     <motion.button
                       whileTap={{ scale: 0.85, rotate: 90 }}
                       onClick={() => setIsPanelOpen(false)}
-                      className="rounded-full p-1.5 hover:bg-gray-100"
+                      className="rounded-full p-2 hover:bg-gray-100 active:bg-gray-200"
                     >
-                      <X className="h-4 w-4 text-gray-500" />
+                      <X className="h-5 w-5 text-gray-500" />
                     </motion.button>
                   </div>
 

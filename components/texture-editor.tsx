@@ -553,11 +553,19 @@ export const TextureEditor = forwardRef<
         const run = () => {
           exportRafRef.current = null;
           const now = performance.now();
+          // Adaptive throttling: longer intervals on low-end devices to avoid frame drops
+          const isMobileDevice =
+            typeof window !== "undefined" &&
+            window.matchMedia("(max-width: 767px)").matches;
           const minInterval = forceNextExportRef.current
             ? 0
             : interactionActiveRef.current
-              ? 130
-              : 80;
+              ? isMobileDevice
+                ? 200
+                : 130
+              : isMobileDevice
+                ? 120
+                : 80;
           const elapsed = now - lastExportAtRef.current;
 
           if (elapsed < minInterval) {

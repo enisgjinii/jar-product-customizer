@@ -206,3 +206,60 @@ canvas:focus-visible {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--muted-foreground);
 }
+
+/* ─── Mobile 3D Performance Optimizations ─── */
+
+/* Force GPU compositing for the canvas wrapper */
+canvas {
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Optimize mobile touch interactions */
+@media (max-width: 767px) {
+  /* Prevent overscroll bounce on iOS which causes jank during 3D interaction */
+  html,
+  body {
+    overscroll-behavior: none;
+    -webkit-overflow-scrolling: auto;
+  }
+
+  /* Reduce paint area for 3D viewer on mobile */
+  canvas {
+    will-change: contents;
+    contain: strict;
+  }
+
+  /* Ensure bottom safe area for mobile nav */
+  .pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 16px);
+  }
+
+  /* Larger touch targets for mobile controls */
+  button {
+    min-height: 36px;
+    min-width: 36px;
+  }
+
+  /* Reduce animation overhead on mobile */
+  .reduce-motion * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Safe area insets for bottom navigation */
+@supports (padding-bottom: env(safe-area-inset-bottom)) {
+  .pb-safe {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 8px);
+  }
+}
+
+/* Hide scrollbar on mobile nav */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

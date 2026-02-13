@@ -168,6 +168,14 @@ type DeviceRenderProfile = {
   enableShadows: boolean;
   maxAnisotropy: number;
   geometryDetail: "low" | "medium" | "high";
+  /** Max number of lights to render (reduces draw calls on weak GPUs) */
+  maxLights: number;
+  /** Whether to skip Environment map entirely */
+  disableEnvironmentMap: boolean;
+  /** Simplify geometry by merging close vertices on load */
+  simplifyGeometry: boolean;
+  /** Skip OrbitControls damping to avoid per-frame calculations */
+  disableDamping: boolean;
 };
 
 const DEFAULT_DEVICE_RENDER_PROFILE: DeviceRenderProfile = {
@@ -186,6 +194,10 @@ const DEFAULT_DEVICE_RENDER_PROFILE: DeviceRenderProfile = {
   enableShadows: false,
   maxAnisotropy: 8,
   geometryDetail: "medium",
+  maxLights: 4,
+  disableEnvironmentMap: false,
+  simplifyGeometry: false,
+  disableDamping: false,
 };
 
 /** Detect GPU tier via WebGL renderer info (runs once). */
@@ -323,38 +335,46 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
       case "ultra-low":
         return {
           tier,
-          mainDpr: Math.min(0.6, dpr),
-          minMainDpr: 0.5,
-          maxMainDpr: 0.75,
-          previewDpr: 0.5,
+          mainDpr: Math.min(0.5, dpr),
+          minMainDpr: 0.4,
+          maxMainDpr: 0.65,
+          previewDpr: 0.4,
           preloadCount: 0,
           enableBvh: false,
           mainAntialias: false,
           mainPrecision: "mediump",
           preferReducedEffects: true,
-          textureSize: 1024,
-          maxTextureSize: 2048,
+          textureSize: 512,
+          maxTextureSize: 1024,
           enableShadows: false,
           maxAnisotropy: 1,
           geometryDetail: "low",
+          maxLights: 2,
+          disableEnvironmentMap: true,
+          simplifyGeometry: true,
+          disableDamping: true,
         };
       case "low":
         return {
           tier,
-          mainDpr: Math.min(0.85, dpr),
-          minMainDpr: 0.7,
-          maxMainDpr: 1.0,
-          previewDpr: 0.7,
+          mainDpr: Math.min(0.75, dpr),
+          minMainDpr: 0.6,
+          maxMainDpr: 0.9,
+          previewDpr: 0.6,
           preloadCount: 1,
           enableBvh: false,
           mainAntialias: false,
           mainPrecision: "highp",
           preferReducedEffects: true,
-          textureSize: 1536,
-          maxTextureSize: 2048,
+          textureSize: 1024,
+          maxTextureSize: 1536,
           enableShadows: false,
-          maxAnisotropy: 4,
+          maxAnisotropy: 2,
           geometryDetail: "medium",
+          maxLights: 3,
+          disableEnvironmentMap: true,
+          simplifyGeometry: true,
+          disableDamping: true,
         };
       case "mid":
         return {
@@ -373,6 +393,10 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
           enableShadows: false,
           maxAnisotropy: 8,
           geometryDetail: "medium",
+          maxLights: 4,
+          disableEnvironmentMap: false,
+          simplifyGeometry: false,
+          disableDamping: false,
         };
       case "high":
         return {
@@ -391,12 +415,22 @@ const detectDeviceRenderProfile = (): DeviceRenderProfile => {
           enableShadows: true,
           maxAnisotropy: 16,
           geometryDetail: "high",
+          maxLights: 5,
+          disableEnvironmentMap: false,
+          simplifyGeometry: false,
+          disableDamping: false,
         };
     }
   } catch {
     return DEFAULT_DEVICE_RENDER_PROFILE;
   }
 };
+
+// Module-level cached device profile (computed once, shared across all components)
+const _cachedDeviceProfile: DeviceRenderProfile =
+  typeof window !== "undefined"
+    ? detectDeviceRenderProfile()
+    : DEFAULT_DEVICE_RENDER_PROFILE;
 
 const noopToastFn = (() => "") as (
   message?: string,
@@ -866,7 +900,7 @@ const getContrastTextColor = (
   }
 };
 
-// Function to generate text texture
+// Function to generate text texture (adaptive size based on device tier)
 const createTextTexture = (
   text: string,
   color: string,
@@ -876,20 +910,22 @@ const createTextTexture = (
   const ctx = canvas.getContext("2d");
   if (!ctx) return ""; // Return empty string or handle error appropriately
 
-  // Canvas size - increased for better quality
-  canvas.width = 1024;
-  canvas.height = 1024;
-  if (!ctx) return "";
-
-  // Set canvas size (large enough for quality)
-  canvas.width = 1024;
-  canvas.height = 1024;
+  // Adaptive canvas size - smaller on low-end devices to save GPU memory
+  const texSize =
+    _cachedDeviceProfile.tier === "ultra-low"
+      ? 256
+      : _cachedDeviceProfile.tier === "low"
+        ? 512
+        : 1024;
+  canvas.width = texSize;
+  canvas.height = texSize;
 
   // Clear
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Configure text
-  ctx.font = `bold 200px ${font}`;
+  // Configure text - adaptive font size
+  const fontSize = Math.round(texSize * 0.195);
+  ctx.font = `bold ${fontSize}px ${font}`;
   ctx.fillStyle = color;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -1100,6 +1136,11 @@ const Model = memo(function Model({
     let meshCounter = 1;
     originalMaterialsRef.current = {};
 
+    // Read device profile for geometry simplification (module-level cached)
+    const profile = _cachedDeviceProfile;
+    const shouldSimplifyGeometry = profile.simplifyGeometry;
+    const geometryDetail = profile.geometryDetail;
+
     normalizedScene.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
@@ -1112,18 +1153,32 @@ const Model = memo(function Model({
           const geometry = mesh.geometry as THREE.BufferGeometry;
           const hasNormals = !!geometry.attributes.normal;
 
-          if (!hasNormals) {
+          // On low-end devices, aggressively merge vertices to reduce vertex count
+          if (shouldSimplifyGeometry || !hasNormals) {
             try {
-              const merged = mergeVertices(geometry, 1e-4);
+              // Use a larger tolerance for low-detail to merge more vertices
+              const tolerance = geometryDetail === "low" ? 1e-2 : 1e-4;
+              const merged = mergeVertices(geometry, tolerance);
               merged.computeVertexNormals();
+
+              // On ultra-low devices, remove unused geometry attributes to save GPU memory
+              if (geometryDetail === "low") {
+                if (merged.attributes.tangent)
+                  merged.deleteAttribute("tangent");
+                if (merged.attributes.color) merged.deleteAttribute("color");
+              }
+
               if (merged !== geometry) {
                 geometry.dispose();
                 mesh.geometry = merged;
               }
             } catch (e) {
-              console.warn("Failed to compute normals:", e);
+              console.warn("Failed to simplify geometry:", e);
             }
           }
+
+          // Disable frustum culling for small scenes (avoids per-frame bounding box calc)
+          mesh.frustumCulled = false;
         }
 
         if (mesh.material && !Array.isArray(mesh.material)) {
@@ -1134,8 +1189,16 @@ const Model = memo(function Model({
             // Force smooth shading to fix faceted look
             cloned.flatShading = false;
 
-            // Adjust material properties for better look
-            cloned.envMapIntensity = 1.2;
+            // Adjust material properties based on device tier
+            if (geometryDetail === "low") {
+              // On ultra-low: disable expensive material features
+              cloned.envMapIntensity = 0.4;
+              (cloned as any).clearcoat = 0;
+              (cloned as any).clearcoatRoughness = 0;
+              (cloned as any).sheen = 0;
+            } else {
+              cloned.envMapIntensity = 1.2;
+            }
             cloned.needsUpdate = true;
 
             mesh.material = cloned;
@@ -2447,8 +2510,16 @@ const Model = memo(function Model({
       const elapsed = now - last.time;
 
       // Throttle layer state updates to reduce UI lag while dragging.
-      if (movedX < 1 && movedY < 1) return;
-      if (elapsed < 33) return;
+      // More aggressive throttling on low-end devices to prevent frame drops.
+      const minMovement = _cachedDeviceProfile.tier === "ultra-low" ? 3 : 1;
+      const minInterval =
+        _cachedDeviceProfile.tier === "ultra-low"
+          ? 66
+          : _cachedDeviceProfile.tier === "low"
+            ? 50
+            : 33;
+      if (movedX < minMovement && movedY < minMovement) return;
+      if (elapsed < minInterval) return;
     }
 
     dragLastUpdateRef.current = { x: newX, y: newY, time: now };
@@ -2665,7 +2736,17 @@ const AutoResize = memo(function AutoResize({ dpr }: { dpr?: number }) {
     const resize = (width: number, height: number) => {
       const w = Math.max(1, Math.floor(width));
       const h = Math.max(1, Math.floor(height));
-      const effectiveDpr = Math.min(dpr ?? (window.devicePixelRatio || 1), 2);
+      // Cap DPR more aggressively on mobile to prevent GPU memory issues
+      const maxDpr =
+        _cachedDeviceProfile.tier === "ultra-low"
+          ? 1
+          : _cachedDeviceProfile.tier === "low"
+            ? 1.5
+            : 2;
+      const effectiveDpr = Math.min(
+        dpr ?? (window.devicePixelRatio || 1),
+        maxDpr,
+      );
 
       // Keep GL sized to container
       gl.setPixelRatio(effectiveDpr);
@@ -2962,7 +3043,14 @@ const Scene = memo(function Scene({
   useFrame(() => {
     if (!onCameraPoseChange) return;
     const now = performance.now();
-    if (now - cameraPoseThrottleRef.current < 100) return;
+    // More aggressive throttling on low-end devices
+    const interval =
+      _cachedDeviceProfile.tier === "ultra-low"
+        ? 250
+        : _cachedDeviceProfile.tier === "low"
+          ? 150
+          : 100;
+    if (now - cameraPoseThrottleRef.current < interval) return;
     cameraPoseThrottleRef.current = now;
     const pose = captureCurrentPose();
     if (!pose) return;
@@ -2988,7 +3076,11 @@ const Scene = memo(function Scene({
         enablePan={activeTool === "hand"}
         enableZoom={true}
         enableRotate={activeTool === "select"}
-        enableDamping={!isPreviewQuality && !shouldReduceEffects}
+        enableDamping={
+          !isPreviewQuality &&
+          !shouldReduceEffects &&
+          !_cachedDeviceProfile.disableDamping
+        }
         dampingFactor={0.08}
         minPolarAngle={0}
         maxPolarAngle={Math.PI}
@@ -3002,43 +3094,51 @@ const Scene = memo(function Scene({
           TWO: THREE.TOUCH.DOLLY_ROTATE,
         }}
         autoRotate={autoRotate}
-        autoRotateSpeed={2}
+        autoRotateSpeed={_cachedDeviceProfile.tier === "ultra-low" ? 1 : 2}
         target={[0, 0, 0]}
         makeDefault
       />
-      <ambientLight intensity={isPreviewQuality ? 0.24 : 0.2} />
-      <hemisphereLight
-        color="#ffffff"
-        groundColor="#d4dbe3"
-        intensity={isPreviewQuality ? 0.2 : 0.24}
+      {/* Adaptive lighting: reduce light count on weak GPUs */}
+      <ambientLight
+        intensity={isPreviewQuality ? 0.24 : shouldReduceEffects ? 0.35 : 0.2}
       />
+      {_cachedDeviceProfile.maxLights >= 3 && (
+        <hemisphereLight
+          color="#ffffff"
+          groundColor="#d4dbe3"
+          intensity={isPreviewQuality ? 0.2 : 0.24}
+        />
+      )}
       <directionalLight
         position={[3.5, 5.2, 5]}
-        intensity={isPreviewQuality ? 0.5 : 0.72}
+        intensity={isPreviewQuality ? 0.5 : shouldReduceEffects ? 0.6 : 0.72}
         castShadow={shouldRenderShadows}
-        shadow-mapSize-width={shouldReduceEffects ? 512 : 1024}
-        shadow-mapSize-height={shouldReduceEffects ? 512 : 1024}
+        shadow-mapSize-width={shouldReduceEffects ? 256 : 1024}
+        shadow-mapSize-height={shouldReduceEffects ? 256 : 1024}
         shadow-normalBias={0.02}
       />
-      <directionalLight
-        position={[-4, 2, -3]}
-        intensity={isPreviewQuality ? 0.12 : 0.16}
-        color="#cfe4ff"
-      />
-      {useHighQualityLighting && (
-        <>
-          <Environment preset="studio" background={false} />
-          <ContactShadows
-            position={[0, -1.15 + modelYOffset, 0]}
-            opacity={0.3}
-            scale={6}
-            blur={2}
-            far={2.6}
-            resolution={256}
-            frames={1}
-          />
-        </>
+      {_cachedDeviceProfile.maxLights >= 4 && (
+        <directionalLight
+          position={[-4, 2, -3]}
+          intensity={isPreviewQuality ? 0.12 : 0.16}
+          color="#cfe4ff"
+        />
       )}
+      {useHighQualityLighting &&
+        !_cachedDeviceProfile.disableEnvironmentMap && (
+          <>
+            <Environment preset="studio" background={false} />
+            <ContactShadows
+              position={[0, -1.15 + modelYOffset, 0]}
+              opacity={0.3}
+              scale={6}
+              blur={2}
+              far={2.6}
+              resolution={256}
+              frames={1}
+            />
+          </>
+        )}
 
       {/* 3D Layer Controls Overlay */}
 
@@ -8500,7 +8600,7 @@ export default function ProductCustomizer() {
                 gl={{
                   preserveDrawingBuffer: true,
                   powerPreference:
-                    deviceTier === "ultra-low"
+                    deviceTier === "ultra-low" || deviceTier === "low"
                       ? "low-power"
                       : "high-performance",
                   antialias: mainAntialias,
@@ -8509,13 +8609,27 @@ export default function ProductCustomizer() {
                   depth: true,
                   alpha: true,
                   failIfMajorPerformanceCaveat: false,
+                  // Limit max texture size on low-end to prevent OOM
+                  ...(deviceTier === "ultra-low" && {
+                    logarithmicDepthBuffer: false,
+                  }),
                 }}
                 dpr={renderDpr}
                 frameloop={isRecording || autoRotate ? "always" : "demand"}
                 performance={{
-                  min: deviceTier === "ultra-low" ? 0.3 : 0.4,
+                  min:
+                    deviceTier === "ultra-low"
+                      ? 0.2
+                      : deviceTier === "low"
+                        ? 0.3
+                        : 0.4,
                   max: 1,
-                  debounce: deviceTier === "ultra-low" ? 300 : 200,
+                  debounce:
+                    deviceTier === "ultra-low"
+                      ? 400
+                      : deviceTier === "low"
+                        ? 300
+                        : 200,
                 }}
                 onCreated={({ gl }) => {
                   mainViewerCanvasRef.current = gl.domElement;
@@ -8544,6 +8658,12 @@ export default function ProductCustomizer() {
                   gl.shadowMap.autoUpdate = enableShadows || isRecording;
                   gl.info.autoReset = true;
 
+                  // Mobile-specific: limit texture units and reduce overhead
+                  if (deviceTier === "ultra-low" || deviceTier === "low") {
+                    // Disable features that consume GPU memory on weak devices
+                    gl.debug.checkShaderErrors = false;
+                  }
+
                   // Handle context loss gracefully
                   gl.domElement.addEventListener("webglcontextlost", (e) => {
                     e.preventDefault();
@@ -8563,16 +8683,33 @@ export default function ProductCustomizer() {
                 }}
               >
                 <PerformanceMonitor
-                  ms={deviceTier === "ultra-low" ? 300 : 200}
-                  iterations={deviceTier === "ultra-low" ? 3 : 5}
-                  threshold={deviceTier === "ultra-low" ? 0.5 : 0.65}
+                  ms={
+                    deviceTier === "ultra-low"
+                      ? 400
+                      : deviceTier === "low"
+                        ? 300
+                        : 200
+                  }
+                  iterations={
+                    deviceTier === "ultra-low"
+                      ? 2
+                      : deviceTier === "low"
+                        ? 3
+                        : 5
+                  }
+                  threshold={deviceTier === "ultra-low" ? 0.4 : 0.65}
                   onDecline={() =>
                     setRenderDpr((prev) =>
                       Math.max(
                         minRenderDpr,
                         Number(
                           (
-                            prev - (deviceTier === "ultra-low" ? 0.12 : 0.08)
+                            prev -
+                            (deviceTier === "ultra-low"
+                              ? 0.15
+                              : deviceTier === "low"
+                                ? 0.12
+                                : 0.08)
                           ).toFixed(2),
                         ),
                       ),

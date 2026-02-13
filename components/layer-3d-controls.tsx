@@ -15,6 +15,8 @@ interface Layer3DControlsProps {
   onDuplicate: () => void;
   onStartDrag: () => void;
   onRotate: () => void;
+  /** Skip per-frame pulse animation on low-end devices */
+  reducedMotion?: boolean;
 }
 
 export function Layer3DControls({
@@ -25,11 +27,13 @@ export function Layer3DControls({
   onDuplicate,
   onStartDrag,
   onRotate,
+  reducedMotion = false,
 }: Layer3DControlsProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const fillMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
   const outlineMaterialRef = useRef<THREE.LineBasicMaterial>(null);
   const pulseRef = useRef(0);
+  const lastPulseUpdateRef = useRef(0);
   const [hovered, setHovered] = useState(false);
 
   const outlineGeometry = useMemo(
@@ -38,6 +42,24 @@ export function Layer3DControls({
   );
 
   useFrame((_, delta) => {
+    // On reduced motion / low-end: skip per-frame pulse, use static opacity
+    if (reducedMotion) {
+      if (fillMaterialRef.current) {
+        fillMaterialRef.current.opacity = hovered ? 0.25 : 0.1;
+        fillMaterialRef.current.color.set(hovered ? "#111111" : "#ffffff");
+      }
+      if (outlineMaterialRef.current) {
+        outlineMaterialRef.current.opacity = hovered ? 0.9 : 0.6;
+        outlineMaterialRef.current.color.set(hovered ? "#111111" : "#9ca3af");
+      }
+      return;
+    }
+
+    // Throttle pulse to ~20fps (50ms) to save CPU on mid-range devices
+    const now = performance.now();
+    if (now - lastPulseUpdateRef.current < 50) return;
+    lastPulseUpdateRef.current = now;
+
     pulseRef.current = (pulseRef.current + delta * 1.5) % 1;
     const intensity = hovered
       ? 0.35 + 0.25 * Math.sin(pulseRef.current * Math.PI * 2)

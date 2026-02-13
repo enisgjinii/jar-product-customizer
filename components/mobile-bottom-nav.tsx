@@ -157,7 +157,7 @@ export function MobileBottomNav({
 
       {/* Navigation tabs - staggered entrance */}
       <div className="border-t border-gray-100 bg-white/95 backdrop-blur-xl">
-        <div className="no-scrollbar flex items-center gap-0.5 overflow-x-auto px-1.5 py-1.5">
+        <div className="no-scrollbar flex items-center gap-0.5 overflow-x-auto px-2 py-2">
           {navItems.map((item, index) => {
             const Icon = item.icon;
             const isActive = activeStep === item.id;
@@ -174,11 +174,11 @@ export function MobileBottomNav({
                   damping: 30,
                   delay: 0.04 * index + 0.25,
                 }}
-                whileTap={{ scale: 0.9 }}
-                className={`group relative flex min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 transition-colors duration-200 ${
+                whileTap={{ scale: 0.92 }}
+                className={`group relative flex min-w-[48px] flex-col items-center justify-center gap-0.5 rounded-xl py-2 transition-colors duration-200 ${
                   isActive
                     ? "flex-1 bg-gray-900 text-white"
-                    : "flex-none text-gray-400 active:bg-gray-100"
+                    : "flex-none px-1 text-gray-400 active:bg-gray-100"
                 }`}
               >
                 <motion.div
@@ -188,12 +188,12 @@ export function MobileBottomNav({
                   transition={{ type: "spring", stiffness: 500, damping: 28 }}
                 >
                   <Icon
-                    className={`h-[17px] w-[17px] ${isActive ? "text-white" : "text-gray-400"}`}
+                    className={`h-[18px] w-[18px] ${isActive ? "text-white" : "text-gray-400"}`}
                     strokeWidth={isActive ? 2.3 : 1.7}
                   />
                 </motion.div>
                 <span
-                  className={`text-[8px] font-semibold tracking-wide whitespace-nowrap ${
+                  className={`text-[9px] font-semibold tracking-wide whitespace-nowrap ${
                     isActive ? "text-white/90" : "text-gray-400"
                   }`}
                 >
