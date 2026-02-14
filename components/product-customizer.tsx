@@ -743,6 +743,15 @@ interface DesignLayer {
   name?: string;
 }
 
+type DielineFeatureAction = {
+  id: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  onClick: () => void;
+  disabled?: boolean;
+  tone?: "default" | "danger";
+};
+
 interface CustomizationState {
   color: string;
   material: string;
@@ -3676,8 +3685,13 @@ export default function ProductCustomizer() {
   const [editorSidebarTab, setEditorSidebarTab] = useState<
     "uploads" | "elements" | "inspirations"
   >("uploads");
-  const [showDielinePreview3D, setShowDielinePreview3D] = useState(false);
+  const [showDielinePreview3D, setShowDielinePreview3D] = useState(true);
   const [dielineZoom, setDielineZoom] = useState(1);
+  const [uploadUrlInput, setUploadUrlInput] = useState("");
+  const [isAddingUploadUrl, setIsAddingUploadUrl] = useState(false);
+  const [showQuickActions, setShowQuickActions] = useState(true);
+  const [showTextActions, setShowTextActions] = useState(false);
+  const [showTextLayers, setShowTextLayers] = useState(true);
   const dielineEditorRef = useRef<any>(null);
   const dielineCanvasContainerRef = useRef<HTMLDivElement | null>(null);
   const [dielineCanvasRect, setDielineCanvasRect] = useState({
@@ -3698,8 +3712,8 @@ export default function ProductCustomizer() {
         DIELINE_DIMENSIONS[currentCategory] || DIELINE_DIMENSIONS.default;
       const aspect = Math.max(1, dims.width / Math.max(dims.height, 1));
       const reservedRight = isDesktop ? 40 : isMobile ? 16 : 56;
-      const availableW = rect.width - reservedRight;
-      const availableH = rect.height - 64;
+      const availableW = Math.max(280, rect.width - reservedRight);
+      const availableH = Math.max(180, rect.height - 64);
 
       let nextWidth = Math.min(1040, availableW, availableH * aspect);
       nextWidth = Math.max(200, nextWidth);
@@ -3712,6 +3726,14 @@ export default function ProductCustomizer() {
 
       const roundedWidth = Math.round(nextWidth);
       const roundedHeight = Math.round(nextHeight);
+      if (
+        !Number.isFinite(roundedWidth) ||
+        !Number.isFinite(roundedHeight) ||
+        roundedWidth <= 0 ||
+        roundedHeight <= 0
+      ) {
+        return;
+      }
       setDielineCanvasRect((prev) => {
         if (
           Math.abs(prev.width - roundedWidth) <= 1 &&
@@ -5524,6 +5546,84 @@ export default function ProductCustomizer() {
     e.target.value = "";
   };
 
+  const handleAddImageFromUrl = useCallback(async () => {
+    const value = uploadUrlInput.trim();
+    if (!value) return;
+
+    setIsAddingUploadUrl(true);
+    try {
+      const response = await fetch(value);
+      if (!response.ok) throw new Error("Could not fetch image URL.");
+      const blob = await response.blob();
+      const asDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result;
+          if (typeof result === "string") resolve(result);
+          else reject(new Error("Invalid file reader result"));
+        };
+        reader.onerror = () => reject(new Error("Failed to read image"));
+        reader.readAsDataURL(blob);
+      });
+      addImageLayer(asDataUrl);
+      setUploadUrlInput("");
+      toast.success("Image imported from URL.");
+    } catch (error) {
+      console.error("[Uploads] URL import failed:", error);
+      toast.error("Could not import from URL. Try uploading the file.");
+    } finally {
+      setIsAddingUploadUrl(false);
+    }
+  }, [addImageLayer, uploadUrlInput]);
+
+  const handlePasteImageFromClipboard = useCallback(async () => {
+    if (!navigator.clipboard?.read) {
+      toast.error("Clipboard image paste is not supported in this browser.");
+      return;
+    }
+
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imageType = item.types.find((type) => type.startsWith("image/"));
+        if (!imageType) continue;
+        const blob = await item.getType(imageType);
+        const asDataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const result = reader.result;
+            if (typeof result === "string") resolve(result);
+            else reject(new Error("Invalid file reader result"));
+          };
+          reader.onerror = () => reject(new Error("Failed to read image"));
+          reader.readAsDataURL(blob);
+        });
+        addImageLayer(asDataUrl);
+        toast.success("Image pasted from clipboard.");
+        return;
+      }
+      toast.error("No image found in clipboard.");
+    } catch (error) {
+      console.error("[Uploads] Clipboard paste failed:", error);
+      toast.error(
+        "Clipboard paste failed. Grant browser permission and retry.",
+      );
+    }
+  }, [addImageLayer]);
+
+  const clearUploadedImageLayers = useCallback(() => {
+    setLayers((prev) => {
+      const next = prev.filter((layer) => layer.type !== "image");
+      if (
+        selectedLayerId &&
+        !next.some((layer) => layer.id === selectedLayerId)
+      ) {
+        setSelectedLayerId(null);
+      }
+      return next;
+    });
+  }, [selectedLayerId]);
+
   const handleAddImageRequest = useCallback(() => {
     // Pacdora-like flow: in Edit step, open Upload & Design workspace first.
     if (currentStep.id === "upload" && !isDielineEditorOpen) {
@@ -5980,22 +6080,7 @@ export default function ProductCustomizer() {
 
   const handleApplyAiImage = () => {
     if (!aiGeneratedImage) return;
-
-    // Add as a new image layer
-    const id = crypto.randomUUID();
-    const newLayer: DesignLayer = {
-      id,
-      type: "image",
-      content: aiGeneratedImage,
-      x: 0.5,
-      y: 0.5,
-      scale: 0.8,
-      rotation: 0,
-      visible: true,
-      imageAspect: 1,
-    };
-    setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
-    setSelectedLayerId(id);
+    addImageLayer(aiGeneratedImage);
     toast.success("AI image applied to design!");
   };
 
@@ -6090,6 +6175,409 @@ export default function ProductCustomizer() {
     },
     [editorYScale, handleLayerUpdate],
   );
+
+  const selectedEditorLayer = useMemo(
+    () => layers.find((layer) => layer.id === selectedLayerId) ?? null,
+    [layers, selectedLayerId],
+  );
+
+  const withSelectedEditorLayer = useCallback(
+    (handler: (layer: DesignLayer) => void) => {
+      if (!selectedLayerId) return;
+      const layer = layers.find((entry) => entry.id === selectedLayerId);
+      if (!layer) return;
+      handler(layer);
+    },
+    [layers, selectedLayerId],
+  );
+
+  const nudgeSelectedEditorLayer = useCallback(
+    (dx: number, dy: number) => {
+      withSelectedEditorLayer((layer) => {
+        handleLayerUpdate(layer.id, { x: layer.x + dx, y: layer.y + dy });
+      });
+    },
+    [handleLayerUpdate, withSelectedEditorLayer],
+  );
+
+  const rotateSelectedEditorLayer = useCallback(
+    (delta: number) => {
+      withSelectedEditorLayer((layer) => {
+        const currentRotation = layer.rotation ?? 0;
+        handleLayerUpdate(layer.id, {
+          rotation: (currentRotation + delta + 360) % 360,
+        });
+      });
+    },
+    [handleLayerUpdate, withSelectedEditorLayer],
+  );
+
+  const scaleSelectedEditorLayer = useCallback(
+    (multiplier: number) => {
+      withSelectedEditorLayer((layer) => {
+        const currentScale = layer.scale ?? 1;
+        handleLayerUpdate(layer.id, {
+          scale: Math.max(0.2, Math.min(6, currentScale * multiplier)),
+        });
+      });
+    },
+    [handleLayerUpdate, withSelectedEditorLayer],
+  );
+
+  const setSelectedEditorLayerOpacity = useCallback(
+    (opacity: number) => {
+      withSelectedEditorLayer((layer) => {
+        handleLayerUpdate(layer.id, {
+          opacity: Math.max(0.15, Math.min(1, opacity)),
+        });
+      });
+    },
+    [handleLayerUpdate, withSelectedEditorLayer],
+  );
+
+  const centerSelectedEditorLayer = useCallback(
+    (axis: "x" | "y" | "both") => {
+      withSelectedEditorLayer((layer) => {
+        handleLayerUpdate(layer.id, {
+          x: axis === "x" || axis === "both" ? defaultLayerCenter.x : layer.x,
+          y: axis === "y" || axis === "both" ? defaultLayerCenter.y : layer.y,
+        });
+      });
+    },
+    [
+      defaultLayerCenter.x,
+      defaultLayerCenter.y,
+      handleLayerUpdate,
+      withSelectedEditorLayer,
+    ],
+  );
+
+  const toggleSelectedEditorLayerLock = useCallback(() => {
+    withSelectedEditorLayer((layer) => {
+      handleLayerUpdate(layer.id, { locked: !(layer.locked ?? false) });
+    });
+  }, [handleLayerUpdate, withSelectedEditorLayer]);
+
+  const toggleSelectedEditorLayerVisibility = useCallback(() => {
+    withSelectedEditorLayer((layer) => {
+      handleLayerUpdate(layer.id, { visible: layer.visible === false });
+    });
+  }, [handleLayerUpdate, withSelectedEditorLayer]);
+
+  const transformSelectedEditorText = useCallback(
+    (mode: "upper" | "lower" | "title") => {
+      withSelectedEditorLayer((layer) => {
+        if (layer.type !== "text") return;
+        const content = layer.content ?? "";
+        if (!content.trim()) return;
+        const transformed =
+          mode === "upper"
+            ? content.toUpperCase()
+            : mode === "lower"
+              ? content.toLowerCase()
+              : content.replace(
+                  /\w\S*/g,
+                  (word) =>
+                    word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
+                );
+        handleLayerUpdate(layer.id, { content: transformed });
+      });
+    },
+    [handleLayerUpdate, withSelectedEditorLayer],
+  );
+
+  const adjustSelectedEditorTextSize = useCallback(
+    (delta: number) => {
+      withSelectedEditorLayer((layer) => {
+        if (layer.type !== "text") return;
+        const currentSize = layer.fontSize ?? 48;
+        handleLayerUpdate(layer.id, {
+          fontSize: Math.max(10, Math.min(260, currentSize + delta)),
+        });
+      });
+    },
+    [handleLayerUpdate, withSelectedEditorLayer],
+  );
+
+  const setSelectedEditorTextFontFamily = useCallback(
+    (fontFamily: string) => {
+      withSelectedEditorLayer((layer) => {
+        if (layer.type !== "text") return;
+        handleLayerUpdate(layer.id, { fontFamily });
+      });
+    },
+    [handleLayerUpdate, withSelectedEditorLayer],
+  );
+
+  const setSelectedEditorTextColor = useCallback(
+    (color: string) => {
+      withSelectedEditorLayer((layer) => {
+        if (layer.type !== "text") return;
+        handleLayerUpdate(layer.id, { color });
+      });
+    },
+    [handleLayerUpdate, withSelectedEditorLayer],
+  );
+
+  const hasSelectedEditorLayer = Boolean(selectedEditorLayer);
+  const selectedEditorLayerIsText = selectedEditorLayer?.type === "text";
+  const selectedEditorLayerIsImage = selectedEditorLayer?.type === "image";
+
+  const quickLayerActions: DielineFeatureAction[] = [
+    {
+      id: "duplicate",
+      label: "Duplicate",
+      icon: Copy,
+      onClick: () => selectedLayerId && duplicateLayer(selectedLayerId),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "delete",
+      label: "Delete",
+      icon: Trash2,
+      onClick: () => selectedLayerId && removeLayer(selectedLayerId),
+      disabled: !hasSelectedEditorLayer,
+      tone: "danger",
+    },
+    {
+      id: "bring-forward",
+      label: "Bring Forward",
+      icon: ChevronUp,
+      onClick: () => selectedLayerId && moveLayer(selectedLayerId, "up"),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "send-backward",
+      label: "Send Backward",
+      icon: ChevronDown,
+      onClick: () => selectedLayerId && moveLayer(selectedLayerId, "down"),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "center-x",
+      label: "Center X",
+      icon: Move,
+      onClick: () => centerSelectedEditorLayer("x"),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "center-y",
+      label: "Center Y",
+      icon: Move,
+      onClick: () => centerSelectedEditorLayer("y"),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "center-both",
+      label: "Center Both",
+      icon: Move,
+      onClick: () => centerSelectedEditorLayer("both"),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "nudge-left",
+      label: "Nudge Left",
+      icon: ChevronLeft,
+      onClick: () => nudgeSelectedEditorLayer(-12, 0),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "nudge-right",
+      label: "Nudge Right",
+      icon: ChevronRight,
+      onClick: () => nudgeSelectedEditorLayer(12, 0),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "nudge-up",
+      label: "Nudge Up",
+      icon: ChevronUp,
+      onClick: () => nudgeSelectedEditorLayer(0, -8),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "nudge-down",
+      label: "Nudge Down",
+      icon: ChevronDown,
+      onClick: () => nudgeSelectedEditorLayer(0, 8),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "rotate-left",
+      label: "Rotate -15°",
+      icon: Undo2,
+      onClick: () => rotateSelectedEditorLayer(-15),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "rotate-right",
+      label: "Rotate +15°",
+      icon: RotateCw,
+      onClick: () => rotateSelectedEditorLayer(15),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "rotate-quarter",
+      label: "Rotate 90°",
+      icon: RefreshCw,
+      onClick: () => rotateSelectedEditorLayer(90),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "scale-up",
+      label: "Scale +10%",
+      icon: Plus,
+      onClick: () => scaleSelectedEditorLayer(1.1),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "scale-down",
+      label: "Scale -10%",
+      icon: Minus,
+      onClick: () => scaleSelectedEditorLayer(0.9),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "fit-label",
+      label: "Fit to Label",
+      icon: Box,
+      onClick: () => selectedLayerId && fitLayerToUv(selectedLayerId),
+      disabled: !selectedEditorLayerIsImage,
+    },
+    {
+      id: "opacity-100",
+      label: "Opacity 100%",
+      icon: SlidersHorizontal,
+      onClick: () => setSelectedEditorLayerOpacity(1),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "opacity-80",
+      label: "Opacity 80%",
+      icon: SlidersHorizontal,
+      onClick: () => setSelectedEditorLayerOpacity(0.8),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "opacity-60",
+      label: "Opacity 60%",
+      icon: SlidersHorizontal,
+      onClick: () => setSelectedEditorLayerOpacity(0.6),
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "lock-toggle",
+      label: selectedEditorLayer?.locked ? "Unlock Layer" : "Lock Layer",
+      icon: selectedEditorLayer?.locked ? LockOpen : Lock,
+      onClick: toggleSelectedEditorLayerLock,
+      disabled: !hasSelectedEditorLayer,
+    },
+    {
+      id: "visibility-toggle",
+      label:
+        selectedEditorLayer?.visible === false ? "Show Layer" : "Hide Layer",
+      icon: selectedEditorLayer?.visible === false ? Eye : EyeOff,
+      onClick: toggleSelectedEditorLayerVisibility,
+      disabled: !hasSelectedEditorLayer,
+    },
+  ];
+
+  const textFeatureActions: DielineFeatureAction[] = [
+    {
+      id: "text-upper",
+      label: "UPPERCASE",
+      icon: Type,
+      onClick: () => transformSelectedEditorText("upper"),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "text-lower",
+      label: "lowercase",
+      icon: Type,
+      onClick: () => transformSelectedEditorText("lower"),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "text-title",
+      label: "Title Case",
+      icon: Type,
+      onClick: () => transformSelectedEditorText("title"),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "font-plus",
+      label: "Font +2",
+      icon: Plus,
+      onClick: () => adjustSelectedEditorTextSize(2),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "font-minus",
+      label: "Font -2",
+      icon: Minus,
+      onClick: () => adjustSelectedEditorTextSize(-2),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "font-bold",
+      label: "Bold",
+      icon: Type,
+      onClick: () => setSelectedEditorTextFontFamily("Arial Black, sans-serif"),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "font-serif",
+      label: "Serif",
+      icon: Type,
+      onClick: () => setSelectedEditorTextFontFamily("Georgia, serif"),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "font-mono",
+      label: "Mono",
+      icon: Type,
+      onClick: () =>
+        setSelectedEditorTextFontFamily(
+          "SFMono-Regular, Menlo, Monaco, monospace",
+        ),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "font-script",
+      label: "Script",
+      icon: Type,
+      onClick: () => setSelectedEditorTextFontFamily("cursive"),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "color-black",
+      label: "Text Black",
+      icon: Palette,
+      onClick: () => setSelectedEditorTextColor("#111827"),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "color-white",
+      label: "Text White",
+      icon: Palette,
+      onClick: () => setSelectedEditorTextColor("#ffffff"),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "color-gold",
+      label: "Text Gold",
+      icon: Palette,
+      onClick: () => setSelectedEditorTextColor("#d4a017"),
+      disabled: !selectedEditorLayerIsText,
+    },
+    {
+      id: "color-navy",
+      label: "Text Navy",
+      icon: Palette,
+      onClick: () => setSelectedEditorTextColor("#0f172a"),
+      disabled: !selectedEditorLayerIsText,
+    },
+  ];
 
   const handleDownloadDielinePreview = () => {
     const url = dielineEdgesUrl || dielinePreviewUrl;
@@ -8190,11 +8678,11 @@ export default function ProductCustomizer() {
               <div className="hidden w-[88px] sm:block" />
             </div>
             {/* ─── Body: sidebar + canvas ─── */}
-            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 sm:flex-row sm:gap-3 sm:p-3">
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-1.5 sm:gap-3 sm:p-3 md:flex-row lg:p-4">
               {/* ─── Editor Left Sidebar ─── */}
-              <div className="flex h-auto max-h-[46vh] min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] sm:max-h-full sm:flex-row">
+              <div className="flex h-auto max-h-[48vh] min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] md:h-full md:max-h-full md:w-[clamp(236px,24vw,320px)] md:flex-row">
                 {/* Icon rail */}
-                <div className="flex w-full shrink-0 flex-row items-center gap-1 border-b border-slate-200 bg-white p-2 sm:w-[60px] sm:flex-col sm:items-center sm:border-r sm:border-b-0 sm:p-0 sm:pt-2">
+                <div className="flex w-full shrink-0 flex-row items-center gap-1 border-b border-slate-200 bg-white p-1.5 md:w-[58px] md:flex-col md:items-center md:border-r md:border-b-0 md:p-0 md:pt-2">
                   {[
                     { id: "uploads" as const, icon: Upload, label: "Uploads" },
                     { id: "elements" as const, icon: Type, label: "Elements" },
@@ -8207,53 +8695,101 @@ export default function ProductCustomizer() {
                     <button
                       key={tab.id}
                       onClick={() => setEditorSidebarTab(tab.id)}
-                      className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-medium transition-colors sm:w-[52px] sm:flex-none sm:flex-col sm:gap-0.5 sm:px-1 ${
+                      className={`flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors md:w-[50px] md:flex-none md:flex-col md:gap-0.5 md:px-1 ${
                         editorSidebarTab === tab.id
                           ? "bg-slate-900 text-white"
                           : "text-slate-400 hover:bg-slate-50 hover:text-slate-700"
                       }`}
                     >
-                      <tab.icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                      <tab.icon className="h-4 w-4 md:h-[18px] md:w-[18px]" />
                       {tab.label}
                     </button>
                   ))}
                 </div>
 
                 {/* Content panel */}
-                <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-white sm:w-[clamp(204px,22vw,268px)] sm:flex-none">
+                <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-white md:w-[clamp(184px,20vw,262px)] md:flex-none">
                   {/* ── Uploads Tab ── */}
                   {editorSidebarTab === "uploads" && (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                      <div className="p-3">
-                        <button
-                          type="button"
-                          onClick={handleAddImageRequest}
-                          className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
-                        >
-                          <Upload className="h-4 w-4" />
-                          JPG, PNG, SVG
-                        </button>
-                        <div className="mt-2 flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-2 py-1">
+                      <div className="space-y-2 p-2.5">
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleAddImageRequest}
+                            className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-2 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800"
+                          >
+                            <Upload className="h-3.5 w-3.5" />
+                            Upload
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handlePasteImageFromClipboard}
+                            className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 py-2 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            Paste
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Input
+                            value={uploadUrlInput}
+                            onChange={(event) =>
+                              setUploadUrlInput(event.target.value)
+                            }
+                            placeholder="Paste image URL"
+                            className="h-8 text-[11px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleAddImageFromUrl}
+                            disabled={
+                              isAddingUploadUrl || !uploadUrlInput.trim()
+                            }
+                            className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            title="Add image URL"
+                          >
+                            {isAddingUploadUrl ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Plus className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+                        <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-2 py-1">
                           <span className="text-[10px] font-medium text-slate-500">
                             Uploaded images
                           </span>
-                          <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                            {layers.filter((l) => l.type === "image").length}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                              {layers.filter((l) => l.type === "image").length}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={clearUploadedImageLayers}
+                              disabled={
+                                layers.filter((l) => l.type === "image")
+                                  .length === 0
+                              }
+                              className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                              Clear
+                            </button>
+                          </div>
                         </div>
                       </div>
                       {/* Layer thumbnails */}
-                      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+                      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2.5">
                         {layers.filter((l) => l.type === "image").length ===
                         0 ? (
-                          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 p-6 text-center">
-                            <ImageIcon className="h-8 w-8 text-slate-300" />
-                            <p className="text-[11px] text-slate-400">
-                              Upload images to get started
+                          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 p-4 text-center">
+                            <ImageIcon className="h-7 w-7 text-slate-300" />
+                            <p className="text-[10px] text-slate-400">
+                              Upload, paste, or import by URL
                             </p>
                           </div>
                         ) : (
-                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-2">
+                          <div className="grid grid-cols-3 gap-1.5 md:grid-cols-2">
                             {layers
                               .filter((l) => l.type === "image")
                               .map((layer) => (
@@ -8282,46 +8818,281 @@ export default function ProductCustomizer() {
 
                   {/* ── Elements Tab ── */}
                   {editorSidebarTab === "elements" && (
-                    <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
-                      <button
-                        type="button"
-                        onClick={handleAddTextRequest}
-                        className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
-                      >
-                        <Type className="h-4 w-4" />
-                        Add Text
-                      </button>
-                      {/* Text layers list */}
-                      {layers
-                        .filter((l) => l.type === "text")
-                        .map((layer) => (
-                          <button
-                            key={layer.id}
-                            onClick={() => setSelectedLayerId(layer.id)}
-                            className={`flex items-center gap-2 rounded-lg border p-2 text-left text-xs transition-all ${
-                              selectedLayerId === layer.id
-                                ? "border-slate-300 bg-slate-50"
-                                : "border-slate-200 hover:border-slate-300"
-                            }`}
-                          >
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-slate-100 text-[10px] font-bold text-slate-500">
-                              Aa
+                    <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={handleAddTextRequest}
+                          className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-2 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800"
+                        >
+                          <Type className="h-3.5 w-3.5" />
+                          Add Text
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleAddImageRequest}
+                          className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 py-2 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                        >
+                          <ImageIcon className="h-3.5 w-3.5" />
+                          Add Image
+                        </button>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-semibold tracking-wide text-slate-500 uppercase">
+                            Active Layer
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-400">
+                            {hasSelectedEditorLayer ? "Selected" : "None"}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-[11px] font-medium text-slate-700">
+                          {selectedEditorLayer
+                            ? selectedEditorLayer.name ||
+                              selectedEditorLayer.content ||
+                              selectedEditorLayer.type
+                            : "Select a layer to unlock all features"}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-white p-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowQuickActions((prev) => !prev)}
+                          className="mb-1 flex w-full items-center justify-between"
+                        >
+                          <span className="text-[11px] font-semibold text-slate-700">
+                            Quick Features
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              {quickLayerActions.length}
                             </span>
-                            <span className="truncate text-slate-700">
-                              {layer.name || layer.content || "Text"}
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 text-slate-500 transition-transform ${showQuickActions ? "rotate-180" : ""}`}
+                            />
+                          </div>
+                        </button>
+                        {showQuickActions && (
+                          <div className="grid grid-cols-2 gap-1">
+                            {quickLayerActions.map((action) => (
+                              <button
+                                key={action.id}
+                                type="button"
+                                onClick={action.onClick}
+                                disabled={action.disabled}
+                                className={`flex items-center gap-1 rounded-md border px-1.5 py-1 text-[10px] font-medium transition ${
+                                  action.tone === "danger"
+                                    ? "border-red-200 text-red-600 hover:bg-red-50"
+                                    : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                                } disabled:cursor-not-allowed disabled:opacity-45`}
+                              >
+                                <action.icon className="h-3 w-3" />
+                                <span className="truncate">{action.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-white p-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowTextActions((prev) => !prev)}
+                          className="mb-1 flex w-full items-center justify-between"
+                        >
+                          <span className="text-[11px] font-semibold text-slate-700">
+                            Text Features
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              {textFeatureActions.length}
                             </span>
-                          </button>
-                        ))}
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 text-slate-500 transition-transform ${showTextActions ? "rotate-180" : ""}`}
+                            />
+                          </div>
+                        </button>
+                        {showTextActions && (
+                          <div className="grid grid-cols-2 gap-1">
+                            {textFeatureActions.map((action) => (
+                              <button
+                                key={action.id}
+                                type="button"
+                                onClick={action.onClick}
+                                disabled={action.disabled}
+                                className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-1 text-[10px] font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+                              >
+                                <action.icon className="h-3 w-3" />
+                                <span className="truncate">{action.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-white p-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowTextLayers((prev) => !prev)}
+                          className="mb-1 flex w-full items-center justify-between"
+                        >
+                          <span className="text-[11px] font-semibold text-slate-700">
+                            Text Layers
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              {layers.filter((l) => l.type === "text").length}
+                            </span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 text-slate-500 transition-transform ${showTextLayers ? "rotate-180" : ""}`}
+                            />
+                          </div>
+                        </button>
+                        {showTextLayers && (
+                          <div className="max-h-44 space-y-1 overflow-y-auto">
+                            {layers.filter((l) => l.type === "text").length ===
+                            0 ? (
+                              <p className="rounded-md border border-dashed border-slate-200 p-2 text-center text-[10px] text-slate-400">
+                                No text layers yet
+                              </p>
+                            ) : (
+                              layers
+                                .filter((l) => l.type === "text")
+                                .map((layer) => (
+                                  <button
+                                    key={layer.id}
+                                    onClick={() => setSelectedLayerId(layer.id)}
+                                    className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-[11px] transition-all ${
+                                      selectedLayerId === layer.id
+                                        ? "border-slate-300 bg-slate-50"
+                                        : "border-slate-200 hover:border-slate-300"
+                                    }`}
+                                  >
+                                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-slate-100 text-[9px] font-bold text-slate-500">
+                                      Aa
+                                    </span>
+                                    <span className="truncate text-slate-700">
+                                      {layer.name || layer.content || "Text"}
+                                    </span>
+                                  </button>
+                                ))
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
 
                   {/* ── Inspirations Tab ── */}
                   {editorSidebarTab === "inspirations" && (
-                    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-                      <Sparkles className="h-8 w-8 text-slate-300" />
-                      <p className="text-xs text-slate-400">
-                        Inspiration templates coming soon
-                      </p>
+                    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5">
+                        <p className="mb-1 text-[11px] font-semibold text-slate-700">
+                          AI Inspiration Generator
+                        </p>
+                        <textarea
+                          value={aiPrompt}
+                          onChange={(event) => setAiPrompt(event.target.value)}
+                          placeholder="Example: luxury minimal black and gold cannabis label"
+                          className="h-20 w-full resize-none rounded-md border border-slate-200 bg-white p-2 text-[11px] text-slate-700 ring-slate-200 transition outline-none focus:ring-1"
+                        />
+                        <div className="mt-2 flex items-center gap-1.5">
+                          {["Luxury", "Vintage", "Bold Neon", "Minimal"].map(
+                            (preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() =>
+                                  setAiPrompt(`${preset} product label design`)
+                                }
+                                className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-50"
+                              >
+                                {preset}
+                              </button>
+                            ),
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAiGenerate}
+                          disabled={!aiPrompt.trim() || isAiGenerating}
+                          className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-55"
+                        >
+                          {isAiGenerating ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Wand2 className="h-3.5 w-3.5" />
+                          )}
+                          {isAiGenerating
+                            ? "Generating..."
+                            : "Generate AI Image"}
+                        </button>
+                      </div>
+
+                      {aiGeneratedImage && (
+                        <div className="rounded-xl border border-slate-200 bg-white p-2">
+                          <p className="mb-2 text-[11px] font-semibold text-slate-700">
+                            Latest AI Result
+                          </p>
+                          <div className="overflow-hidden rounded-lg border border-slate-200">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={aiGeneratedImage}
+                              alt="AI inspiration"
+                              className="h-28 w-full object-cover"
+                            />
+                          </div>
+                          <div className="mt-2 grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleApplyAiImage}
+                              className="rounded-md bg-slate-900 px-2 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800"
+                            >
+                              Apply to Dieline
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleSaveAiImage}
+                              className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {savedAiImages.length > 0 && (
+                        <div className="rounded-xl border border-slate-200 bg-white p-2">
+                          <div className="mb-1 flex items-center justify-between">
+                            <p className="text-[11px] font-semibold text-slate-700">
+                              Saved Inspirations
+                            </p>
+                            <span className="text-[10px] font-medium text-slate-400">
+                              {savedAiImages.length}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {savedAiImages.slice(0, 9).map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => addImageLayer(item.imageData)}
+                                className="overflow-hidden rounded-md border border-slate-200 transition hover:scale-[1.02] hover:border-slate-300"
+                                title={item.prompt}
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={item.imageData}
+                                  alt={item.prompt}
+                                  className="h-16 w-full object-cover"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -8331,7 +9102,7 @@ export default function ProductCustomizer() {
               <div
                 ref={dielineCanvasContainerRef}
                 onWheel={handleDielineCanvasWheel}
-                className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-2 lg:px-4"
+                className="relative flex min-h-[280px] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-2 pt-7 sm:pt-9 md:min-h-0 lg:px-4"
                 style={{
                   backgroundColor: "#f1f5f9",
                   backgroundImage:
@@ -8340,7 +9111,7 @@ export default function ProductCustomizer() {
                 }}
               >
                 {/* Dieline dimension labels */}
-                <div className="relative flex items-center justify-center">
+                <div className="relative mt-4 flex items-center justify-center sm:mt-5">
                   {/* Width label (top) */}
                   <div className="absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
                     <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
@@ -8469,7 +9240,7 @@ export default function ProductCustomizer() {
                 </div>
 
                 {/* ─── Right Panel: 3D Preview + Package Color ─── */}
-                <div className="absolute top-4 right-4 z-40 hidden flex-col gap-3 lg:flex">
+                <div className="absolute top-2 right-2 z-40 flex max-w-[min(250px,80vw)] flex-col gap-2 sm:top-3 sm:right-3 lg:top-4 lg:right-4">
                   <button
                     type="button"
                     onClick={() => setShowDielinePreview3D((prev) => !prev)}
@@ -8491,7 +9262,7 @@ export default function ProductCustomizer() {
                           Live
                         </span>
                       </div>
-                      <div className="relative aspect-[4/3] w-[min(232px,calc(100vw-7rem))]">
+                      <div className="relative aspect-[4/3] w-[min(210px,72vw)] sm:w-[min(232px,calc(100vw-7rem))]">
                         <Canvas
                           className="absolute inset-0"
                           flat
