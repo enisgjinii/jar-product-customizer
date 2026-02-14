@@ -113,5 +113,18 @@
     "*.{json,css,md}": [
       "prettier --write"
     ]
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@tailwindcss/oxide"
+    ],
+    "ignoredBuiltDependencies": [
+      "canvas",
+      "protobufjs",
+      "puppeteer",
+      "sharp",
+      "snyk",
+      "unrs-resolver"
+    ]
   }
 }
