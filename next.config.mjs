@@ -7,7 +7,10 @@ const nextConfig = {
     ignoreBuildErrors: true,
   },
   experimental: {
-    webpackBuildWorker: false,
+    cpus: 1,
+    staticGenerationMaxConcurrency: 1,
+    webpackBuildWorker: true,
+    webpackMemoryOptimizations: true,
   },
   images: {
     unoptimized: true,

@@ -1,0 +1,17 @@
+.git
+.next
+node_modules
+.pnpm-store
+.vercel
+
+.idea
+.qoder
+.vscode
+.venv
+
+tmp
+output
+reports
+
+.DS_Store
+.output.txt
