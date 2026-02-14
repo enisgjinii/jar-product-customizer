@@ -43,6 +43,7 @@ interface DesignLayer {
 interface TextureEditorProps {
   width: number;
   height: number;
+  matchContainerSize?: boolean;
   layers: DesignLayer[];
   selectedLayerId: string | null;
   onLayerSelect: (id: string | null) => void;
@@ -95,6 +96,7 @@ export const TextureEditor = forwardRef<
     {
       width,
       height,
+      matchContainerSize = false,
       layers,
       selectedLayerId,
       onLayerSelect,
@@ -121,6 +123,7 @@ export const TextureEditor = forwardRef<
     const controlsLayerRef = useRef<Konva.Layer>(null);
     const uvLayerRef = useRef<Konva.Layer>(null);
     const watermarkLayerRef = useRef<Konva.Layer>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
     const [watermarkImage] = useImage(watermarkUrl, "anonymous");
     const IMAGE_BASE_SIZE = width;
     const isBrowser = typeof document !== "undefined";
@@ -128,6 +131,60 @@ export const TextureEditor = forwardRef<
     // Refs for Konva Transformer
     const transformerRef = useRef<Konva.Transformer>(null);
     const layerNodesRef = useRef<Map<string, Konva.Node>>(new Map());
+    const [stageSize, setStageSize] = useState({ width, height });
+
+    const syncStageSize = useCallback(() => {
+      if (!matchContainerSize) return;
+      const container = containerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const nextWidth = Math.max(
+        1,
+        Math.round(rect.width || container.clientWidth || width),
+      );
+      const nextHeight = Math.max(
+        1,
+        Math.round(rect.height || container.clientHeight || height),
+      );
+      setStageSize((prev) =>
+        prev.width === nextWidth && prev.height === nextHeight
+          ? prev
+          : { width: nextWidth, height: nextHeight },
+      );
+    }, [height, matchContainerSize, width]);
+
+    useEffect(() => {
+      if (!matchContainerSize) {
+        setStageSize({ width, height });
+        return;
+      }
+      syncStageSize();
+      const container = containerRef.current;
+      if (!container || !isBrowser) return;
+
+      const observer =
+        typeof ResizeObserver !== "undefined"
+          ? new ResizeObserver(() => syncStageSize())
+          : null;
+      observer?.observe(container);
+      window.addEventListener("resize", syncStageSize);
+      return () => {
+        observer?.disconnect();
+        window.removeEventListener("resize", syncStageSize);
+      };
+    }, [height, isBrowser, matchContainerSize, syncStageSize, width]);
+
+    const stageWidth = matchContainerSize ? stageSize.width : width;
+    const stageHeight = matchContainerSize ? stageSize.height : height;
+    const viewportScale = matchContainerSize
+      ? Math.min(stageWidth / width, stageHeight / height)
+      : 1;
+    const viewportOffsetX = matchContainerSize
+      ? (stageWidth - width * viewportScale) / 2
+      : 0;
+    const viewportOffsetY = matchContainerSize
+      ? (stageHeight - height * viewportScale) / 2
+      : 0;
 
     const noisePattern = React.useMemo(() => {
       if (!isBrowser || !stickerMaterial) return null;
@@ -487,9 +544,26 @@ export const TextureEditor = forwardRef<
       }
     }, [showWatermarkOverlay, watermarkImage]);
 
-    useImperativeHandle(ref, () => ({
-      getCanvas: () => stageRef.current?.toCanvas() || null,
-    }));
+    const getExportCanvas = useCallback(() => {
+      if (!stageRef.current) return null;
+      const safeScale = Math.max(viewportScale, 1e-6);
+      return stageRef.current.toCanvas({
+        x: viewportOffsetX,
+        y: viewportOffsetY,
+        width: width * safeScale,
+        height: height * safeScale,
+        pixelRatio: 1 / safeScale,
+        mimeType: "image/png",
+      } as any);
+    }, [height, viewportOffsetX, viewportOffsetY, viewportScale, width]);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        getCanvas: () => getExportCanvas(),
+      }),
+      [getExportCanvas],
+    );
 
     // Use a ref for the callback to prevent infinite loops if the function identity changes
     const onUpdateRef = useRef(onTextureUpdate);
@@ -516,14 +590,12 @@ export const TextureEditor = forwardRef<
       if (uvLayer) uvLayer.visible(false);
       if (controlsLayer) controlsLayer.visible(false);
 
-      const canvas = stageRef.current.toCanvas({
-        pixelRatio: 1,
-        mimeType: "image/png",
-      } as any);
+      const canvas = getExportCanvas();
       if (uvLayer) uvLayer.visible(true);
       if (controlsLayer) controlsLayer.visible(true);
+      if (!canvas) return;
       onUpdateRef.current(canvas);
-    }, []);
+    }, [getExportCanvas]);
 
     const clearScheduledExport = useCallback(() => {
       if (!isBrowser) return;
@@ -697,33 +769,40 @@ export const TextureEditor = forwardRef<
     );
     const shouldRenderFinishOverlays =
       showEnhancedEffects && visibleLayers.length <= 18;
+    const layerViewportProps = {
+      x: viewportOffsetX,
+      y: viewportOffsetY,
+      scaleX: viewportScale,
+      scaleY: viewportScale,
+    };
+    const uvLayerViewportProps = {
+      x: viewportOffsetX,
+      y: viewportOffsetY + height * viewportScale,
+      scaleX: (width / 1024) * viewportScale,
+      scaleY: (-height / 1024) * viewportScale,
+    };
 
     return (
       <div
+        ref={containerRef}
         suppressHydrationWarning
         style={{
-          width: `${width}px`,
-          height: `${height}px`,
+          width: matchContainerSize ? "100%" : `${width}px`,
+          height: matchContainerSize ? "100%" : `${height}px`,
           overflow: "hidden",
           backgroundColor: "white",
           position: "relative",
         }}
       >
         <Stage
-          width={width}
-          height={height}
+          width={stageWidth}
+          height={stageHeight}
           onMouseDown={interactive ? checkDeselect : undefined}
           onTouchStart={interactive ? checkDeselect : undefined}
           ref={stageRef}
         >
           {uvOverlayUrl && (
-            <Layer
-              ref={uvLayerRef}
-              listening={false}
-              scaleX={width / 1024}
-              scaleY={-height / 1024}
-              y={height}
-            >
+            <Layer ref={uvLayerRef} listening={false} {...uvLayerViewportProps}>
               <URLImage
                 src={uvOverlayUrl}
                 x={0}
@@ -734,7 +813,7 @@ export const TextureEditor = forwardRef<
               />
             </Layer>
           )}
-          <Layer ref={contentLayerRef} scaleX={1} scaleY={1}>
+          <Layer ref={contentLayerRef} {...layerViewportProps}>
             {/* Sticker Background (behind content) */}
             {(() => {
               if (!stickerMaterial) return null;
@@ -1499,7 +1578,7 @@ export const TextureEditor = forwardRef<
               if (!overlays.length) return null;
 
               return (
-                <Layer listening={false} scaleX={1} scaleY={1}>
+                <Layer listening={false} {...layerViewportProps}>
                   {overlays.map(({ key, config }) => (
                     <KonvaRect key={key} {...config} />
                   ))}
@@ -1512,8 +1591,7 @@ export const TextureEditor = forwardRef<
             <Layer
               ref={watermarkLayerRef}
               listening={false}
-              scaleX={1}
-              scaleY={1}
+              {...layerViewportProps}
             >
               {/* Diamond Cross-Hatch Lines — clipped to reserve space around logos */}
               <KonvaGroup
@@ -1617,9 +1695,8 @@ export const TextureEditor = forwardRef<
           {interactive && (
             <Layer
               ref={controlsLayerRef}
-              scaleX={1}
-              scaleY={1}
               listening={true}
+              {...layerViewportProps}
             >
               <KonvaTransformer
                 ref={transformerRef}

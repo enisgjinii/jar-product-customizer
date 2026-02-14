@@ -8367,59 +8367,36 @@ export default function ProductCustomizer() {
                         "0 4px 6px -1px rgb(0 0 0 / 0.05), 0 20px 40px -12px rgb(15 23 42 / 0.15)",
                     }}
                   >
-                    {/* Scaled content wrapper */}
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: 0,
-                        left: 0,
-                        width: dielineCanvasRect.width,
-                        height: dielineCanvasRect.height,
-                        overflow: "hidden",
-                      }}
-                    >
-                      <div
-                        style={{
-                          transform: `scale(${dielineCanvasScale})`,
-                          transformOrigin: "0 0",
-                          width: TEXTURE_SIZE,
-                          height: editorTextureHeight,
-                          margin: "0 auto",
-                        }}
-                      >
-                        <TextureEditor
-                          ref={dielineEditorRef}
-                          width={TEXTURE_SIZE}
-                          height={editorTextureHeight}
-                          layers={uploadEditorLayers}
-                          selectedLayerId={selectedLayerId}
-                          onLayerSelect={setSelectedLayerId}
-                          onLayerUpdate={handleUploadEditorLayerUpdate}
-                          onLayerDelete={removeLayer}
-                          onLayerDuplicate={duplicateLayer}
-                          onTextureUpdate={handleTextureUpdate}
-                          uvOverlayUrl={uvOverlayUrl || undefined}
-                          uvBounds={uvBounds}
-                          targetSize={(() => {
-                            const size = targetDims?.size ?? modelDims;
-                            return size
-                              ? { x: size.x, y: size.y, z: size.z }
-                              : null;
-                          })()}
-                          showWatermarkOverlay={false}
-                          placeholderTextColor={mainAutoTextColor}
-                          watermarkUrl={mainWatermarkLogo}
-                          watermarkOpacity={0.25}
-                          stickerMaterial={
-                            customization.labelFinish.stickerMaterial
-                          }
-                          labelFinishes={customization.labelFinish.finishes}
-                          extraFinishes={
-                            customization.labelFinish.extraFinishes
-                          }
-                        />
-                      </div>
-                    </div>
+                    <TextureEditor
+                      ref={dielineEditorRef}
+                      width={TEXTURE_SIZE}
+                      height={editorTextureHeight}
+                      matchContainerSize
+                      layers={uploadEditorLayers}
+                      selectedLayerId={selectedLayerId}
+                      onLayerSelect={setSelectedLayerId}
+                      onLayerUpdate={handleUploadEditorLayerUpdate}
+                      onLayerDelete={removeLayer}
+                      onLayerDuplicate={duplicateLayer}
+                      onTextureUpdate={handleTextureUpdate}
+                      uvOverlayUrl={uvOverlayUrl || undefined}
+                      uvBounds={uvBounds}
+                      targetSize={(() => {
+                        const size = targetDims?.size ?? modelDims;
+                        return size
+                          ? { x: size.x, y: size.y, z: size.z }
+                          : null;
+                      })()}
+                      showWatermarkOverlay={false}
+                      placeholderTextColor={mainAutoTextColor}
+                      watermarkUrl={mainWatermarkLogo}
+                      watermarkOpacity={0.25}
+                      stickerMaterial={
+                        customization.labelFinish.stickerMaterial
+                      }
+                      labelFinishes={customization.labelFinish.finishes}
+                      extraFinishes={customization.labelFinish.extraFinishes}
+                    />
                   </div>
                 </div>
 
