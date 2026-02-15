@@ -313,22 +313,27 @@ export const BabylonViewer = memo(
           adaptToDeviceRatio: true,
         });
 
-        // DPR cap by tier
-        if (p.dpr) {
-          const maxDpr: Record<string, number> = {
-            "ultra-low": 0.65,
-            low: 0.9,
-            mid: 1.1,
-            high: 1.25,
-          };
-          const cap =
-            p.viewerRole === "pip"
-              ? 0.9
-              : (maxDpr[p.deviceTier ?? "mid"] ?? 1.1);
-          engine.setHardwareScalingLevel(
-            1 / Math.max(0.45, Math.min(p.dpr, cap)),
-          );
-        }
+        const maxDprByTier: Record<string, number> = {
+          "ultra-low": 0.65,
+          low: 0.85,
+          mid: 1.05,
+          high: 1.2,
+        };
+        const dprCap =
+          p.viewerRole === "pip"
+            ? 0.85
+            : (maxDprByTier[p.deviceTier ?? "mid"] ?? 1.0);
+        const baseDpr = Math.max(0.45, Math.min(p.dpr ?? 1, dprCap));
+        const minAdaptiveDpr = Math.max(
+          0.45,
+          p.viewerRole === "pip" ? baseDpr * 0.75 : baseDpr * 0.58,
+        );
+        let activeDpr = baseDpr;
+        const applyDpr = (nextDpr: number) => {
+          activeDpr = Math.max(minAdaptiveDpr, Math.min(nextDpr, baseDpr));
+          engine.setHardwareScalingLevel(1 / Math.max(0.45, activeDpr));
+        };
+        applyDpr(Math.max(minAdaptiveDpr, baseDpr * 0.74));
         engineRef.current = engine;
 
         if (p.viewerRole) canvas.dataset.viewerRole = p.viewerRole;
@@ -418,6 +423,16 @@ export const BabylonViewer = memo(
                   : 55;
         const frameBudget = 1000 / targetFps;
         let lastFrame = 0;
+        let sampledFrames = 0;
+        let lowFpsWindows = 0;
+        let highFpsWindows = 0;
+        const qualityUpgradeTimer = window.setTimeout(
+          () => {
+            if (scene.isDisposed) return;
+            applyDpr(baseDpr);
+          },
+          p.viewerRole === "pip" ? 850 : 650,
+        );
 
         engine.runRenderLoop(() => {
           if (!scene || scene.isDisposed) return;
@@ -428,6 +443,39 @@ export const BabylonViewer = memo(
           if (document.hidden) return;
           lastFrame = now;
           scene.render();
+
+          if (p.viewerRole === "pip") return;
+          if (propsRef.current.isRecording) return;
+
+          sampledFrames++;
+          if (sampledFrames < 45) return;
+          sampledFrames = 0;
+
+          const fps = engine.getFps();
+          const lowFpsThreshold = targetFps * 0.8;
+          const highFpsThreshold = targetFps * 0.96;
+          if (fps < lowFpsThreshold) {
+            lowFpsWindows++;
+            highFpsWindows = 0;
+            if (lowFpsWindows >= 2 && activeDpr > minAdaptiveDpr + 0.01) {
+              applyDpr(activeDpr - 0.08);
+              lowFpsWindows = 0;
+            }
+            return;
+          }
+
+          if (fps > highFpsThreshold && activeDpr < baseDpr - 0.01) {
+            highFpsWindows++;
+            lowFpsWindows = 0;
+            if (highFpsWindows >= 3) {
+              applyDpr(activeDpr + 0.05);
+              highFpsWindows = 0;
+            }
+            return;
+          }
+
+          lowFpsWindows = 0;
+          highFpsWindows = 0;
         });
 
         // --- Resize ---
@@ -458,6 +506,7 @@ export const BabylonViewer = memo(
         // --- Cleanup ---
         return () => {
           window.removeEventListener("resize", onResize);
+          window.clearTimeout(qualityUpgradeTimer);
           io?.disconnect();
           canvas.removeEventListener("webglcontextlost", onContextLost);
           ro.disconnect();

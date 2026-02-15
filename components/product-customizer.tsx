@@ -132,6 +132,7 @@ const MAX_SAVED_AI_IMAGE_DATA_URL_LENGTH = 1_800_000;
 interface PerfDebugStats {
   uiFps: number | null;
   engineFps: number | null;
+  liveRenderDpr: number | null;
   cssWidth: number | null;
   cssHeight: number | null;
   bufferWidth: number | null;
@@ -260,6 +261,7 @@ export default function ProductCustomizer() {
   const [perfStats, setPerfStats] = useState<PerfDebugStats>({
     uiFps: null,
     engineFps: null,
+    liveRenderDpr: null,
     cssWidth: null,
     cssHeight: null,
     bufferWidth: null,
@@ -365,6 +367,9 @@ export default function ProductCustomizer() {
       setPerfStats((prev) => ({
         ...prev,
         engineFps: engine ? Number(engine.getFps().toFixed(1)) : null,
+        liveRenderDpr: engine
+          ? Number((1 / engine.getHardwareScalingLevel()).toFixed(2))
+          : null,
         cssWidth: canvas ? Math.round(canvas.clientWidth) : null,
         cssHeight: canvas ? Math.round(canvas.clientHeight) : null,
         bufferWidth: canvas ? canvas.width : null,
@@ -645,6 +650,7 @@ export default function ProductCustomizer() {
   const [editorSidebarTab, setEditorSidebarTab] = useState<
     "uploads" | "elements" | "inspirations"
   >("uploads");
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [showDielinePreview3D, setShowDielinePreview3D] = useState(true);
   const [dielineZoom, setDielineZoom] = useState(1);
   const [uploadUrlInput, setUploadUrlInput] = useState("");
@@ -658,6 +664,20 @@ export default function ProductCustomizer() {
     width: 940,
     height: 250,
   });
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1023px)");
+    const update = () => setIsMobileViewport(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (isMobileViewport && showDielinePreview3D) {
+      setShowDielinePreview3D(false);
+    }
+  }, [isMobileViewport, showDielinePreview3D]);
 
   useEffect(() => {
     if (stepIndex !== 0) return;
@@ -6037,71 +6057,75 @@ export default function ProductCustomizer() {
 
                 {/* ─── Right Panel: 3D Preview + Package Color ─── */}
                 <div className="absolute top-2 right-2 z-40 flex max-w-[min(250px,80vw)] flex-col gap-2 sm:top-3 sm:right-3 lg:top-4 lg:right-4">
-                  <button
-                    type="button"
-                    onClick={() => setShowDielinePreview3D((prev) => !prev)}
-                    className="self-end rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-md backdrop-blur-sm transition-colors hover:bg-white"
-                  >
-                    {showDielinePreview3D
-                      ? "Hide 3D Preview"
-                      : "Show 3D Preview"}
-                  </button>
-                  {/* 3D Preview Panel */}
-                  {showDielinePreview3D && (
-                    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-sm">
-                      <div className="flex items-center justify-between border-b border-slate-200 px-3 py-1.5">
-                        <span className="text-[11px] font-semibold text-slate-700">
-                          3D Preview
-                        </span>
-                        <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-semibold text-emerald-600">
-                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                          Live
-                        </span>
-                      </div>
-                      <div className="relative aspect-[4/3] w-[min(210px,72vw)] sm:w-[min(232px,calc(100vw-7rem))]">
-                        <BabylonViewer
-                          className="absolute inset-0"
-                          modelUrl={modelUrl}
-                          printAreaMeshName={activePrintAreaMeshName}
-                          disableCap={isCapDisabled}
-                          customization={customization}
-                          textureCanvas={textureCanvas}
-                          capTextureCanvas={capTextureCanvas}
-                          onCapPresenceChange={() => {}}
-                          onCapTargetFound={() => {}}
-                          onTargetFound={() => {}}
-                          requestUvOverlay={false}
-                          meshColorOverrides={meshColorOverrides}
-                          onMeshSelect={() => {}}
-                          onMeshesReady={() => {}}
-                          currentCategory={currentCategory}
-                          autoRotate={false}
-                          layers={layers}
-                          selectedLayerId={null}
-                          onLayerUpdate={() => {}}
-                          onLayerDelete={() => {}}
-                          onLayerDuplicate={() => {}}
-                          onLayerSelect={() => {}}
-                          onLayerRotate={() => {}}
-                          globalMaterialOverride={
-                            isGlobalMaterialOverrideActive
-                          }
-                          activeTool="select"
-                          activeAnimation="none"
-                          isRecording={false}
-                          zoomAction={null}
-                          cameraViewAction={null}
-                          onCameraPoseChange={undefined}
-                          capRotationAngle={capRotationAngle}
-                          renderQuality="preview"
-                          lowPerformanceMode={useReducedEffects}
-                          backgroundSettings={backgroundSettings}
-                          deviceTier={deviceTier}
-                          dpr={pipPreviewDpr}
-                          viewerRole="pip"
-                        />
-                      </div>
-                    </div>
+                  {!isMobileViewport && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowDielinePreview3D((prev) => !prev)}
+                        className="self-end rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-md backdrop-blur-sm transition-colors hover:bg-white"
+                      >
+                        {showDielinePreview3D
+                          ? "Hide 3D Preview"
+                          : "Show 3D Preview"}
+                      </button>
+                      {/* 3D Preview Panel */}
+                      {showDielinePreview3D && (
+                        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-sm">
+                          <div className="flex items-center justify-between border-b border-slate-200 px-3 py-1.5">
+                            <span className="text-[11px] font-semibold text-slate-700">
+                              3D Preview
+                            </span>
+                            <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-semibold text-emerald-600">
+                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                              Live
+                            </span>
+                          </div>
+                          <div className="relative aspect-[4/3] w-[min(210px,72vw)] sm:w-[min(232px,calc(100vw-7rem))]">
+                            <BabylonViewer
+                              className="absolute inset-0"
+                              modelUrl={modelUrl}
+                              printAreaMeshName={activePrintAreaMeshName}
+                              disableCap={isCapDisabled}
+                              customization={customization}
+                              textureCanvas={textureCanvas}
+                              capTextureCanvas={capTextureCanvas}
+                              onCapPresenceChange={() => {}}
+                              onCapTargetFound={() => {}}
+                              onTargetFound={() => {}}
+                              requestUvOverlay={false}
+                              meshColorOverrides={meshColorOverrides}
+                              onMeshSelect={() => {}}
+                              onMeshesReady={() => {}}
+                              currentCategory={currentCategory}
+                              autoRotate={false}
+                              layers={layers}
+                              selectedLayerId={null}
+                              onLayerUpdate={() => {}}
+                              onLayerDelete={() => {}}
+                              onLayerDuplicate={() => {}}
+                              onLayerSelect={() => {}}
+                              onLayerRotate={() => {}}
+                              globalMaterialOverride={
+                                isGlobalMaterialOverrideActive
+                              }
+                              activeTool="select"
+                              activeAnimation="none"
+                              isRecording={false}
+                              zoomAction={null}
+                              cameraViewAction={null}
+                              onCameraPoseChange={undefined}
+                              capRotationAngle={capRotationAngle}
+                              renderQuality="preview"
+                              lowPerformanceMode={useReducedEffects}
+                              backgroundSettings={backgroundSettings}
+                              deviceTier={deviceTier}
+                              dpr={pipPreviewDpr}
+                              viewerRole="pip"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
 
                   {/* Package Color Selector */}
@@ -6259,8 +6283,10 @@ export default function ProductCustomizer() {
                   <span>{perfStats.engineFps ?? "-"}</span>
                   <span>Device Tier</span>
                   <span>{deviceTier}</span>
-                  <span>Render DPR</span>
+                  <span>Target DPR</span>
                   <span>{renderDpr.toFixed(2)}</span>
+                  <span>Live DPR</span>
+                  <span>{perfStats.liveRenderDpr ?? "-"}</span>
                   <span>Canvas CSS</span>
                   <span>
                     {perfStats.cssWidth ?? "-"}x{perfStats.cssHeight ?? "-"}
