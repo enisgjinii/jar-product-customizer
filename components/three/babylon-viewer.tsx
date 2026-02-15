@@ -34,7 +34,7 @@ import type {
   Vec3,
 } from "@/types/customizer";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
-import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
+// BoundingInfo used via .getBoundingInfo() — no direct import needed
 /* ------------------------------------------------------------------ */
 /*  Babylon.js imports                                                 */
 /* ------------------------------------------------------------------ */
@@ -57,7 +57,7 @@ import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import "@babylonjs/core/Rendering/edgesRenderer";
+// edgesRenderer import removed — not needed
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 
@@ -288,10 +288,10 @@ export const BabylonViewer = memo(
           Vector3.Zero(),
           scene,
         );
-        camera.minZ = 0.01;
+        camera.minZ = 0.001;
         camera.fov = (40 * Math.PI) / 180;
-        camera.lowerRadiusLimit = 0.5;
-        camera.upperRadiusLimit = 20;
+        camera.lowerRadiusLimit = 0.01;
+        camera.upperRadiusLimit = 500;
         camera.panningSensibility = p.activeTool === "hand" ? 50 : 0;
         camera.wheelPrecision = 50;
         camera.pinchPrecision = 50;
@@ -502,6 +502,22 @@ export const BabylonViewer = memo(
             // Keep track of all loaded meshes for later disposal
             loadedMeshesRef.current = allMeshes;
 
+            // ── Force native display ─────────────────────────────────
+            // Disable wireframe mode and edge rendering on all meshes
+            // so models display exactly as they were made.
+            allMeshes.forEach((m) => {
+              if (m.material) {
+                (m.material as unknown as { wireframe: boolean }).wireframe =
+                  false;
+              }
+              // Disable any edges rendering that may have been enabled
+              try {
+                m.disableEdgesRendering();
+              } catch {
+                /* no-op */
+              }
+            });
+
             // ── Compute world-space bounding box ───────────────────────
             rootNode.computeWorldMatrix(true);
             allMeshes.forEach((m) => m.computeWorldMatrix(true));
@@ -682,48 +698,39 @@ export const BabylonViewer = memo(
             }
 
             // ── Auto-frame camera ──────────────────────────────────────
+            // Fit the camera so the model fills the viewport. All limits
+            // are relative to the actual model size — no hard-coded
+            // minimum distances that break small models.
             const camera = cameraRef.current;
             if (camera) {
               camera.setTarget(Vector3.Zero());
-              const halfX = Math.max(centeredSize.x * 0.5, 0.001);
-              const halfY = Math.max(centeredSize.y * 0.5, 0.001);
-              const halfZ = Math.max(centeredSize.z * 0.5, 0.001);
-
+              const halfX = Math.max(centeredSize.x * 0.5, 0.0001);
+              const halfY = Math.max(centeredSize.y * 0.5, 0.0001);
+              const halfZ = Math.max(centeredSize.z * 0.5, 0.0001);
               const engine = engineRef.current;
-              const renderWidth = engine?.getRenderWidth() ?? 1;
-              const renderHeight = engine?.getRenderHeight() ?? 1;
-              const aspect = Math.max(
-                renderWidth / Math.max(renderHeight, 1),
-                0.001,
-              );
-
+              const renderWidth = Math.max(engine?.getRenderWidth() ?? 1, 1);
+              const renderHeight = Math.max(engine?.getRenderHeight() ?? 1, 1);
               const fovY = Math.max(camera.fov, 0.01);
-              const tanHalfFovY = Math.tan(fovY * 0.5);
+              const aspect = renderWidth / renderHeight;
               const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
-              const tanHalfFovX = Math.tan(Math.max(fovX * 0.5, 0.01));
-
-              const distanceForHeight = halfY / Math.max(tanHalfFovY, 0.001);
-              const distanceForWidth = halfX / Math.max(tanHalfFovX, 0.001);
-
-              const boundingSphereRadius = centeredSize.length() * 0.5;
-              const minHalfFov = Math.max(Math.min(fovX, fovY) * 0.5, 0.01);
-              const distanceForSphere =
-                boundingSphereRadius / Math.max(Math.sin(minHalfFov), 0.001);
+              const distanceForHeight =
+                halfY / Math.max(Math.tan(fovY * 0.5), 0.0001);
+              const distanceForWidth =
+                halfX / Math.max(Math.tan(fovX * 0.5), 0.0001);
+              const depthSafety = halfZ;
+              // Tighter padding = model fills more of the viewport
+              const fitPadding = props.viewerRole === "pip" ? 1.0 : 0.92;
 
               const fittedRadius =
-                Math.max(
-                  distanceForHeight,
-                  distanceForWidth,
-                  distanceForSphere,
-                  halfZ * 1.35,
-                ) * 1.15;
+                Math.max(distanceForHeight, distanceForWidth, depthSafety) *
+                fitPadding;
 
-              camera.radius = Math.max(fittedRadius, 1.2);
-              camera.lowerRadiusLimit = Math.max(camera.radius * 0.35, 0.35);
-              camera.upperRadiusLimit = Math.max(
-                camera.radius * 4,
-                camera.radius + 10,
-              );
+              // Scale everything relative to model — no hard minimums
+              const modelExtent = Math.max(halfX, halfY, halfZ, 0.001);
+              camera.radius = fittedRadius;
+              camera.minZ = modelExtent * 0.001;
+              camera.lowerRadiusLimit = fittedRadius * 0.3;
+              camera.upperRadiusLimit = fittedRadius * 5;
               // Ensure nice default angle
               camera.alpha = Math.PI / 4;
               camera.beta = Math.PI / 3;
@@ -851,7 +858,11 @@ export const BabylonViewer = memo(
           // Create a clone material for the shell
           let shell = shellMeshRef.current;
           if (!shell) {
-            shell = targetMesh.clone("DecalShell", targetMesh) as Mesh;
+            shell = targetMesh.clone(
+              "DecalShell",
+              targetMesh.parent,
+              true,
+            ) as Mesh;
             if (shell) {
               shell.scaling = new Vector3(1.001, 1.001, 1.001);
               shell.renderingGroupId = 1;
@@ -941,7 +952,7 @@ export const BabylonViewer = memo(
 
           let shell = capShellMeshRef.current;
           if (!shell) {
-            shell = capMesh.clone("CapShell", capMesh) as Mesh;
+            shell = capMesh.clone("CapShell", capMesh.parent, true) as Mesh;
             if (shell) {
               shell.scaling = new Vector3(1.001, 1.001, 1.001);
               shell.renderingGroupId = 1;
