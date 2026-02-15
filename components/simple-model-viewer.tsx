@@ -18,23 +18,47 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 import {
-  Bot,
   Box,
+  Download,
   Hand,
   Layers,
   type LucideIcon,
   Minus,
-  MoreHorizontal,
   MousePointer2,
   Plus,
   Redo2,
   RotateCw,
   Search,
   Undo2,
+  Upload,
   Video,
   Wallpaper,
   Wand2,
+  X,
 } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 import { cachedDeviceProfile } from "@/lib/device-profile";
 import modelsData from "@/lib/models-data.json";
@@ -95,8 +119,7 @@ type ViewerSection =
   | "layout"
   | "background"
   | "videos"
-  | "more"
-  | "ai";
+  | "export";
 
 function isLikelyHelperMesh(name: string) {
   const lower = name.toLowerCase();
@@ -116,14 +139,21 @@ function getSimpleMaterialBase(mesh: Mesh) {
   if (source instanceof PBRMaterial) {
     const color = source.albedoColor?.clone() ?? new Color3(0.72, 0.74, 0.78);
     const alpha = Math.max(0.18, Math.min(1, source.alpha ?? 1));
-    return { color, alpha };
+    const metallic = source.metallic ?? 0;
+    const roughness = source.roughness ?? 0.5;
+    return { color, alpha, metallic, roughness };
   }
   if (source instanceof StandardMaterial) {
     const color = source.diffuseColor?.clone() ?? new Color3(0.72, 0.74, 0.78);
     const alpha = Math.max(0.18, Math.min(1, source.alpha ?? 1));
-    return { color, alpha };
+    return { color, alpha, metallic: 0, roughness: 0.5 };
   }
-  return { color: new Color3(0.72, 0.74, 0.78), alpha: 1 };
+  return {
+    color: new Color3(0.72, 0.74, 0.78),
+    alpha: 1,
+    metallic: 0,
+    roughness: 0.5,
+  };
 }
 
 function computeBounds(meshes: AbstractMesh[]): ModelBounds | null {
@@ -234,6 +264,7 @@ export default function SimpleModelViewer() {
   const [activeSection, setActiveSection] = useState<ViewerSection>("models");
   const [searchQuery, setSearchQuery] = useState("");
   const [backgroundValue, setBackgroundValue] = useState("#eef2f7");
+  const [backgroundImage, setBackgroundImage] = useState<string | null>(null);
   const [qualityMode, setQualityMode] = useState<
     "auto" | "performance" | "quality"
   >("quality");
@@ -241,6 +272,22 @@ export default function SimpleModelViewer() {
   const [autoRotate, setAutoRotate] = useState(false);
   const [autoRotateSpeed, setAutoRotateSpeed] = useState(0.003);
   const [aiPrompt, setAiPrompt] = useState("");
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordDuration, setRecordDuration] = useState(6);
+  const [recordFps, setRecordFps] = useState(30);
+  const [exportFormat, setExportFormat] = useState<"png" | "jpeg" | "webp">(
+    "png",
+  );
+  const [exportScale, setExportScale] = useState(2);
+  const [videoQuality, setVideoQuality] = useState<"720" | "1080" | "4k">(
+    "1080",
+  );
+  const [isExporting, setIsExporting] = useState(false);
+  const [metallic, setMetallic] = useState(0.5);
+  const [roughness, setRoughness] = useState(0.45);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const autoRotateRef = useRef(autoRotate);
   const autoRotateSpeedRef = useRef(autoRotateSpeed);
   useEffect(() => {
@@ -482,7 +529,7 @@ export default function SimpleModelViewer() {
       canvas,
       antialias,
       {
-        preserveDrawingBuffer: false,
+        preserveDrawingBuffer: true,
         stencil: false,
         powerPreference: deviceTier === "high" ? "high-performance" : "default",
         adaptToDeviceRatio: false,
@@ -494,10 +541,10 @@ export default function SimpleModelViewer() {
     const dprCapByTier: Record<typeof deviceTier, number> =
       qualityMode === "quality"
         ? {
-            "ultra-low": 0.9,
-            low: 1.0,
-            mid: 1.2,
-            high: 1.5,
+            "ultra-low": 1.0,
+            low: 1.2,
+            mid: 1.5,
+            high: 2.0,
           }
         : {
             "ultra-low": 0.62,
@@ -508,10 +555,10 @@ export default function SimpleModelViewer() {
     const minDprByTier: Record<typeof deviceTier, number> =
       qualityMode === "quality"
         ? {
-            "ultra-low": 0.62,
-            low: 0.72,
-            mid: 0.9,
-            high: 1.0,
+            "ultra-low": 0.72,
+            low: 0.82,
+            mid: 1.0,
+            high: 1.2,
           }
         : {
             "ultra-low": 0.42,
@@ -538,6 +585,7 @@ export default function SimpleModelViewer() {
     scene.imageProcessingConfiguration.toneMappingEnabled = false;
     scene.imageProcessingConfiguration.exposure = 1;
     scene.imageProcessingConfiguration.contrast = 1;
+
     sceneRef.current = scene;
 
     const camera = new ArcRotateCamera(
@@ -566,7 +614,7 @@ export default function SimpleModelViewer() {
     scene.ambientColor = new Color3(0.2, 0.22, 0.26);
 
     const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0), scene);
-    hemi.intensity = 0.72;
+    hemi.intensity = 0.56;
     hemi.diffuse = new Color3(1, 1, 1);
     hemi.specular = new Color3(0.6, 0.64, 0.7);
     hemi.groundColor = new Color3(0.3, 0.32, 0.36);
@@ -577,7 +625,7 @@ export default function SimpleModelViewer() {
       scene,
     );
     keyLight.position = new Vector3(5, 8, 5);
-    keyLight.intensity = 0.68;
+    keyLight.intensity = 0.48;
 
     const fillLight = new DirectionalLight(
       "fill",
@@ -585,7 +633,7 @@ export default function SimpleModelViewer() {
       scene,
     );
     fillLight.position = new Vector3(-4, 4, -2);
-    fillLight.intensity = 0.32;
+    fillLight.intensity = 0.2;
 
     const rimLight = new DirectionalLight(
       "rim",
@@ -593,7 +641,7 @@ export default function SimpleModelViewer() {
       scene,
     );
     rimLight.position = new Vector3(-2, 3, -6);
-    rimLight.intensity = 0.22;
+    rimLight.intensity = 0.1;
 
     const root = new TransformNode("model-root", scene);
     rootRef.current = root;
@@ -798,6 +846,8 @@ export default function SimpleModelViewer() {
     const camera = cameraRef.current;
     const engine = engineRef.current;
     if (!scene || !root || !camera || !engine || !selectedModel) return;
+    const preserveSourceMaterials =
+      qualityMode !== "performance" && deviceTier !== "ultra-low";
 
     const loadToken = modelLoadTokenRef.current + 1;
     modelLoadTokenRef.current = loadToken;
@@ -812,8 +862,14 @@ export default function SimpleModelViewer() {
       return;
     }
 
-    const rootUrl = selectedModel.path.slice(0, slash + 1);
-    const fileName = selectedModel.path.slice(slash + 1);
+    // Encode each path segment individually to handle spaces in folder/file names
+    const rawRootUrl = selectedModel.path.slice(0, slash + 1);
+    const rawFileName = selectedModel.path.slice(slash + 1);
+    const rootUrl = rawRootUrl
+      .split("/")
+      .map((seg) => (seg ? encodeURIComponent(seg) : seg))
+      .join("/");
+    const fileName = encodeURIComponent(rawFileName);
 
     SceneLoader.LoadAssetContainerAsync(rootUrl, fileName, scene)
       .then((container) => {
@@ -851,8 +907,13 @@ export default function SimpleModelViewer() {
 
         const simplifiedMaterialCache = new Map<string, StandardMaterial>();
         const ensureSimplifiedMaterial = (mesh: Mesh) => {
-          const { color, alpha } = getSimpleMaterialBase(mesh);
-          const materialKey = `${color.toHexString()}|${alpha.toFixed(3)}`;
+          const {
+            color,
+            alpha,
+            metallic,
+            roughness: matRoughness,
+          } = getSimpleMaterialBase(mesh);
+          const materialKey = `${color.toHexString()}|${alpha.toFixed(3)}|${metallic.toFixed(2)}|${matRoughness.toFixed(2)}`;
           let sharedMaterial = simplifiedMaterialCache.get(materialKey);
           if (!sharedMaterial) {
             sharedMaterial = new StandardMaterial(
@@ -861,8 +922,21 @@ export default function SimpleModelViewer() {
             );
             sharedMaterial.diffuseColor = color;
             sharedMaterial.alpha = alpha;
-            sharedMaterial.specularColor = new Color3(0.04, 0.04, 0.04);
-            sharedMaterial.emissiveColor = new Color3(0, 0, 0);
+            // Derive specular from metallic: more metallic = more specular reflection
+            const specIntensity = 0.05 + metallic * 0.45;
+            sharedMaterial.specularColor = new Color3(
+              specIntensity,
+              specIntensity,
+              specIntensity,
+            );
+            sharedMaterial.specularPower = 8 + matRoughness * 80;
+            // Subtle emissive boost to prevent completely dark surfaces
+            const emissiveBoost = 0.03;
+            sharedMaterial.emissiveColor = new Color3(
+              color.r * emissiveBoost,
+              color.g * emissiveBoost,
+              color.b * emissiveBoost,
+            );
             sharedMaterial.backFaceCulling = false;
             sharedMaterial.freeze();
             simplifiedMaterialCache.set(materialKey, sharedMaterial);
@@ -885,7 +959,21 @@ export default function SimpleModelViewer() {
           if (abstractMesh.material) {
             sourceMaterials.add(abstractMesh.material);
           }
-          ensureSimplifiedMaterial(abstractMesh);
+          const material = abstractMesh.material;
+          if (
+            preserveSourceMaterials &&
+            material &&
+            material instanceof StandardMaterial
+          ) {
+            // Keep existing StandardMaterial (it works without env texture)
+            material.specularColor = material.specularColor.scale(0.4);
+            material.backFaceCulling = false;
+          } else {
+            // Convert PBR and unknown materials to StandardMaterial
+            // (PBR materials require scene.environmentTexture to render;
+            //  StandardMaterial works with directional + hemispheric lights)
+            ensureSimplifiedMaterial(abstractMesh);
+          }
 
           abstractMesh.isPickable = false;
           abstractMesh.receiveShadows = false;
@@ -893,7 +981,7 @@ export default function SimpleModelViewer() {
           visibleMeshes.push(abstractMesh);
         }
 
-        if (process.env.NODE_ENV === "production") {
+        if (!preserveSourceMaterials && process.env.NODE_ENV === "production") {
           for (const sourceMaterial of sourceMaterials) {
             try {
               sourceMaterial.dispose(true, true);
@@ -946,7 +1034,7 @@ export default function SimpleModelViewer() {
         if (loadToken !== modelLoadTokenRef.current) return;
         setIsLoading(false);
       });
-  }, [clearSceneModel, qualityMode, selectedModel]);
+  }, [clearSceneModel, deviceTier, qualityMode, selectedModel]);
 
   const deviceInfo = useMemo(() => {
     const nav = (
@@ -1022,473 +1110,882 @@ export default function SimpleModelViewer() {
     { id: "edit", label: "Edit", icon: Wand2 },
     { id: "models", label: "Models", icon: Box },
     { id: "layout", label: "Layout", icon: Layers },
-    { id: "background", label: "AI Background", icon: Wallpaper },
+    { id: "background", label: "AI BG", icon: Wallpaper },
     { id: "videos", label: "Videos", icon: Video },
-    { id: "more", label: "More", icon: MoreHorizontal },
-    { id: "ai", label: "AI Design", icon: Bot },
+    { id: "export", label: "Export", icon: Download },
   ];
 
-  const mainSections = sectionItems.filter((item) => item.id !== "ai");
   const activeSectionItem =
     sectionItems.find((item) => item.id === activeSection) ?? sectionItems[0];
   const quickCategories = categories.slice(0, 6);
   const modelCards = filteredModels.slice(0, 24);
 
   return (
-    <main className="relative min-h-svh overflow-hidden bg-[#d7d7d9] text-[#20232c]">
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 block h-full w-full"
-        style={{ touchAction: "none", background: backgroundValue }}
-      />
+    <TooltipProvider delayDuration={200}>
+      <main className="bg-muted text-foreground relative h-svh overflow-hidden">
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 block h-full w-full"
+          style={{
+            touchAction: "none",
+            background: backgroundImage
+              ? `url(${backgroundImage}) center/cover no-repeat`
+              : backgroundValue,
+          }}
+        />
 
-      <div className="pointer-events-none absolute inset-0">
-        <div className="pointer-events-auto absolute top-5 left-5 z-20 hidden w-[70px] flex-col gap-2 rounded-2xl border border-black/10 bg-white/95 p-2 shadow-sm backdrop-blur-sm md:flex">
-          {mainSections.map((item) => {
-            const Icon = item.icon;
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveSection(item.id)}
-                className={`grid h-[52px] place-items-center rounded-xl border text-[11px] transition ${
-                  active
-                    ? "border-[#8b5cf6] bg-[#8b5cf6]/12 text-[#7c3aed]"
-                    : "border-transparent text-[#4b5563] hover:border-black/10 hover:bg-black/5"
-                }`}
-              >
-                <Icon className="mb-0.5 h-4 w-4" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <div className="pointer-events-none absolute inset-0">
+          {/* ── Desktop sidebar nav ── */}
+          <Card className="border-border/40 bg-card/95 pointer-events-auto absolute top-5 left-5 z-20 hidden w-[70px] flex-col gap-1 p-2 shadow-sm backdrop-blur-sm md:flex">
+            {sectionItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeSection === item.id;
+              return (
+                <Tooltip key={item.id}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant={active ? "secondary" : "ghost"}
+                      size="icon-lg"
+                      onClick={() => setActiveSection(item.id)}
+                      className={`flex h-[52px] w-full flex-col gap-0.5 ${
+                        active
+                          ? "bg-primary/10 text-primary"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span className="text-[11px]">{item.label}</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{item.label}</TooltipContent>
+                </Tooltip>
+              );
+            })}
+          </Card>
 
-        <button
-          onClick={() => setActiveSection("ai")}
-          className={`pointer-events-auto absolute bottom-5 left-5 z-20 hidden h-[72px] w-[70px] place-items-center rounded-2xl border bg-white/95 text-xs shadow-sm transition md:grid ${
-            activeSection === "ai"
-              ? "border-[#8b5cf6] text-[#7c3aed]"
-              : "border-black/10 text-[#4b5563] hover:border-black/20"
-          }`}
-        >
-          <Bot className="h-4 w-4" />
-          <span>AI Design</span>
-        </button>
-
-        <div className="pointer-events-auto absolute top-3 left-1/2 z-20 max-h-[70svh] w-[min(94vw,320px)] -translate-x-1/2 overflow-auto rounded-2xl border border-black/10 bg-white/95 p-3 shadow-sm backdrop-blur-sm md:top-5 md:left-[104px] md:max-h-[calc(100svh-40px)] md:w-[min(84vw,320px)] md:translate-x-0">
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-[20px] leading-none font-semibold">
-              {activeSectionItem?.label ?? "Models"}
-            </p>
-            {activeSection === "models" ? (
-              <span className="text-xs text-[#6b7280]">
-                {categories.length} categories · {totalModelCount} models
-              </span>
-            ) : null}
-          </div>
-
-          {activeSection === "models" ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 rounded-xl border border-black/10 bg-[#f5f5f7] p-1 text-sm">
-                <button className="rounded-lg bg-[#7c3aed] py-1 text-white">
-                  Library
-                </button>
-                <button className="rounded-lg py-1 text-[#4b5563]">My</button>
-              </div>
-
-              <div className="relative">
-                <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#9ca3af]" />
-                <input
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Try 4+ words to describe..."
-                  className="h-10 w-full rounded-xl border border-black/10 bg-white pr-3 pl-9 text-sm outline-none focus:border-[#8b5cf6]"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {quickCategories.map((category) => (
-                  <button
-                    key={category.name}
-                    onClick={() => setCategoryName(category.name)}
-                    className={`rounded-full border px-2.5 py-1 text-xs transition ${
-                      category.name === selectedCategory?.name
-                        ? "border-[#8b5cf6] bg-[#ede9fe] text-[#7c3aed]"
-                        : "border-black/10 text-[#4b5563] hover:border-black/20"
-                    }`}
+          {/* ── Main floating panel ── */}
+          <Card
+            className={`border-border/40 bg-card/95 pointer-events-auto absolute top-3 left-1/2 z-20 max-h-[70svh] w-[min(94vw,320px)] -translate-x-1/2 overflow-auto p-3 shadow-sm backdrop-blur-sm transition-all md:top-5 md:left-[104px] md:max-h-[calc(100svh-40px)] md:w-[min(84vw,320px)] md:translate-x-0 ${!mobilePanelOpen ? "max-md:translate-y-[-120%]" : ""}`}
+          >
+            <CardContent className="p-0">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="text-lg leading-none font-semibold">
+                  {activeSectionItem?.label ?? "Models"}
+                </p>
+                <div className="flex items-center gap-2">
+                  {activeSection === "models" ? (
+                    <Badge variant="secondary" className="text-xs font-normal">
+                      {categories.length} cat &middot; {totalModelCount} models
+                    </Badge>
+                  ) : null}
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => setMobilePanelOpen(false)}
+                    className="md:hidden"
                   >
-                    {category.displayName}
-                  </button>
-                ))}
-              </div>
-
-              <select
-                value={selectedCategory?.name ?? ""}
-                onChange={(event) => setCategoryName(event.target.value)}
-                className="h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm outline-none focus:border-[#8b5cf6]"
-              >
-                {categories.map((category) => (
-                  <option key={category.name} value={category.name}>
-                    {category.displayName}
-                  </option>
-                ))}
-              </select>
-
-              <div className="max-h-[52svh] overflow-auto pr-1">
-                <div className="grid grid-cols-3 gap-2">
-                  {modelCards.map((model) => {
-                    const active = selectedModel?.path === model.path;
-                    return (
-                      <button
-                        key={model.path}
-                        onClick={() => setSelectedPath(model.path)}
-                        className={`rounded-xl border p-1.5 text-left transition ${
-                          active
-                            ? "border-[#7c3aed] bg-[#f5f3ff]"
-                            : "border-black/10 bg-white hover:border-black/20"
-                        }`}
-                      >
-                        <div className="mb-1.5 grid h-16 place-items-center rounded-lg bg-gradient-to-br from-[#f1f5f9] to-[#e5e7eb]">
-                          <Box className="h-4 w-4 text-[#6b7280]" />
-                        </div>
-                        <p className="line-clamp-2 text-[10px] leading-tight text-[#374151]">
-                          {model.name}
-                        </p>
-                      </button>
-                    );
-                  })}
+                    <X className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
-            </div>
-          ) : null}
 
-          {activeSection === "edit" ? (
-            <div className="space-y-3">
-              <div className="rounded-xl border-2 border-dashed border-[#a78bfa] bg-[#f5f3ff] p-5 text-center">
-                <p className="mb-2 text-sm font-medium text-[#6d28d9]">
-                  Upload images
-                </p>
-                <button className="rounded-xl bg-[#7c3aed] px-4 py-2 text-sm font-medium text-white">
-                  Upload
-                </button>
-                <p className="mt-2 text-xs text-[#6d28d9]">1020 × 265 px</p>
-              </div>
-              <div className="grid gap-2">
-                <button className="rounded-xl border border-black/10 bg-[#f7f7f8] p-3 text-left text-sm">
-                  Custom material
-                </button>
-                <button className="rounded-xl border border-black/10 bg-[#f7f7f8] p-3 text-left text-sm">
-                  Size
-                </button>
-                <button className="rounded-xl border border-black/10 bg-[#f7f7f8] p-3 text-left text-sm">
-                  Find similar with AI
-                </button>
-              </div>
-              <button
-                onClick={() => setAutoRotate((prev) => !prev)}
-                className={`w-full rounded-xl border px-3 py-2 text-sm ${
-                  autoRotate
-                    ? "border-[#7c3aed] bg-[#f5f3ff] text-[#6d28d9]"
-                    : "border-black/10 bg-white text-[#374151]"
-                }`}
-              >
-                {autoRotate ? "Auto Rotate On" : "Auto Rotate Off"}
-              </button>
-            </div>
-          ) : null}
+              {activeSection === "models" ? (
+                <div className="space-y-3">
+                  <div className="border-border bg-muted grid grid-cols-2 rounded-lg border p-1 text-sm">
+                    <Button variant="default" size="sm" className="rounded-md">
+                      Library
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-muted-foreground rounded-md"
+                    >
+                      My
+                    </Button>
+                  </div>
 
-          {activeSection === "layout" ? (
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { name: "Front", alpha: Math.PI / 2, beta: Math.PI / 3 },
-                { name: "Back", alpha: -Math.PI / 2, beta: Math.PI / 3 },
-                { name: "Left", alpha: Math.PI, beta: Math.PI / 3 },
-                { name: "Right", alpha: 0, beta: Math.PI / 3 },
-                { name: "Top", alpha: Math.PI / 2, beta: 0.4 },
-                { name: "Iso", alpha: Math.PI / 4, beta: Math.PI / 3 },
-              ].map((preset) => (
-                <button
-                  key={preset.name}
-                  onClick={() => applyCameraPreset(preset.alpha, preset.beta)}
-                  className="rounded-xl border border-black/10 bg-[#f7f7f8] p-2.5 text-sm hover:border-black/20"
-                >
-                  {preset.name}
-                </button>
-              ))}
-            </div>
-          ) : null}
+                  <div className="relative">
+                    <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+                    <Input
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
+                      placeholder="Try 4+ words to describe..."
+                      className="pl-9"
+                    />
+                  </div>
 
-          {activeSection === "background" ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-3 rounded-xl border border-black/10 bg-[#f5f5f7] p-1 text-sm">
-                <button className="rounded-lg bg-[#7c3aed] py-1 text-white">
-                  Color
-                </button>
-                <button className="rounded-lg py-1 text-[#4b5563]">AI</button>
-                <button className="rounded-lg py-1 text-[#4b5563]">
-                  Image
-                </button>
-              </div>
-              <div className="grid grid-cols-8 gap-2">
-                {[
-                  "#d7d7d9",
-                  "#f8fafc",
-                  "#dbeafe",
-                  "#c7d2fe",
-                  "#fde68a",
-                  "#fbcfe8",
-                  "#111827",
-                  "#d1fae5",
-                ].map((color) => (
-                  <button
-                    key={color}
-                    onClick={() => setBackgroundValue(color)}
-                    className="h-7 w-7 rounded-full border border-black/10"
-                    style={{ background: color }}
+                  <div className="flex flex-wrap gap-2">
+                    {quickCategories.map((category) => (
+                      <Button
+                        key={category.name}
+                        variant={
+                          category.name === selectedCategory?.name
+                            ? "default"
+                            : "outline"
+                        }
+                        size="sm"
+                        onClick={() => setCategoryName(category.name)}
+                        className="rounded-full text-xs"
+                      >
+                        {category.displayName}
+                      </Button>
+                    ))}
+                  </div>
+
+                  <Select
+                    value={selectedCategory?.name ?? ""}
+                    onValueChange={(value) => setCategoryName(value)}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.map((category) => (
+                        <SelectItem key={category.name} value={category.name}>
+                          {category.displayName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <ScrollArea className="max-h-[52svh] pr-1">
+                    <div className="grid grid-cols-3 gap-2">
+                      {modelCards.map((model) => {
+                        const active = selectedModel?.path === model.path;
+                        return (
+                          <Button
+                            key={model.path}
+                            variant={active ? "secondary" : "outline"}
+                            onClick={() => setSelectedPath(model.path)}
+                            className={`h-auto flex-col items-start rounded-xl p-1.5 ${
+                              active ? "border-primary bg-primary/5" : ""
+                            }`}
+                          >
+                            <div className="bg-muted mb-1.5 grid h-16 w-full place-items-center rounded-lg">
+                              <Box className="text-muted-foreground h-4 w-4" />
+                            </div>
+                            <p className="line-clamp-2 w-full text-left text-[10px] leading-tight font-normal">
+                              {model.name}
+                            </p>
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </ScrollArea>
+                </div>
+              ) : null}
+
+              {activeSection === "edit" ? (
+                <div className="space-y-4">
+                  <div className="border-primary/40 bg-primary/5 rounded-xl border-2 border-dashed p-5 text-center">
+                    <p className="text-primary mb-2 text-sm font-medium">
+                      Upload images
+                    </p>
+                    <Button size="sm">
+                      <Upload className="mr-1.5 h-4 w-4" />
+                      Upload
+                    </Button>
+                    <p className="text-primary/70 mt-2 text-xs">
+                      1020 × 265 px
+                    </p>
+                  </div>
+
+                  <div className="space-y-3">
+                    <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                      Material
+                    </Label>
+                    <div className="space-y-3">
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between">
+                          <Label className="text-xs">Metallic</Label>
+                          <span className="text-muted-foreground text-xs">
+                            {metallic.toFixed(2)}
+                          </span>
+                        </div>
+                        <Slider
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          value={[metallic]}
+                          onValueChange={([v]) => setMetallic(v)}
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between">
+                          <Label className="text-xs">Roughness</Label>
+                          <span className="text-muted-foreground text-xs">
+                            {roughness.toFixed(2)}
+                          </span>
+                        </div>
+                        <Slider
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          value={[roughness]}
+                          onValueChange={([v]) => setRoughness(v)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                      Auto Rotate
+                    </Label>
+                    <div className="flex items-center justify-between">
+                      <Label className="text-sm">Enable rotation</Label>
+                      <Switch
+                        checked={autoRotate}
+                        onCheckedChange={setAutoRotate}
+                      />
+                    </div>
+                    {autoRotate ? (
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between">
+                          <Label className="text-xs">Speed</Label>
+                          <span className="text-muted-foreground text-xs">
+                            {autoRotateSpeed.toFixed(3)}
+                          </span>
+                        </div>
+                        <Slider
+                          min={0.001}
+                          max={0.02}
+                          step={0.001}
+                          value={[autoRotateSpeed]}
+                          onValueChange={([v]) => setAutoRotateSpeed(v)}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                      Quality
+                    </Label>
+                    <Select
+                      value={qualityMode}
+                      onValueChange={(v) =>
+                        setQualityMode(v as "auto" | "performance" | "quality")
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="auto">Auto Quality</SelectItem>
+                        <SelectItem value="performance">Performance</SelectItem>
+                        <SelectItem value="quality">High Quality</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setDebugVisible((prev) => !prev)}
+                  >
+                    {debugVisible ? "Hide debug" : "Show debug"}
+                  </Button>
+                </div>
+              ) : null}
+
+              {activeSection === "layout" ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { name: "Front", alpha: Math.PI / 2, beta: Math.PI / 3 },
+                      { name: "Back", alpha: -Math.PI / 2, beta: Math.PI / 3 },
+                      { name: "Left", alpha: Math.PI, beta: Math.PI / 3 },
+                      { name: "Right", alpha: 0, beta: Math.PI / 3 },
+                      { name: "Top", alpha: Math.PI / 2, beta: 0.4 },
+                      {
+                        name: "Bottom",
+                        alpha: Math.PI / 2,
+                        beta: Math.PI / 2.05,
+                      },
+                      { name: "Iso", alpha: Math.PI / 4, beta: Math.PI / 3 },
+                    ].map((preset) => (
+                      <Button
+                        key={preset.name}
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          applyCameraPreset(preset.alpha, preset.beta)
+                        }
+                        className="w-full"
+                      >
+                        {preset.name}
+                      </Button>
+                    ))}
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={resetView}
+                      className="w-full"
+                    >
+                      Reset
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {activeSection === "background" ? (
+                <div className="space-y-3">
+                  <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                    Preset Colors
+                  </Label>
+                  <div className="grid grid-cols-8 gap-2">
+                    {[
+                      "#d7d7d9",
+                      "#f8fafc",
+                      "#dbeafe",
+                      "#c7d2fe",
+                      "#fde68a",
+                      "#fbcfe8",
+                      "#111827",
+                      "#d1fae5",
+                    ].map((color) => (
+                      <button
+                        key={color}
+                        onClick={() => {
+                          setBackgroundValue(color);
+                          setBackgroundImage(null);
+                        }}
+                        className={`h-7 w-7 rounded-full border transition-all ${backgroundValue === color && !backgroundImage ? "border-primary ring-primary/30 ring-2" : "border-border"}`}
+                        style={{ background: color }}
+                      />
+                    ))}
+                  </div>
+                  <Input
+                    type="color"
+                    value={backgroundValue}
+                    onChange={(e) => {
+                      setBackgroundValue(e.target.value);
+                      setBackgroundImage(null);
+                    }}
+                    className="h-10 w-full p-1"
                   />
-                ))}
-              </div>
-              <input
-                type="color"
-                value={backgroundValue}
-                onChange={(event) => setBackgroundValue(event.target.value)}
-                className="h-10 w-full rounded-xl border border-black/10 bg-white p-1"
-              />
-            </div>
-          ) : null}
 
-          {activeSection === "videos" ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 rounded-xl border border-black/10 bg-[#f5f5f7] p-1 text-sm">
-                <button className="rounded-lg bg-[#7c3aed] py-1 text-white">
-                  Basic
-                </button>
-                <button className="rounded-lg py-1 text-[#4b5563]">
-                  Advanced
-                </button>
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm text-[#4b5563]">Rotation speed</label>
-                <input
-                  type="range"
-                  min={0.001}
-                  max={0.02}
-                  step={0.001}
-                  value={autoRotateSpeed}
-                  onChange={(event) =>
-                    setAutoRotateSpeed(Number(event.target.value))
+                  <Separator />
+
+                  <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                    AI Background
+                  </Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      "Studio lighting",
+                      "Nature garden",
+                      "Minimal white",
+                      "Dark moody",
+                    ].map((mood) => (
+                      <Button
+                        key={mood}
+                        variant={aiPrompt === mood ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setAiPrompt(mood)}
+                        className="rounded-full text-xs"
+                      >
+                        {mood}
+                      </Button>
+                    ))}
+                  </div>
+                  <Input
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    placeholder="Describe background scene..."
+                  />
+                  <Button
+                    disabled={aiGenerating || !aiPrompt.trim()}
+                    className="w-full"
+                    onClick={async () => {
+                      setAiGenerating(true);
+                      try {
+                        const res = await fetch("/api/ai/generate", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            prompt: `Product photography background: ${aiPrompt}. Clean, professional background suitable for 3D product rendering.`,
+                          }),
+                        });
+                        const data = await res.json();
+                        if (data.imageData) {
+                          setBackgroundImage(data.imageData);
+                        }
+                      } catch {
+                        /* ignore */
+                      } finally {
+                        setAiGenerating(false);
+                      }
+                    }}
+                  >
+                    <Wand2 className="mr-1.5 h-4 w-4" />
+                    {aiGenerating ? "Generating..." : "Generate AI Background"}
+                  </Button>
+                  {backgroundImage ? (
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => setBackgroundImage(null)}
+                    >
+                      Remove AI Background
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {activeSection === "videos" ? (
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <Label className="text-xs">Rotation speed</Label>
+                      <span className="text-muted-foreground text-xs">
+                        {autoRotateSpeed.toFixed(3)}
+                      </span>
+                    </div>
+                    <Slider
+                      min={0.001}
+                      max={0.02}
+                      step={0.001}
+                      value={[autoRotateSpeed]}
+                      onValueChange={([v]) => setAutoRotateSpeed(v)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs">Duration</Label>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[3, 6, 9, 12].map((d) => (
+                        <Button
+                          key={d}
+                          variant={recordDuration === d ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setRecordDuration(d)}
+                        >
+                          {d}s
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs">FPS</Label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[24, 30, 60].map((f) => (
+                        <Button
+                          key={f}
+                          variant={recordFps === f ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setRecordFps(f)}
+                        >
+                          {f} fps
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    variant={autoRotate ? "default" : "outline"}
+                    className="w-full"
+                    onClick={() => setAutoRotate((prev) => !prev)}
+                  >
+                    {autoRotate ? "Stop preview" : "Preview rotation"}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    className="w-full"
+                    disabled={isRecording}
+                    onClick={() => {
+                      const canvas = canvasRef.current;
+                      if (!canvas) return;
+                      setAutoRotate(true);
+                      setIsRecording(true);
+                      const stream = canvas.captureStream(recordFps);
+                      const recorder = new MediaRecorder(stream, {
+                        mimeType: "video/webm;codecs=vp9",
+                        videoBitsPerSecond: 8_000_000,
+                      });
+                      const chunks: Blob[] = [];
+                      recorder.ondataavailable = (e) => {
+                        if (e.data.size > 0) chunks.push(e.data);
+                      };
+                      recorder.onstop = () => {
+                        const blob = new Blob(chunks, { type: "video/webm" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `model-video-${Date.now()}.webm`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                        setIsRecording(false);
+                      };
+                      mediaRecorderRef.current = recorder;
+                      recorder.start();
+                      setTimeout(() => {
+                        recorder.stop();
+                        setAutoRotate(false);
+                      }, recordDuration * 1000);
+                    }}
+                  >
+                    <Video className="mr-1.5 h-4 w-4" />
+                    {isRecording
+                      ? `Recording (${recordDuration}s)...`
+                      : "Record Video"}
+                  </Button>
+                </div>
+              ) : null}
+
+              {activeSection === "export" ? (
+                <div className="space-y-3">
+                  <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                    Image Export
+                  </Label>
+                  <div className="space-y-2">
+                    <Label className="text-xs">Resolution</Label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[1, 2, 4].map((s) => (
+                        <Button
+                          key={s}
+                          variant={exportScale === s ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setExportScale(s)}
+                        >
+                          {s}x
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs">Format</Label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(["png", "jpeg", "webp"] as const).map((f) => (
+                        <Button
+                          key={f}
+                          variant={exportFormat === f ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setExportFormat(f)}
+                          className="uppercase"
+                        >
+                          {f}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    className="w-full"
+                    disabled={isExporting}
+                    onClick={async () => {
+                      const canvas = canvasRef.current;
+                      if (!canvas) return;
+                      setIsExporting(true);
+                      try {
+                        const blob = await new Promise<Blob>(
+                          (resolve, reject) => {
+                            canvas.toBlob(
+                              (b) =>
+                                b ? resolve(b) : reject(new Error("Failed")),
+                              `image/${exportFormat}`,
+                              exportFormat === "png" ? undefined : 0.95,
+                            );
+                          },
+                        );
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `model-${exportScale}x-${Date.now()}.${exportFormat}`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                      } catch {
+                        /* ignore */
+                      } finally {
+                        setIsExporting(false);
+                      }
+                    }}
+                  >
+                    <Download className="mr-1.5 h-4 w-4" />
+                    {isExporting
+                      ? "Exporting..."
+                      : `Export ${exportFormat.toUpperCase()} (${exportScale}x)`}
+                  </Button>
+
+                  <Separator />
+
+                  <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                    Video Export
+                  </Label>
+                  <div className="space-y-2">
+                    <Label className="text-xs">Quality</Label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(["720", "1080", "4k"] as const).map((q) => (
+                        <Button
+                          key={q}
+                          variant={videoQuality === q ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setVideoQuality(q)}
+                        >
+                          {q === "4k" ? "4K" : `${q}p`}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    variant="destructive"
+                    className="w-full"
+                    disabled={isRecording}
+                    onClick={() => {
+                      const canvas = canvasRef.current;
+                      if (!canvas) return;
+                      setAutoRotate(true);
+                      setIsRecording(true);
+                      const stream = canvas.captureStream(30);
+                      const bitrate =
+                        videoQuality === "4k"
+                          ? 16_000_000
+                          : videoQuality === "1080"
+                            ? 8_000_000
+                            : 4_000_000;
+                      const recorder = new MediaRecorder(stream, {
+                        mimeType: "video/webm;codecs=vp9",
+                        videoBitsPerSecond: bitrate,
+                      });
+                      const chunks: Blob[] = [];
+                      recorder.ondataavailable = (e) => {
+                        if (e.data.size > 0) chunks.push(e.data);
+                      };
+                      recorder.onstop = () => {
+                        const blob = new Blob(chunks, { type: "video/webm" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `model-${videoQuality}-${Date.now()}.webm`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                        setIsRecording(false);
+                      };
+                      mediaRecorderRef.current = recorder;
+                      recorder.start();
+                      setTimeout(() => {
+                        recorder.stop();
+                        setAutoRotate(false);
+                      }, 6000);
+                    }}
+                  >
+                    <Video className="mr-1.5 h-4 w-4" />
+                    {isRecording
+                      ? "Recording..."
+                      : `Export ${videoQuality === "4k" ? "4K" : videoQuality + "p"} Video`}
+                  </Button>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          {/* ── Right toolbar ── */}
+          <Card className="border-border/40 bg-card/95 pointer-events-auto absolute top-4 right-4 z-20 flex w-12 flex-col gap-1 p-1 shadow-sm backdrop-blur-sm md:top-20 md:right-5">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant={pointerMode === "select" ? "secondary" : "ghost"}
+                  size="icon"
+                  onClick={() => setPointerMode("select")}
+                  className={
+                    pointerMode === "select"
+                      ? "text-primary"
+                      : "text-muted-foreground"
                   }
-                  className="w-full"
-                />
-              </div>
-              <button
-                onClick={() => setAutoRotate((prev) => !prev)}
-                className="w-full rounded-xl border border-black/10 bg-[#f7f7f8] px-3 py-2 text-sm"
-              >
-                {autoRotate
-                  ? "Stop rotation preview"
-                  : "Start rotation preview"}
-              </button>
+                >
+                  <MousePointer2 className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="left">Select</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant={pointerMode === "hand" ? "secondary" : "ghost"}
+                  size="icon"
+                  onClick={() => setPointerMode("hand")}
+                  className={
+                    pointerMode === "hand"
+                      ? "text-primary"
+                      : "text-muted-foreground"
+                  }
+                >
+                  <Hand className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="left">Pan</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={undoCamera}
+                  className="text-muted-foreground"
+                >
+                  <Undo2 className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="left">Undo</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={redoCamera}
+                  className="text-muted-foreground"
+                >
+                  <Redo2 className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="left">Redo</TooltipContent>
+            </Tooltip>
+          </Card>
+
+          {/* ── Bottom zoom controls ── */}
+          <div className="pointer-events-auto absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 max-md:bottom-[88px] md:bottom-5">
+            <Card className="border-border/40 bg-card/95 flex items-center gap-1 p-1 shadow-sm backdrop-blur-sm">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => zoomCamera("out")}
+                  >
+                    <Minus className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Zoom out</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => zoomCamera("in")}
+                  >
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Zoom in</TooltipContent>
+              </Tooltip>
+              <Separator orientation="vertical" className="mx-1 h-5" />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon" onClick={resetView}>
+                    <Box className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Reset view</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant={autoRotate ? "default" : "ghost"}
+                    size="icon"
+                    onClick={() => setAutoRotate((prev) => !prev)}
+                  >
+                    <RotateCw className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Auto rotate</TooltipContent>
+              </Tooltip>
+            </Card>
+          </div>
+
+          {/* ── Mobile bottom nav ── */}
+          <div className="no-scrollbar pb-safe border-border bg-card/95 pointer-events-auto absolute right-0 bottom-0 left-0 z-20 flex gap-1 overflow-auto border-t p-1.5 shadow-sm backdrop-blur-sm md:hidden">
+            {sectionItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeSection === item.id;
+              return (
+                <Button
+                  key={`mobile-${item.id}`}
+                  variant={active ? "secondary" : "ghost"}
+                  size="sm"
+                  onClick={() => {
+                    setActiveSection(item.id);
+                    setMobilePanelOpen(true);
+                  }}
+                  className={`flex min-w-14 flex-1 flex-col gap-0.5 text-[10px] ${
+                    active ? "text-primary" : "text-muted-foreground"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
+                </Button>
+              );
+            })}
+          </div>
+
+          {/* ── Loading overlay ── */}
+          {isLoading ? (
+            <div className="bg-background/30 absolute inset-0 z-30 grid place-items-center">
+              <Card className="border-border/40 bg-card/95 px-4 py-2 shadow-sm backdrop-blur-sm">
+                <p className="text-sm font-semibold">Loading model...</p>
+              </Card>
             </div>
           ) : null}
 
-          {activeSection === "more" ? (
-            <div className="space-y-3">
-              <select
-                value={qualityMode}
-                onChange={(event) =>
-                  setQualityMode(
-                    event.target.value as "auto" | "performance" | "quality",
-                  )
-                }
-                className="h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm"
-              >
-                <option value="auto">Auto Quality</option>
-                <option value="performance">Performance</option>
-                <option value="quality">High Quality</option>
-              </select>
-              <button
-                onClick={() => setDebugVisible((prev) => !prev)}
-                className="w-full rounded-xl border border-black/10 bg-[#f7f7f8] px-3 py-2 text-sm"
-              >
-                {debugVisible ? "Hide debug" : "Show debug"}
-              </button>
+          {/* ── Error badge ── */}
+          {loadError ? (
+            <div className="absolute bottom-5 left-5 z-30">
+              <Badge variant="destructive" className="text-xs shadow-sm">
+                {loadError}
+              </Badge>
             </div>
           ) : null}
 
-          {activeSection === "ai" ? (
-            <div className="space-y-3">
-              <input
-                value={aiPrompt}
-                onChange={(event) => setAiPrompt(event.target.value)}
-                placeholder="Describe background mood"
-                className="h-10 w-full rounded-xl border border-black/10 px-3 text-sm outline-none focus:border-[#8b5cf6]"
-              />
-              <button
-                onClick={() => {
-                  const prompt = aiPrompt.toLowerCase();
-                  if (prompt.includes("dark")) setBackgroundValue("#111827");
-                  else if (prompt.includes("blue"))
-                    setBackgroundValue("#dbeafe");
-                  else if (prompt.includes("warm"))
-                    setBackgroundValue("#fef3c7");
-                  else setBackgroundValue("#d7d7d9");
-                }}
-                className="w-full rounded-xl bg-gradient-to-r from-[#bef264] to-[#6ee7b7] px-3 py-2 text-sm font-semibold"
-              >
-                Create AI Background
-              </button>
-            </div>
+          {/* ── Debug overlay ── */}
+          {debugVisible ? (
+            <Card className="bg-foreground/90 text-background absolute top-5 right-20 z-30 max-w-[420px] border-none text-xs shadow-lg">
+              <CardContent className="space-y-0.5 p-3">
+                <p className="mb-1 font-semibold">
+                  Performance Debug (Shift + D)
+                </p>
+                <p>UI FPS: {perfStats.uiFps}</p>
+                <p>Engine FPS: {perfStats.engineFps}</p>
+                <p>Device Tier: {deviceTier}</p>
+                <p>Render DPR: {liveDprRef.current.toFixed(2)}</p>
+                <p>
+                  Canvas CSS: {canvasRef.current?.clientWidth ?? 0}x
+                  {canvasRef.current?.clientHeight ?? 0}
+                </p>
+                <p>
+                  Canvas Buffer: {engineRef.current?.getRenderWidth() ?? 0}x
+                  {engineRef.current?.getRenderHeight() ?? 0}
+                </p>
+                <p>Meshes: {perfStats.meshCount}</p>
+                <p>Materials: {perfStats.materialCount}</p>
+                <p>Textures: {perfStats.textureCount}</p>
+                <p>
+                  Heap MB:{" "}
+                  {perfStats.heapMb !== null
+                    ? perfStats.heapMb.toFixed(1)
+                    : "n/a"}
+                  {perfStats.heapLimitMb !== null
+                    ? ` / ${perfStats.heapLimitMb.toFixed(0)}`
+                    : ""}
+                </p>
+                <p>CPU Threads: {deviceInfo.threads ?? "n/a"}</p>
+                <p>RAM (GB): {deviceInfo.ramGb ?? "n/a"}</p>
+                <p>Network: {deviceInfo.network}</p>
+                <p className="mt-1 truncate text-[11px] opacity-70">
+                  {deviceInfo.ua}
+                </p>
+              </CardContent>
+            </Card>
           ) : null}
         </div>
-
-        <div className="pointer-events-auto absolute top-4 right-4 z-20 flex w-12 flex-col gap-1 rounded-xl border border-black/10 bg-white/95 p-1 shadow-sm md:top-20 md:right-5">
-          <button
-            onClick={() => setPointerMode("select")}
-            className={`grid h-9 place-items-center rounded-lg ${
-              pointerMode === "select"
-                ? "bg-[#f5f3ff] text-[#7c3aed]"
-                : "text-[#4b5563] hover:bg-black/5"
-            }`}
-          >
-            <MousePointer2 className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => setPointerMode("hand")}
-            className={`grid h-9 place-items-center rounded-lg ${
-              pointerMode === "hand"
-                ? "bg-[#f5f3ff] text-[#7c3aed]"
-                : "text-[#4b5563] hover:bg-black/5"
-            }`}
-          >
-            <Hand className="h-4 w-4" />
-          </button>
-          <button
-            onClick={undoCamera}
-            className="grid h-9 place-items-center rounded-lg text-[#4b5563] hover:bg-black/5"
-          >
-            <Undo2 className="h-4 w-4" />
-          </button>
-          <button
-            onClick={redoCamera}
-            className="grid h-9 place-items-center rounded-lg text-[#4b5563] hover:bg-black/5"
-          >
-            <Redo2 className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="pointer-events-auto absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 md:bottom-5">
-          <div className="flex items-center gap-1 rounded-xl border border-black/10 bg-white/95 p-1 shadow-sm">
-            <button
-              onClick={() => zoomCamera("out")}
-              className="grid h-9 w-9 place-items-center rounded-lg hover:bg-black/5"
-            >
-              <Minus className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => zoomCamera("in")}
-              className="grid h-9 w-9 place-items-center rounded-lg hover:bg-black/5"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-            <span className="mx-1 h-5 w-px bg-black/10" />
-            <button
-              onClick={resetView}
-              className="grid h-9 w-9 place-items-center rounded-lg text-[#374151] hover:bg-black/5"
-              title="Reset view"
-            >
-              <Box className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => setAutoRotate((prev) => !prev)}
-              className={`grid h-9 w-9 place-items-center rounded-lg ${
-                autoRotate
-                  ? "bg-[#7c3aed] text-white"
-                  : "text-[#374151] hover:bg-black/5"
-              }`}
-              title="Auto rotate"
-            >
-              <RotateCw className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="rounded-xl border border-black/10 bg-white/95 px-4 py-2 text-sm shadow-sm">
-            Watermark free
-          </div>
-        </div>
-
-        <div className="pointer-events-auto absolute right-3 bottom-20 left-3 z-20 flex gap-1 overflow-auto rounded-xl border border-black/10 bg-white/95 p-1 shadow-sm md:hidden">
-          {sectionItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={`mobile-${item.id}`}
-                onClick={() => setActiveSection(item.id)}
-                className={`flex min-w-16 flex-col items-center rounded-lg px-2 py-1 text-[10px] ${
-                  active
-                    ? "bg-[#f5f3ff] text-[#7c3aed]"
-                    : "text-[#4b5563] hover:bg-black/5"
-                }`}
-              >
-                <Icon className="mb-0.5 h-3.5 w-3.5" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {isLoading ? (
-          <div className="absolute inset-0 z-30 grid place-items-center bg-white/32">
-            <div className="rounded-xl border border-black/10 bg-white/92 px-4 py-2 text-sm font-semibold">
-              Loading model...
-            </div>
-          </div>
-        ) : null}
-
-        {loadError ? (
-          <div className="absolute bottom-5 left-5 z-30 rounded-xl border border-red-200 bg-white/95 px-3 py-2 text-xs text-red-700 shadow-sm">
-            {loadError}
-          </div>
-        ) : null}
-
-        {debugVisible ? (
-          <div className="absolute top-5 right-20 z-30 max-w-[420px] rounded-xl bg-[#0f1116]/90 px-3 py-2 text-xs text-slate-100 shadow-lg">
-            <div className="mb-1 font-semibold">
-              Performance Debug (Shift + D)
-            </div>
-            <div>UI FPS: {perfStats.uiFps}</div>
-            <div>Engine FPS: {perfStats.engineFps}</div>
-            <div>Device Tier: {deviceTier}</div>
-            <div>Render DPR: {liveDprRef.current.toFixed(2)}</div>
-            <div>
-              Canvas CSS: {canvasRef.current?.clientWidth ?? 0}x
-              {canvasRef.current?.clientHeight ?? 0}
-            </div>
-            <div>
-              Canvas Buffer: {engineRef.current?.getRenderWidth() ?? 0}x
-              {engineRef.current?.getRenderHeight() ?? 0}
-            </div>
-            <div>Meshes: {perfStats.meshCount}</div>
-            <div>Materials: {perfStats.materialCount}</div>
-            <div>Textures: {perfStats.textureCount}</div>
-            <div>
-              Heap MB:{" "}
-              {perfStats.heapMb !== null ? perfStats.heapMb.toFixed(1) : "n/a"}
-              {perfStats.heapLimitMb !== null
-                ? ` / ${perfStats.heapLimitMb.toFixed(0)}`
-                : ""}
-            </div>
-            <div>CPU Threads: {deviceInfo.threads ?? "n/a"}</div>
-            <div>RAM (GB): {deviceInfo.ramGb ?? "n/a"}</div>
-            <div>Network: {deviceInfo.network}</div>
-            <div className="mt-1 truncate text-[11px] opacity-70">
-              {deviceInfo.ua}
-            </div>
-          </div>
-        ) : null}
-      </div>
-    </main>
+      </main>
+    </TooltipProvider>
   );
 }
