@@ -1,17 +1,20 @@
 "use client";
 
 /**
- * BabylonScene – Replaces the old Three.js / R3F <Scene> component.
+ * BabylonViewer – Clean rebuild from scratch.
  *
- * Renders a full Babylon.js viewer: engine, scene, camera, lights,
- * environment, GLTF model loading, orbit controls, animations,
- * texture (label) application, cap handling, and layer interaction.
- *
- * Everything that was previously split across scene.tsx, model.tsx,
- * camera-helpers.tsx, theme-background.tsx, animation-controller.tsx,
- * and layer-3d-controls.tsx is consolidated here for clarity
- * (the R3F reconciler forced splitting across JSX children; with
- * imperative Babylon we keep a single component for fewer re-renders).
+ * A single imperative Babylon.js component that handles:
+ *   • Engine, Scene, Camera, Lights, Environment
+ *   • GLB model loading (Draco-compressed) with auto-fit framing
+ *   • Label texture overlay (DecalShell clone pattern)
+ *   • Cap texture overlay
+ *   • Material customization (color, roughness, metalness)
+ *   • Label finish effects
+ *   • Animations for recording
+ *   • Camera presets, zoom, auto-rotate
+ *   • Background settings
+ *   • Pointer / mesh selection
+ *   • Adaptive quality by device tier
  */
 import {
   forwardRef,
@@ -20,7 +23,6 @@ import {
   useEffect,
   useImperativeHandle,
   useRef,
-  useState,
 } from "react";
 
 import type {
@@ -33,11 +35,10 @@ import type {
   UvBounds,
   Vec3,
 } from "@/types/customizer";
-import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
-// BoundingInfo used via .getBoundingInfo() — no direct import needed
 /* ------------------------------------------------------------------ */
 /*  Babylon.js imports                                                 */
 /* ------------------------------------------------------------------ */
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
 import "@babylonjs/core/Helpers/sceneHelpers";
@@ -48,16 +49,13 @@ import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import "@babylonjs/core/Materials/Textures/Loaders/envTextureLoader";
-import { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
-import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
-import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-// edgesRenderer import removed — not needed
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 
@@ -73,7 +71,7 @@ import {
 } from "@/lib/label-finish";
 
 /* ------------------------------------------------------------------ */
-/*  Props                                                              */
+/*  Props & Handle                                                     */
 /* ------------------------------------------------------------------ */
 export interface BabylonViewerProps {
   modelUrl: string;
@@ -118,21 +116,13 @@ export interface BabylonViewerProps {
   lowPerformanceMode?: boolean;
   backgroundSettings: BackgroundSettings;
   className?: string;
-  /** Shadows toggle */
   enableShadows?: boolean;
-  /** Device tier for adaptive quality */
   deviceTier?: "ultra-low" | "low" | "mid" | "high";
-  /** DPR override */
   dpr?: number;
-  /** Preserve drawing buffer for screenshots */
   preserveDrawingBuffer?: boolean;
-  /** Data attribute for viewer role */
   viewerRole?: "main" | "pip";
-  /** Callback when the canvas DOM element is available */
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
-  /** Callback on error */
   onError?: (error: Error) => void;
-  /** Callback on retry */
   onRetry?: () => void;
 }
 
@@ -149,7 +139,7 @@ function toVec3(v: Vector3): Vec3 {
   return { x: v.x, y: v.y, z: v.z };
 }
 
-function isCapMeshName(name?: string): boolean {
+function isCapMesh(name?: string): boolean {
   const n = (name ?? "").toLowerCase().trim();
   return (
     n === "circle001" ||
@@ -160,29 +150,59 @@ function isCapMeshName(name?: string): boolean {
   );
 }
 
-function getMeshColorHex(mesh: AbstractMesh): string | undefined {
+function getMeshColor(mesh: AbstractMesh): string | undefined {
   const mat = mesh.material;
   if (!mat) return undefined;
-  if (mat instanceof PBRMaterial) {
-    const c = mat.albedoColor;
-    return c ? c.toHexString() : undefined;
-  }
-  if (mat instanceof StandardMaterial) {
-    const c = mat.diffuseColor;
-    return c ? c.toHexString() : undefined;
-  }
+  if (mat instanceof PBRMaterial) return mat.albedoColor?.toHexString();
+  if (mat instanceof StandardMaterial) return mat.diffuseColor?.toHexString();
   return undefined;
 }
 
-function isPbrMaterialDisposed(mat: PBRMaterial | null | undefined): boolean {
+function safeDisposed(mat: PBRMaterial | null | undefined): boolean {
   if (!mat) return true;
-  const candidate = mat as unknown as {
-    isDisposed?: boolean | (() => boolean);
-  };
-  if (typeof candidate.isDisposed === "function") {
-    return candidate.isDisposed();
+  const m = mat as unknown as { isDisposed?: boolean | (() => boolean) };
+  return typeof m.isDisposed === "function"
+    ? m.isDisposed()
+    : Boolean(m.isDisposed);
+}
+
+function canvasHasVisiblePixels(canvas: HTMLCanvasElement): boolean {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return false;
+  const { width, height } = canvas;
+  if (width === 0 || height === 0) return false;
+  const data = ctx.getImageData(0, 0, width, height).data;
+  for (let index = 3; index < data.length; index += 4) {
+    if (data[index] > 4) return true;
   }
-  return Boolean(candidate.isDisposed);
+  return false;
+}
+
+const RENDER_BASE_MODEL_ONLY = true;
+
+/** Compute axis-aligned bounding box of real geometry meshes */
+function computeSceneBounds(meshes: AbstractMesh[]) {
+  let min = new Vector3(Infinity, Infinity, Infinity);
+  let max = new Vector3(-Infinity, -Infinity, -Infinity);
+  let valid = false;
+
+  for (const m of meshes) {
+    if (!(m instanceof Mesh)) continue;
+    if (!m.getTotalVertices || m.getTotalVertices() === 0) continue;
+    m.refreshBoundingInfo({ applySkeleton: false, applyMorph: false });
+    const bi = m.getBoundingInfo();
+    if (!bi) continue;
+    min = Vector3.Minimize(min, bi.boundingBox.minimumWorld);
+    max = Vector3.Maximize(max, bi.boundingBox.maximumWorld);
+    valid = true;
+  }
+
+  if (!valid) {
+    min = new Vector3(-1, -1, -1);
+    max = new Vector3(1, 1, 1);
+  }
+
+  return { min, max, size: max.subtract(min), center: min.add(max).scale(0.5) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -191,23 +211,23 @@ function isPbrMaterialDisposed(mat: PBRMaterial | null | undefined): boolean {
 export const BabylonViewer = memo(
   forwardRef<BabylonViewerHandle, BabylonViewerProps>(
     function BabylonViewer(props, ref) {
+      /* ---- Refs ---- */
       const canvasRef = useRef<HTMLCanvasElement>(null);
       const engineRef = useRef<Engine | null>(null);
       const sceneRef = useRef<Scene | null>(null);
       const cameraRef = useRef<ArcRotateCamera | null>(null);
       const rootNodeRef = useRef<TransformNode | null>(null);
       const loadedMeshesRef = useRef<AbstractMesh[]>([]);
-      const animFrameRef = useRef(0);
-      const prevModelUrlRef = useRef<string>("");
+      const prevModelUrlRef = useRef("");
       const shellMeshRef = useRef<Mesh | null>(null);
       const capShellMeshRef = useRef<Mesh | null>(null);
       const labelTextureRef = useRef<DynamicTexture | null>(null);
       const capTextureRef = useRef<DynamicTexture | null>(null);
-      const shellMaterialRef = useRef<PBRMaterial | null>(null);
-      const capShellMaterialRef = useRef<PBRMaterial | null>(null);
+      const shellMatRef = useRef<PBRMaterial | null>(null);
+      const capShellMatRef = useRef<PBRMaterial | null>(null);
       const shadowGenRef = useRef<ShadowGenerator | null>(null);
 
-      // Keep latest props in refs to avoid re-creating the scene
+      // Latest props — avoids re-creating closures
       const propsRef = useRef(props);
       propsRef.current = props;
 
@@ -221,16 +241,15 @@ export const BabylonViewer = memo(
         [],
       );
 
-      /* ============================================================== */
-      /*  ENGINE + SCENE SETUP (runs once)                               */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  ENGINE + SCENE (once)                                        */
+      /* ============================================================ */
       useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
-
         const p = propsRef.current;
 
-        // ---- Engine ----
+        // --- Engine ---
         const engine = new Engine(canvas, p.deviceTier !== "ultra-low", {
           preserveDrawingBuffer: p.preserveDrawingBuffer ?? false,
           powerPreference:
@@ -238,53 +257,46 @@ export const BabylonViewer = memo(
               ? "low-power"
               : "high-performance",
           stencil: false,
-          disableWebGL2Support: false,
-          failIfMajorPerformanceCaveat: false,
           adaptToDeviceRatio: true,
         });
+
+        // DPR cap by tier
         if (p.dpr) {
-          const maxDprByTier =
-            p.deviceTier === "ultra-low"
-              ? 0.65
-              : p.deviceTier === "low"
-                ? 0.9
-                : p.deviceTier === "mid"
-                  ? 1.1
-                  : 1.25;
-          const maxRoleDpr = p.viewerRole === "pip" ? 0.9 : maxDprByTier;
-          const safeDpr = Math.max(0.45, Math.min(p.dpr, maxRoleDpr));
-          engine.setHardwareScalingLevel(1 / safeDpr);
+          const maxDpr: Record<string, number> = {
+            "ultra-low": 0.65,
+            low: 0.9,
+            mid: 1.1,
+            high: 1.25,
+          };
+          const cap =
+            p.viewerRole === "pip"
+              ? 0.9
+              : (maxDpr[p.deviceTier ?? "mid"] ?? 1.1);
+          engine.setHardwareScalingLevel(
+            1 / Math.max(0.45, Math.min(p.dpr, cap)),
+          );
         }
         engineRef.current = engine;
 
-        if (p.viewerRole) {
-          canvas.dataset.viewerRole = p.viewerRole;
-        }
+        if (p.viewerRole) canvas.dataset.viewerRole = p.viewerRole;
         p.onCanvasReady?.(canvas);
 
-        // ---- Scene ----
+        // --- Scene ---
         const scene = new Scene(engine);
         scene.clearColor = new Color4(0, 0, 0, 0);
         scene.ambientColor = new Color3(0.2, 0.2, 0.2);
-        // Performance flags
-        scene.autoClear = true;
-        scene.autoClearDepthAndStencil = true;
-        scene.blockMaterialDirtyMechanism = false;
         scene.skipPointerMovePicking = true;
         sceneRef.current = scene;
 
-        // ---- Camera ----
+        // --- Camera ---
         const preset =
-          MODEL_PRESETS[p.currentCategory] || MODEL_PRESETS.default;
-        const camPos = preset.cameraPos || [3, 2, 5];
+          MODEL_PRESETS[p.currentCategory] ?? MODEL_PRESETS.default;
+        const cp = preset.cameraPos ?? [3, 2, 5];
         const camera = new ArcRotateCamera(
           "camera",
-          Math.atan2(camPos[0], camPos[2]),
-          Math.acos(
-            camPos[1] /
-              Math.sqrt(camPos[0] ** 2 + camPos[1] ** 2 + camPos[2] ** 2),
-          ),
-          Math.sqrt(camPos[0] ** 2 + camPos[1] ** 2 + camPos[2] ** 2),
+          Math.atan2(cp[0], cp[2]),
+          Math.acos(cp[1] / Math.sqrt(cp[0] ** 2 + cp[1] ** 2 + cp[2] ** 2)),
+          Math.sqrt(cp[0] ** 2 + cp[1] ** 2 + cp[2] ** 2),
           Vector3.Zero(),
           scene,
         );
@@ -295,109 +307,83 @@ export const BabylonViewer = memo(
         camera.panningSensibility = p.activeTool === "hand" ? 50 : 0;
         camera.wheelPrecision = 50;
         camera.pinchPrecision = 50;
-        camera.useAutoRotationBehavior = false;
         camera.attachControl(canvas, true);
         cameraRef.current = camera;
 
-        // ---- Lights ----
-        const hemiLight = new HemisphericLight(
-          "hemi",
-          new Vector3(0, 1, 0),
-          scene,
-        );
-        hemiLight.intensity = 0.4;
-        hemiLight.groundColor = new Color3(0.83, 0.86, 0.89);
+        // --- Lights ---
+        const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0), scene);
+        hemi.intensity = 0.72;
+        hemi.groundColor = new Color3(0.83, 0.86, 0.89);
 
-        const dirLight = new DirectionalLight(
+        const dir = new DirectionalLight(
           "dir",
           new Vector3(-3.5, -5.2, -5),
           scene,
         );
-        dirLight.intensity = 0.72;
-        dirLight.position = new Vector3(3.5, 5.2, 5);
+        dir.intensity = 0.9;
+        dir.position = new Vector3(3.5, 5.2, 5);
 
-        // Shadows
+        // Shadows (high tier only)
         if (p.enableShadows && p.deviceTier !== "ultra-low") {
-          const shadowGen = new ShadowGenerator(
+          const sg = new ShadowGenerator(
             p.deviceTier === "high" ? 1024 : 256,
-            dirLight,
+            dir,
           );
-          shadowGen.useBlurExponentialShadowMap = p.deviceTier === "high";
-          shadowGen.blurKernel = 32;
-          shadowGenRef.current = shadowGen;
+          sg.useBlurExponentialShadowMap = p.deviceTier === "high";
+          sg.blurKernel = 32;
+          shadowGenRef.current = sg;
         }
 
         // Fill light
         if (cachedDeviceProfile.maxLights >= 4) {
-          const fillLight = new DirectionalLight(
+          const fill = new DirectionalLight(
             "fill",
             new Vector3(4, -2, 3),
             scene,
           );
-          fillLight.intensity = 0.16;
-          fillLight.diffuse = new Color3(0.81, 0.89, 1);
+          fill.intensity = 0.24;
+          fill.diffuse = new Color3(0.81, 0.89, 1);
         }
 
-        // Environment
-        if (
-          !cachedDeviceProfile.disableEnvironmentMap &&
-          p.renderQuality !== "preview"
-        ) {
-          scene.createDefaultEnvironment({
-            createGround: false,
-            createSkybox: false,
-            environmentTexture: CubeTexture.CreateFromPrefilteredData(
-              "https://assets.babylonjs.com/environments/environmentSpecular.env",
-              scene,
-            ),
-          });
-        }
+        // Keep lighting deterministic (no async env-map brightness jump)
+        scene.environmentIntensity = 0;
 
-        // Root transform node for the model
+        // Root node
         const rootNode = new TransformNode("modelRoot", scene);
         rootNodeRef.current = rootNode;
 
-        // ---- Render loop ----
+        // --- Render loop (fps capped by tier) ---
         const targetFps =
-          p.viewerRole === "pip"
+          p.viewerRole === "pip" || p.deviceTier === "ultra-low"
             ? 24
-            : p.deviceTier === "ultra-low"
-              ? 24
-              : p.deviceTier === "low"
-                ? 30
-                : 60;
-        const frameBudgetMs = 1000 / targetFps;
-        let lastRenderTime = 0;
+            : p.deviceTier === "low"
+              ? 30
+              : 60;
+        const frameBudget = 1000 / targetFps;
+        let lastFrame = 0;
 
         engine.runRenderLoop(() => {
-          if (scene && !scene.isDisposed) {
-            const now = performance.now();
-            if (now - lastRenderTime < frameBudgetMs) return;
-            if (document.hidden) return;
-            lastRenderTime = now;
-            scene.render();
-          }
+          if (!scene || scene.isDisposed) return;
+          const now = performance.now();
+          if (now - lastFrame < frameBudget) return;
+          if (document.hidden) return;
+          lastFrame = now;
+          scene.render();
         });
 
-        // ---- Resize ----
-        const handleResize = () => engine.resize();
-        window.addEventListener("resize", handleResize);
-        const observer = new ResizeObserver(() => engine.resize());
-        const parent = canvas.parentElement;
-        if (parent) observer.observe(parent);
+        // --- Resize ---
+        const onResize = () => engine.resize();
+        window.addEventListener("resize", onResize);
+        const ro = new ResizeObserver(() => engine.resize());
+        if (canvas.parentElement) ro.observe(canvas.parentElement);
 
-        // ---- Context loss ----
-        canvas.addEventListener("webglcontextlost", (e) => {
-          e.preventDefault();
-          console.warn("[BabylonJS] WebGL context lost");
-        });
-        canvas.addEventListener("webglcontextrestored", () => {
-          console.log("[BabylonJS] WebGL context restored");
-        });
+        // --- Context loss ---
+        canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
 
+        // --- Cleanup ---
         return () => {
-          window.removeEventListener("resize", handleResize);
-          observer.disconnect();
+          window.removeEventListener("resize", onResize);
+          ro.disconnect();
           engine.stopRenderLoop();
           scene.dispose();
           engine.dispose();
@@ -407,35 +393,38 @@ export const BabylonViewer = memo(
           rootNodeRef.current = null;
           shellMeshRef.current = null;
           capShellMeshRef.current = null;
-          labelTextureRef.current = null;
-          capTextureRef.current = null;
-          if (shellMaterialRef.current) {
-            shellMaterialRef.current.dispose();
-            shellMaterialRef.current = null;
+          if (labelTextureRef.current) {
+            labelTextureRef.current.dispose();
+            labelTextureRef.current = null;
           }
-          if (capShellMaterialRef.current) {
-            capShellMaterialRef.current.dispose();
-            capShellMaterialRef.current = null;
+          if (capTextureRef.current) {
+            capTextureRef.current.dispose();
+            capTextureRef.current = null;
+          }
+          if (shellMatRef.current) {
+            shellMatRef.current.dispose();
+            shellMatRef.current = null;
+          }
+          if (capShellMatRef.current) {
+            capShellMatRef.current.dispose();
+            capShellMatRef.current = null;
           }
           shadowGenRef.current = null;
           loadedMeshesRef.current = [];
         };
       }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-      /* ============================================================== */
-      /*  MODEL LOADING                                                  */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  MODEL LOADING                                                */
+      /* ============================================================ */
       useEffect(() => {
         const scene = sceneRef.current;
         const rootNode = rootNodeRef.current;
         if (!scene || scene.isDisposed || !rootNode || !props.modelUrl) return;
-
-        // Skip if same model already loaded
         if (prevModelUrlRef.current === props.modelUrl) return;
         prevModelUrlRef.current = props.modelUrl;
 
-        // ── Thorough cleanup ───────────────────────────────────────────
-        // Clear overlay refs
+        // --- Cleanup previous model ---
         shellMeshRef.current = null;
         capShellMeshRef.current = null;
         if (labelTextureRef.current) {
@@ -446,37 +435,31 @@ export const BabylonViewer = memo(
           capTextureRef.current.dispose();
           capTextureRef.current = null;
         }
-        if (shellMaterialRef.current) {
-          shellMaterialRef.current.dispose();
-          shellMaterialRef.current = null;
+        if (shellMatRef.current) {
+          shellMatRef.current.dispose();
+          shellMatRef.current = null;
         }
-        if (capShellMaterialRef.current) {
-          capShellMaterialRef.current.dispose();
-          capShellMaterialRef.current = null;
+        if (capShellMatRef.current) {
+          capShellMatRef.current.dispose();
+          capShellMatRef.current = null;
         }
 
-        // Nuclear cleanup: dispose ALL meshes in the scene.
-        // This catches the GLTF __root__ TransformNode and any orphans
-        // that aren't children of rootNode.
+        // Dispose every mesh and transform node in scene (nuclear cleanup)
         for (const m of [...scene.meshes]) {
           if (!m.isDisposed()) m.dispose(false, true);
         }
-        // Also dispose all transform nodes except our rootNode
         for (const tn of [...scene.transformNodes]) {
           if (tn !== rootNode && !tn.isDisposed()) tn.dispose(false, true);
         }
         loadedMeshesRef.current = [];
-
-        // Reset rootNode transform
         rootNode.position = Vector3.Zero();
         rootNode.scaling = Vector3.One();
         rootNode.rotation = Vector3.Zero();
 
-        // ── Load new model ─────────────────────────────────────────────
-        const lastSlash = props.modelUrl.lastIndexOf("/");
-        const rootUrl = props.modelUrl.substring(0, lastSlash + 1);
-        const fileName = props.modelUrl.substring(lastSlash + 1);
-
+        // --- Load GLB ---
+        const slash = props.modelUrl.lastIndexOf("/");
+        const rootUrl = props.modelUrl.substring(0, slash + 1);
+        const fileName = props.modelUrl.substring(slash + 1);
         let cancelled = false;
 
         SceneLoader.ImportMeshAsync("", rootUrl, fileName, scene)
@@ -485,341 +468,263 @@ export const BabylonViewer = memo(
 
             const allMeshes = result.meshes;
 
-            // ── Parent ALL top-level nodes to rootNode ─────────────────
-            // The GLTF loader creates a __root__ TransformNode that holds
-            // all child meshes.  It appears in result.transformNodes, NOT
-            // result.meshes.  We must parent it (and any other orphan
-            // nodes) to rootNode so our scaling/centering takes effect
-            // and cleanup can find them later.
-            const allNodes: Array<AbstractMesh | TransformNode> = [
-              ...allMeshes,
-              ...(result.transformNodes ?? []),
-            ];
-            allNodes.forEach((n) => {
+            // Parent all top-level nodes to rootNode
+            [...allMeshes, ...(result.transformNodes ?? [])].forEach((n) => {
               if (!n.parent) n.parent = rootNode;
             });
 
-            // Keep track of all loaded meshes for later disposal
             loadedMeshesRef.current = allMeshes;
 
-            // ── Force native display ─────────────────────────────────
-            // Disable wireframe mode and edge rendering on all meshes
-            // so models display exactly as they were made.
-            allMeshes.forEach((m) => {
-              if (m.material) {
-                (m.material as unknown as { wireframe: boolean }).wireframe =
-                  false;
+            // Keep base model display solid/faithful (no ghost translucency)
+            for (const mesh of allMeshes) {
+              if (!(mesh instanceof Mesh)) continue;
+              const mat = mesh.material;
+              if (!mat) continue;
+              mat.backFaceCulling = false;
+              if (mat instanceof PBRMaterial) {
+                mat.twoSidedLighting = true;
+                mat.alpha = 1;
+                mat.transparencyMode = PBRMaterial.MATERIAL_OPAQUE;
+              } else if (mat instanceof StandardMaterial) {
+                mat.alpha = 1;
               }
-              // Disable any edges rendering that may have been enabled
-              try {
-                m.disableEdgesRendering();
-              } catch {
-                /* no-op */
-              }
-            });
-
-            // ── Compute world-space bounding box ───────────────────────
-            rootNode.computeWorldMatrix(true);
-            allMeshes.forEach((m) => m.computeWorldMatrix(true));
-
-            let min = new Vector3(Infinity, Infinity, Infinity);
-            let max = new Vector3(-Infinity, -Infinity, -Infinity);
-            let hasValidBounds = false;
-
-            allMeshes.forEach((m) => {
-              if (!(m instanceof Mesh)) return;
-              if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
-              m.refreshBoundingInfo({
-                applySkeleton: false,
-                applyMorph: false,
-              });
-              const bi = m.getBoundingInfo();
-              if (!bi) return;
-              min = Vector3.Minimize(min, bi.boundingBox.minimumWorld);
-              max = Vector3.Maximize(max, bi.boundingBox.maximumWorld);
-              hasValidBounds = true;
-            });
-
-            if (!hasValidBounds) {
-              min = new Vector3(-1, -1, -1);
-              max = new Vector3(1, 1, 1);
             }
 
-            const originalSize = max.subtract(min);
-            const center = min.add(max).scale(0.5);
-
-            // Center model at world origin; keep native scale to avoid
-            // precision and framing artifacts from double-normalization.
-            rootNode.scaling = Vector3.One();
-            rootNode.position = center.scale(-1);
-
-            // Recompute world matrices and bounds after centering
+            // --- Compute bounds & center ---
             rootNode.computeWorldMatrix(true);
             allMeshes.forEach((m) => m.computeWorldMatrix(true));
+            const bounds = computeSceneBounds(allMeshes);
 
-            let centeredMin = new Vector3(Infinity, Infinity, Infinity);
-            let centeredMax = new Vector3(-Infinity, -Infinity, -Infinity);
-            let hasCenteredBounds = false;
+            // Center at origin — native scale, no normalization
+            rootNode.position = bounds.center.scale(-1);
 
-            allMeshes.forEach((m) => {
-              if (!(m instanceof Mesh)) return;
-              if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
-              const bi = m.getBoundingInfo();
-              if (!bi) return;
-              centeredMin = Vector3.Minimize(
-                centeredMin,
-                bi.boundingBox.minimumWorld,
-              );
-              centeredMax = Vector3.Maximize(
-                centeredMax,
-                bi.boundingBox.maximumWorld,
-              );
-              hasCenteredBounds = true;
-            });
-
-            if (!hasCenteredBounds) {
-              centeredMin = new Vector3(-1, -1, -1);
-              centeredMax = new Vector3(1, 1, 1);
-            }
-
-            const centeredSize = centeredMax.subtract(centeredMin);
-
-            // ── Collect mesh info, detect cap & target ─────────────────
+            // --- Classify meshes ---
             const meshInfos: MeshInfo[] = [];
-            let meshCounter = 1;
-            let targetMesh = null as AbstractMesh | null;
-            let capMesh = null as AbstractMesh | null;
-            let maxVolume = 0;
+            let counter = 1;
+            let targetMesh: AbstractMesh | null = null;
+            let capMeshFound: AbstractMesh | null = null;
+            let largestVol = 0;
 
-            allMeshes.forEach((mesh) => {
-              if (!(mesh instanceof Mesh)) return;
+            for (const mesh of allMeshes) {
+              if (!(mesh instanceof Mesh)) continue;
               if (!mesh.getTotalVertices || mesh.getTotalVertices() === 0)
-                return;
+                continue;
 
-              const name = mesh.name?.trim() || `Mesh ${meshCounter}`;
-              meshInfos.push({ id: mesh.uniqueId.toString(), name });
-              meshCounter++;
+              meshInfos.push({
+                id: mesh.uniqueId.toString(),
+                name: mesh.name?.trim() || `Mesh ${counter}`,
+              });
+              counter++;
 
-              // Cap detection
-              if (isCapMeshName(mesh.name)) {
+              // Cap?
+              if (isCapMesh(mesh.name)) {
                 if (props.disableCap) mesh.isVisible = false;
-                if (!capMesh) capMesh = mesh;
-                return;
+                if (!capMeshFound) capMeshFound = mesh;
+                continue;
               }
 
-              // Target mesh detection (for label area)
+              // Target (label area) detection
               const bi = mesh.getBoundingInfo();
               if (bi) {
                 const sz = bi.boundingBox.maximumWorld.subtract(
                   bi.boundingBox.minimumWorld,
                 );
                 const vol = Math.abs(sz.x * sz.y * sz.z);
-                const meshName = mesh.name?.toLowerCase() ?? "";
+                const nm = mesh.name?.toLowerCase() ?? "";
 
                 if (
                   props.printAreaMeshName &&
-                  meshName === props.printAreaMeshName.toLowerCase()
+                  nm === props.printAreaMeshName.toLowerCase()
                 ) {
                   targetMesh = mesh;
-                  return;
-                }
-
-                if (
-                  meshName === "plane001" ||
-                  meshName.includes("plane") ||
-                  meshName.includes("cylinder")
+                } else if (
+                  (nm === "plane001" ||
+                    nm.includes("plane") ||
+                    nm.includes("cylinder")) &&
+                  !targetMesh
                 ) {
-                  if (!targetMesh) targetMesh = mesh;
-                }
-
-                if (vol > maxVolume) {
-                  maxVolume = vol;
-                  if (!targetMesh) targetMesh = mesh;
+                  targetMesh = mesh;
+                } else if (vol > largestVol && !targetMesh) {
+                  largestVol = vol;
+                  targetMesh = mesh;
                 }
               }
 
-              // Shadow
-              if (shadowGenRef.current) {
+              // Shadows
+              if (shadowGenRef.current)
                 shadowGenRef.current.addShadowCaster(mesh);
-              }
               mesh.receiveShadows = true;
-            });
+            }
 
-            // ── Notify parent ──────────────────────────────────────────
+            // --- Notify parent ---
             propsRef.current.onMeshesReady?.(meshInfos);
             propsRef.current.onCapPresenceChange?.(
-              props.disableCap ? false : Boolean(capMesh),
+              props.disableCap ? false : Boolean(capMeshFound),
             );
 
-            if (capMesh && !props.disableCap) {
-              const capBi = (capMesh as Mesh).getBoundingInfo();
-              const capSize = capBi
-                ? capBi.boundingBox.maximumWorld.subtract(
-                    capBi.boundingBox.minimumWorld,
-                  )
-                : undefined;
-              const capCenter = capBi
-                ? capBi.boundingBox.minimumWorld
-                    .add(capBi.boundingBox.maximumWorld)
-                    .scale(0.5)
-                : undefined;
+            if (capMeshFound && !props.disableCap) {
+              const cbi = (capMeshFound as Mesh).getBoundingInfo();
               propsRef.current.onCapTargetFound?.({
-                size: capSize ? toVec3(capSize) : undefined,
-                center: capCenter ? toVec3(capCenter) : undefined,
+                size: cbi
+                  ? toVec3(
+                      cbi.boundingBox.maximumWorld.subtract(
+                        cbi.boundingBox.minimumWorld,
+                      ),
+                    )
+                  : undefined,
+                center: cbi
+                  ? toVec3(
+                      cbi.boundingBox.minimumWorld
+                        .add(cbi.boundingBox.maximumWorld)
+                        .scale(0.5),
+                    )
+                  : undefined,
                 modelUrl: props.modelUrl,
-                meshId: capMesh.uniqueId.toString(),
-                meshName: capMesh.name,
-                meshColor: getMeshColorHex(capMesh),
+                meshId: capMeshFound.uniqueId.toString(),
+                meshName: capMeshFound.name,
+                meshColor: getMeshColor(capMeshFound),
               });
             }
 
             if (targetMesh) {
-              const tBi = (targetMesh as Mesh).getBoundingInfo();
-              const tSize = tBi
-                ? tBi.boundingBox.maximumWorld.subtract(
-                    tBi.boundingBox.minimumWorld,
+              const tbi = (targetMesh as Mesh).getBoundingInfo();
+              const tSize = tbi
+                ? tbi.boundingBox.maximumWorld.subtract(
+                    tbi.boundingBox.minimumWorld,
                   )
                 : new Vector3(1, 1, 1);
-              const tCenter = tBi
-                ? tBi.boundingBox.minimumWorld
-                    .add(tBi.boundingBox.maximumWorld)
+              const tCenter = tbi
+                ? tbi.boundingBox.minimumWorld
+                    .add(tbi.boundingBox.maximumWorld)
                     .scale(0.5)
                 : Vector3.Zero();
-
               propsRef.current.onTargetFound?.({
                 center: toVec3(tCenter),
                 size: toVec3(tSize),
-                modelSize: toVec3(originalSize),
+                modelSize: toVec3(bounds.size),
                 modelUrl: props.modelUrl,
                 meshId: (targetMesh as Mesh).uniqueId.toString(),
                 meshName: targetMesh.name,
-                meshColor: getMeshColorHex(targetMesh),
+                meshColor: getMeshColor(targetMesh),
               });
             }
 
-            // ── Auto-frame camera ──────────────────────────────────────
-            // Fit the camera so the model fills the viewport. All limits
-            // are relative to the actual model size — no hard-coded
-            // minimum distances that break small models.
+            // --- Auto-frame camera ---
             const camera = cameraRef.current;
             if (camera) {
+              // Recompute bounds after centering
+              rootNode.computeWorldMatrix(true);
+              allMeshes.forEach((m) => m.computeWorldMatrix(true));
+              const cb = computeSceneBounds(allMeshes);
+
               camera.setTarget(Vector3.Zero());
-              const halfX = Math.max(centeredSize.x * 0.5, 0.0001);
-              const halfY = Math.max(centeredSize.y * 0.5, 0.0001);
-              const halfZ = Math.max(centeredSize.z * 0.5, 0.0001);
-              const engine = engineRef.current;
-              const renderWidth = Math.max(engine?.getRenderWidth() ?? 1, 1);
-              const renderHeight = Math.max(engine?.getRenderHeight() ?? 1, 1);
-              const fovY = Math.max(camera.fov, 0.01);
-              const aspect = renderWidth / renderHeight;
-              const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
-              const distanceForHeight =
-                halfY / Math.max(Math.tan(fovY * 0.5), 0.0001);
-              const distanceForWidth =
-                halfX / Math.max(Math.tan(fovX * 0.5), 0.0001);
-              const depthSafety = halfZ;
-              // Tighter padding = model fills more of the viewport
-              const fitPadding = props.viewerRole === "pip" ? 1.0 : 0.92;
-
-              const fittedRadius =
-                Math.max(distanceForHeight, distanceForWidth, depthSafety) *
-                fitPadding;
-
-              // Scale everything relative to model — no hard minimums
-              const modelExtent = Math.max(halfX, halfY, halfZ, 0.001);
-              camera.radius = fittedRadius;
-              camera.minZ = modelExtent * 0.001;
-              camera.lowerRadiusLimit = fittedRadius * 0.3;
-              camera.upperRadiusLimit = fittedRadius * 5;
-              // Ensure nice default angle
               camera.alpha = Math.PI / 4;
               camera.beta = Math.PI / 3;
+
+              // Calculate distance so model fills the viewport
+              const halfX = cb.size.x * 0.5;
+              const halfY = cb.size.y * 0.5;
+              const halfZ = cb.size.z * 0.5;
+              const fovY = camera.fov;
+              const eng = engineRef.current;
+              const aspect =
+                (eng?.getRenderWidth() ?? 1) / (eng?.getRenderHeight() ?? 1);
+              const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
+
+              const dForH = halfY / Math.tan(fovY * 0.5);
+              const dForW = halfX / Math.tan(fovX * 0.5);
+              const radius = Math.max(dForH, dForW, halfZ) * 1.15;
+
+              camera.radius = radius;
+              camera.minZ = Math.max(radius * 0.001, 0.0001);
+              camera.lowerRadiusLimit = radius * 0.25;
+              camera.upperRadiusLimit = radius * 6;
             }
 
-            // ── Apply initial customization ────────────────────────────
-            applyCustomization(
-              allMeshes,
-              propsRef.current.customization,
-              propsRef.current.meshColorOverrides,
-              propsRef.current.globalMaterialOverride,
-            );
-
-            if (targetMesh && propsRef.current.textureCanvas) {
-              applyLabelTexture(
-                targetMesh as Mesh,
-                propsRef.current.textureCanvas,
-                scene,
+            if (!RENDER_BASE_MODEL_ONLY) {
+              // --- Apply initial customization ---
+              applyCustomization(
+                allMeshes,
+                propsRef.current.customization,
+                propsRef.current.meshColorOverrides,
+                propsRef.current.globalMaterialOverride,
               );
-            }
 
-            if (
-              capMesh &&
-              !props.disableCap &&
-              propsRef.current.capTextureCanvas
-            ) {
-              applyCapTexture(
-                capMesh as Mesh,
-                propsRef.current.capTextureCanvas,
-                scene,
-              );
+              // --- Apply initial textures ---
+              if (targetMesh && propsRef.current.textureCanvas) {
+                applyLabelTexture(
+                  targetMesh as Mesh,
+                  propsRef.current.textureCanvas,
+                  scene,
+                );
+              }
+              if (
+                capMeshFound &&
+                !props.disableCap &&
+                propsRef.current.capTextureCanvas
+              ) {
+                applyCapTexture(
+                  capMeshFound as Mesh,
+                  propsRef.current.capTextureCanvas,
+                  scene,
+                );
+              }
             }
           })
-          .catch((error) => {
+          .catch((err) => {
             if (cancelled) return;
-            console.error("[BabylonViewer] Model load failed:", error);
+            console.error("[BabylonViewer] Load failed:", err);
             propsRef.current.onError?.(
-              error instanceof Error ? error : new Error(String(error)),
+              err instanceof Error ? err : new Error(String(err)),
             );
           });
 
         return () => {
           cancelled = true;
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [props.modelUrl]);
+      }, [props.modelUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-      /* ============================================================== */
-      /*  APPLY CUSTOMIZATION (color, roughness, metalness)              */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  CUSTOMIZATION                                                */
+      /* ============================================================ */
       const applyCustomization = useCallback(
         (
           meshes: AbstractMesh[],
-          customization: CustomizationState,
-          meshColorOverrides: Record<string, string>,
+          cust: CustomizationState,
+          overrides: Record<string, string>,
           globalOverride: boolean,
         ) => {
-          meshes.forEach((mesh) => {
-            if (!(mesh instanceof Mesh)) return;
+          for (const mesh of meshes) {
+            if (!(mesh instanceof Mesh)) continue;
             const mat = mesh.material;
-            if (!mat) return;
-
+            if (!mat) continue;
             const id = mesh.uniqueId.toString();
-            const overrideColor = meshColorOverrides[id];
+            const oc = overrides[id];
 
             if (mat instanceof PBRMaterial) {
-              if (overrideColor) {
-                mat.albedoColor = Color3.FromHexString(overrideColor);
-                mat.roughness = customization.roughness;
-                mat.metallic = customization.metalness;
+              if (oc) {
+                mat.albedoColor = Color3.FromHexString(oc);
+                mat.roughness = cust.roughness;
+                mat.metallic = cust.metalness;
               } else if (globalOverride) {
-                mat.albedoColor = Color3.FromHexString(customization.color);
-                mat.roughness = customization.roughness;
-                mat.metallic = customization.metalness;
+                mat.albedoColor = Color3.FromHexString(cust.color);
+                mat.roughness = cust.roughness;
+                mat.metallic = cust.metalness;
               }
             } else if (mat instanceof StandardMaterial) {
-              if (overrideColor) {
-                mat.diffuseColor = Color3.FromHexString(overrideColor);
+              if (oc) {
+                mat.diffuseColor = Color3.FromHexString(oc);
               } else if (globalOverride) {
-                mat.diffuseColor = Color3.FromHexString(customization.color);
+                mat.diffuseColor = Color3.FromHexString(cust.color);
               }
             }
-          });
+          }
         },
         [],
       );
 
-      // React to customization changes
       useEffect(() => {
+        if (RENDER_BASE_MODEL_ONLY) return;
         if (loadedMeshesRef.current.length === 0) return;
         applyCustomization(
           loadedMeshesRef.current,
@@ -834,35 +739,28 @@ export const BabylonViewer = memo(
         applyCustomization,
       ]);
 
-      /* ============================================================== */
-      /*  LABEL TEXTURE APPLICATION                                      */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  LABEL TEXTURE                                                */
+      /* ============================================================ */
       const applyLabelTexture = useCallback(
-        (targetMesh: Mesh, canvas: HTMLCanvasElement, scene: Scene) => {
-          // Create or update dynamic texture from the canvas
-          if (labelTextureRef.current) {
-            labelTextureRef.current.dispose();
-          }
+        (target: Mesh, canvas: HTMLCanvasElement, scene: Scene) => {
+          if (labelTextureRef.current) labelTextureRef.current.dispose();
 
           const tex = new DynamicTexture(
-            "labelTexture",
+            "labelTex",
             { width: canvas.width, height: canvas.height },
             scene,
             false,
           );
-          const texCtx = tex.getContext();
-          texCtx.drawImage(canvas, 0, 0);
+          const ctx = tex.getContext();
+          ctx.drawImage(canvas, 0, 0);
           tex.update(false);
           labelTextureRef.current = tex;
 
-          // Create a clone material for the shell
+          // Create or reuse shell clone
           let shell = shellMeshRef.current;
           if (!shell) {
-            shell = targetMesh.clone(
-              "DecalShell",
-              targetMesh.parent,
-              true,
-            ) as Mesh;
+            shell = target.clone("DecalShell", target.parent, true) as Mesh;
             if (shell) {
               shell.scaling = new Vector3(1.001, 1.001, 1.001);
               shell.renderingGroupId = 1;
@@ -871,82 +769,94 @@ export const BabylonViewer = memo(
           }
 
           if (shell) {
-            let shellMat = shellMaterialRef.current;
-            if (isPbrMaterialDisposed(shellMat)) {
-              shellMat = new PBRMaterial("shellMat", scene);
-              shellMat.useAlphaFromAlbedoTexture = true;
-              shellMat.transparencyMode = PBRMaterial.MATERIAL_ALPHABLEND;
-              shellMat.roughness = DEFAULT_LABEL_FINISH_MATERIAL.roughness;
-              shellMat.metallic = DEFAULT_LABEL_FINISH_MATERIAL.metalness;
-              shellMat.clearCoat.isEnabled = true;
-              shellMat.clearCoat.intensity =
-                DEFAULT_LABEL_FINISH_MATERIAL.clearcoat;
-              shellMat.clearCoat.roughness =
+            let mat = shellMatRef.current;
+            if (safeDisposed(mat)) {
+              mat = new PBRMaterial("shellMat", scene);
+              mat.useAlphaFromAlbedoTexture = true;
+              mat.transparencyMode = PBRMaterial.MATERIAL_ALPHABLEND;
+              mat.roughness = DEFAULT_LABEL_FINISH_MATERIAL.roughness;
+              mat.metallic = DEFAULT_LABEL_FINISH_MATERIAL.metalness;
+              mat.clearCoat.isEnabled = true;
+              mat.clearCoat.intensity = DEFAULT_LABEL_FINISH_MATERIAL.clearcoat;
+              mat.clearCoat.roughness =
                 DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness;
-              shellMat.backFaceCulling = false;
-              shellMat.zOffset = -1;
-              shellMaterialRef.current = shellMat;
+              mat.backFaceCulling = false;
+              mat.zOffset = -1;
+              shellMatRef.current = mat;
             }
-
-            shellMat.albedoTexture = tex;
-            shellMat.albedoTexture.hasAlpha = true;
-            shell.material = shellMat;
+            mat.albedoTexture = tex;
+            mat.albedoTexture.hasAlpha = true;
+            shell.material = mat;
           }
         },
         [],
       );
 
-      // React to texture canvas changes
       useEffect(() => {
+        if (RENDER_BASE_MODEL_ONLY) {
+          if (shellMeshRef.current && !shellMeshRef.current.isDisposed()) {
+            shellMeshRef.current.dispose(false, true);
+          }
+          shellMeshRef.current = null;
+          if (labelTextureRef.current) {
+            labelTextureRef.current.dispose();
+            labelTextureRef.current = null;
+          }
+          return;
+        }
         const scene = sceneRef.current;
         if (!scene || !props.textureCanvas) return;
-
+        if (!canvasHasVisiblePixels(props.textureCanvas)) {
+          if (shellMeshRef.current && !shellMeshRef.current.isDisposed()) {
+            shellMeshRef.current.dispose(false, true);
+          }
+          shellMeshRef.current = null;
+          if (labelTextureRef.current) {
+            labelTextureRef.current.dispose();
+            labelTextureRef.current = null;
+          }
+          return;
+        }
         // Find target mesh
-        const meshes = loadedMeshesRef.current;
-        let targetMesh: Mesh | null = null;
-        for (const m of meshes) {
+        let target: Mesh | null = null;
+        for (const m of loadedMeshesRef.current) {
           if (!(m instanceof Mesh)) continue;
-          if (isCapMeshName(m.name)) continue;
-          const meshName = m.name?.toLowerCase() ?? "";
+          if (isCapMesh(m.name)) continue;
+          const nm = m.name?.toLowerCase() ?? "";
           if (
             props.printAreaMeshName &&
-            meshName === props.printAreaMeshName.toLowerCase()
+            nm === props.printAreaMeshName.toLowerCase()
           ) {
-            targetMesh = m;
+            target = m;
             break;
           }
           if (
-            meshName === "plane001" ||
-            meshName.includes("plane") ||
-            meshName.includes("cylinder")
+            nm === "plane001" ||
+            nm.includes("plane") ||
+            nm.includes("cylinder")
           ) {
-            if (!targetMesh) targetMesh = m;
+            if (!target) target = m;
           }
-          if (!targetMesh) targetMesh = m;
+          if (!target) target = m;
         }
-
-        if (targetMesh) {
-          applyLabelTexture(targetMesh, props.textureCanvas, scene);
-        }
+        if (target) applyLabelTexture(target, props.textureCanvas, scene);
       }, [props.textureCanvas, props.printAreaMeshName, applyLabelTexture]);
 
-      /* ============================================================== */
-      /*  CAP TEXTURE APPLICATION                                        */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  CAP TEXTURE                                                  */
+      /* ============================================================ */
       const applyCapTexture = useCallback(
         (capMesh: Mesh, canvas: HTMLCanvasElement, scene: Scene) => {
-          if (capTextureRef.current) {
-            capTextureRef.current.dispose();
-          }
+          if (capTextureRef.current) capTextureRef.current.dispose();
 
           const tex = new DynamicTexture(
-            "capTexture",
+            "capTex",
             { width: canvas.width, height: canvas.height },
             scene,
             false,
           );
-          const texCtx = tex.getContext();
-          texCtx.drawImage(canvas, 0, 0);
+          const ctx = tex.getContext();
+          ctx.drawImage(canvas, 0, 0);
           tex.update(false);
           capTextureRef.current = tex;
 
@@ -961,50 +871,72 @@ export const BabylonViewer = memo(
           }
 
           if (shell) {
-            let capMat = capShellMaterialRef.current;
-            if (isPbrMaterialDisposed(capMat)) {
-              capMat = new PBRMaterial("capShellMat", scene);
-              capMat.useAlphaFromAlbedoTexture = true;
-              capMat.transparencyMode = PBRMaterial.MATERIAL_ALPHABLEND;
-              capMat.roughness = 0.4;
-              capMat.metallic = 0;
-              capMat.backFaceCulling = false;
-              capMat.zOffset = -1;
-              capShellMaterialRef.current = capMat;
+            let mat = capShellMatRef.current;
+            if (safeDisposed(mat)) {
+              mat = new PBRMaterial("capShellMat", scene);
+              mat.useAlphaFromAlbedoTexture = true;
+              mat.transparencyMode = PBRMaterial.MATERIAL_ALPHABLEND;
+              mat.roughness = 0.4;
+              mat.metallic = 0;
+              mat.backFaceCulling = false;
+              mat.zOffset = -1;
+              capShellMatRef.current = mat;
             }
-
-            capMat.albedoTexture = tex;
-            capMat.albedoTexture.hasAlpha = true;
-            shell.material = capMat;
+            mat.albedoTexture = tex;
+            mat.albedoTexture.hasAlpha = true;
+            shell.material = mat;
           }
         },
         [],
       );
 
       useEffect(() => {
+        if (RENDER_BASE_MODEL_ONLY) {
+          if (
+            capShellMeshRef.current &&
+            !capShellMeshRef.current.isDisposed()
+          ) {
+            capShellMeshRef.current.dispose(false, true);
+          }
+          capShellMeshRef.current = null;
+          if (capTextureRef.current) {
+            capTextureRef.current.dispose();
+            capTextureRef.current = null;
+          }
+          return;
+        }
         const scene = sceneRef.current;
         if (!scene || !props.capTextureCanvas || props.disableCap) return;
-
-        const meshes = loadedMeshesRef.current;
-        let capMesh: Mesh | null = null;
-        for (const m of meshes) {
-          if (m instanceof Mesh && isCapMeshName(m.name)) {
-            capMesh = m;
+        if (!canvasHasVisiblePixels(props.capTextureCanvas)) {
+          if (
+            capShellMeshRef.current &&
+            !capShellMeshRef.current.isDisposed()
+          ) {
+            capShellMeshRef.current.dispose(false, true);
+          }
+          capShellMeshRef.current = null;
+          if (capTextureRef.current) {
+            capTextureRef.current.dispose();
+            capTextureRef.current = null;
+          }
+          return;
+        }
+        let cap: Mesh | null = null;
+        for (const m of loadedMeshesRef.current) {
+          if (m instanceof Mesh && isCapMesh(m.name)) {
+            cap = m;
             break;
           }
         }
-        if (capMesh) {
-          applyCapTexture(capMesh, props.capTextureCanvas, scene);
-        }
+        if (cap) applyCapTexture(cap, props.capTextureCanvas, scene);
       }, [props.capTextureCanvas, props.disableCap, applyCapTexture]);
 
-      /* ============================================================== */
-      /*  AUTO-ROTATE                                                    */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  AUTO-ROTATE                                                  */
+      /* ============================================================ */
       useEffect(() => {
         const camera = cameraRef.current;
         if (!camera) return;
-
         if (props.autoRotate) {
           camera.useAutoRotationBehavior = true;
           if (camera.autoRotationBehavior) {
@@ -1018,13 +950,12 @@ export const BabylonViewer = memo(
         }
       }, [props.autoRotate]);
 
-      /* ============================================================== */
-      /*  ZOOM ACTIONS                                                   */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  ZOOM                                                         */
+      /* ============================================================ */
       useEffect(() => {
         const camera = cameraRef.current;
         if (!camera || !props.zoomAction) return;
-
         switch (props.zoomAction.type) {
           case "in":
             camera.radius *= 0.8;
@@ -1033,40 +964,50 @@ export const BabylonViewer = memo(
             camera.radius *= 1.25;
             break;
           case "reset":
-            camera.radius = 5;
             camera.alpha = Math.PI / 4;
             camera.beta = Math.PI / 3;
+            // Re-fit
+            if (loadedMeshesRef.current.length > 0) {
+              const cb = computeSceneBounds(loadedMeshesRef.current);
+              const fovY = camera.fov;
+              const eng = engineRef.current;
+              const aspect =
+                (eng?.getRenderWidth() ?? 1) / (eng?.getRenderHeight() ?? 1);
+              const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
+              const dForH = (cb.size.y * 0.5) / Math.tan(fovY * 0.5);
+              const dForW = (cb.size.x * 0.5) / Math.tan(fovX * 0.5);
+              camera.radius = Math.max(dForH, dForW, cb.size.z * 0.5) * 1.15;
+            }
             break;
         }
       }, [props.zoomAction]);
 
-      /* ============================================================== */
-      /*  CAMERA VIEW ACTIONS                                            */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  CAMERA VIEWS                                                 */
+      /* ============================================================ */
       useEffect(() => {
         const camera = cameraRef.current;
         const action = props.cameraViewAction;
         if (!camera || !action) return;
 
         if (action.kind === "saved") {
-          const pose = action.pose;
-          const pos = new Vector3(...pose.position);
-          const tgt = new Vector3(...pose.target);
+          const pos = new Vector3(...action.pose.position);
+          const tgt = new Vector3(...action.pose.target);
           camera.setTarget(tgt);
           camera.setPosition(pos);
           return;
         }
 
         const preset = CAMERA_VIEW_PRESETS.find((e) => e.id === action.preset);
-        if (!preset) return;
-
-        camera.alpha = preset.azimuth;
-        camera.beta = preset.polar;
+        if (preset) {
+          camera.alpha = preset.azimuth;
+          camera.beta = preset.polar;
+        }
       }, [props.cameraViewAction]);
 
-      /* ============================================================== */
-      /*  CAMERA POSE REPORTING                                          */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  CAMERA POSE REPORTING                                        */
+      /* ============================================================ */
       useEffect(() => {
         const scene = sceneRef.current;
         const camera = cameraRef.current;
@@ -1074,14 +1015,14 @@ export const BabylonViewer = memo(
 
         let lastSig = "";
         const obs = scene.onAfterRenderObservable.add(() => {
-          const pos = camera.position;
-          const tgt = camera.target;
-          const sig = `${pos.x.toFixed(3)},${pos.y.toFixed(3)},${pos.z.toFixed(3)}|${tgt.x.toFixed(3)},${tgt.y.toFixed(3)},${tgt.z.toFixed(3)}`;
+          const p = camera.position;
+          const t = camera.target;
+          const sig = `${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}|${t.x.toFixed(3)},${t.y.toFixed(3)},${t.z.toFixed(3)}`;
           if (sig === lastSig) return;
           lastSig = sig;
           propsRef.current.onCameraPoseChange?.({
-            position: [pos.x, pos.y, pos.z],
-            target: [tgt.x, tgt.y, tgt.z],
+            position: [p.x, p.y, p.z],
+            target: [t.x, t.y, t.z],
           });
         });
 
@@ -1090,39 +1031,35 @@ export const BabylonViewer = memo(
         };
       }, [props.onCameraPoseChange]);
 
-      /* ============================================================== */
-      /*  TOOL MODE (select vs hand – controls panning)                  */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  TOOL MODE (panning)                                          */
+      /* ============================================================ */
       useEffect(() => {
         const camera = cameraRef.current;
-        if (!camera) return;
-        camera.panningSensibility = props.activeTool === "hand" ? 50 : 0;
+        if (camera)
+          camera.panningSensibility = props.activeTool === "hand" ? 50 : 0;
       }, [props.activeTool]);
 
-      /* ============================================================== */
-      /*  BACKGROUND                                                     */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  BACKGROUND                                                   */
+      /* ============================================================ */
       useEffect(() => {
         const scene = sceneRef.current;
         if (!scene) return;
-
         const bg = props.backgroundSettings;
         if (bg.type === "solid") {
           scene.clearColor = Color4.FromHexString(bg.value + "ff");
         } else if (bg.type === "gradient" && props.isRecording) {
-          // For gradients during recording, use a solid fallback
-          const matches = bg.value.match(/#[a-fA-F0-9]{3,6}/g);
-          if (matches && matches.length >= 1) {
-            scene.clearColor = Color4.FromHexString(matches[0] + "ff");
-          }
+          const m = bg.value.match(/#[a-fA-F0-9]{3,6}/g);
+          if (m?.[0]) scene.clearColor = Color4.FromHexString(m[0] + "ff");
         } else if (!props.isRecording) {
           scene.clearColor = new Color4(0, 0, 0, 0);
         }
       }, [props.backgroundSettings, props.isRecording]);
 
-      /* ============================================================== */
-      /*  ANIMATION                                                      */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  ANIMATION                                                    */
+      /* ============================================================ */
       useEffect(() => {
         const scene = sceneRef.current;
         const rootNode = rootNodeRef.current;
@@ -1134,234 +1071,189 @@ export const BabylonViewer = memo(
         )
           return;
 
-        const startTime = performance.now();
-        const initialPos = rootNode.position.clone();
-        const initialRot = rootNode.rotation.clone();
-        const initialScale = rootNode.scaling.clone();
+        const t0 = performance.now();
+        const p0 = rootNode.position.clone();
+        const r0 = rootNode.rotation.clone();
+        const s0 = rootNode.scaling.clone();
 
-        // Setup
-        if (props.activeAnimation === "drop") {
-          rootNode.position.y += 5;
-        } else if (props.activeAnimation === "scale") {
+        // Pre-animation setup
+        if (props.activeAnimation === "drop") rootNode.position.y += 5;
+        else if (props.activeAnimation === "scale")
           rootNode.scaling = new Vector3(0.01, 0.01, 0.01);
-        } else if (props.activeAnimation === "entrance") {
-          rootNode.position.x -= 5;
-        }
+        else if (props.activeAnimation === "entrance") rootNode.position.x -= 5;
 
-        const getDuration = (type: AnimationType) => {
-          switch (type) {
-            case "rotation":
-            case "rotation2":
-              return 4;
-            case "drop":
-            case "entrance":
-              return 2;
-            case "scale":
-            case "float":
-            case "heartbeat":
-              return 1.5;
-            case "emphasis":
-            case "shake":
-            case "wobble":
-              return 1;
-            case "swing":
-              return 2;
-            default:
-              return 2;
-          }
+        const durations: Record<string, number> = {
+          rotation: 4,
+          rotation2: 4,
+          drop: 2,
+          entrance: 2,
+          scale: 1.5,
+          float: 1.5,
+          heartbeat: 1.5,
+          emphasis: 1,
+          shake: 1,
+          wobble: 1,
+          swing: 2,
         };
+        const dur = durations[props.activeAnimation] ?? 2;
 
-        const easeOutBounce = (x: number): number => {
-          const n1 = 7.5625;
-          const d1 = 2.75;
-          if (x < 1 / d1) return n1 * x * x;
-          else if (x < 2 / d1) return n1 * (x -= 1.5 / d1) * x + 0.75;
-          else if (x < 2.5 / d1) return n1 * (x -= 2.25 / d1) * x + 0.9375;
-          else return n1 * (x -= 2.625 / d1) * x + 0.984375;
+        const easeOutBounce = (x: number) => {
+          const n = 7.5625,
+            d = 2.75;
+          if (x < 1 / d) return n * x * x;
+          if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75;
+          if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + 0.9375;
+          return n * (x -= 2.625 / d) * x + 0.984375;
         };
-
-        const easeOutElastic = (x: number): number => {
-          const c4 = (2 * Math.PI) / 3;
-          return x === 0
-            ? 0
-            : x === 1
-              ? 1
-              : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * c4) + 1;
+        const easeOutElastic = (x: number) => {
+          if (x === 0 || x === 1) return x;
+          return (
+            Math.pow(2, -10 * x) *
+              Math.sin((x * 10 - 0.75) * ((2 * Math.PI) / 3)) +
+            1
+          );
         };
-
-        const easeOutExpo = (x: number): number =>
+        const easeOutExpo = (x: number) =>
           x === 1 ? 1 : 1 - Math.pow(2, -10 * x);
 
-        const duration = getDuration(props.activeAnimation);
-
         const obs = scene.onBeforeRenderObservable.add(() => {
-          const elapsed = (performance.now() - startTime) / 1000;
-          const progress = Math.min(elapsed / duration, 1);
-
+          const prog = Math.min((performance.now() - t0) / 1000 / dur, 1);
           switch (props.activeAnimation) {
             case "rotation":
-              rootNode.rotation.y = initialRot.y + Math.PI * 2 * progress;
+              rootNode.rotation.y = r0.y + Math.PI * 2 * prog;
               break;
             case "rotation2":
-              rootNode.rotation.y = initialRot.y + Math.PI * 2 * progress;
-              rootNode.rotation.x =
-                initialRot.x + Math.sin(progress * Math.PI * 2) * 0.3;
+              rootNode.rotation.y = r0.y + Math.PI * 2 * prog;
+              rootNode.rotation.x = r0.x + Math.sin(prog * Math.PI * 2) * 0.3;
               break;
             case "drop":
-              rootNode.position.y =
-                initialPos.y + 5 * (1 - easeOutBounce(progress));
+              rootNode.position.y = p0.y + 5 * (1 - easeOutBounce(prog));
               break;
             case "scale": {
-              const sv = easeOutElastic(progress);
-              rootNode.scaling = new Vector3(
-                initialScale.x * sv,
-                initialScale.y * sv,
-                initialScale.z * sv,
-              );
+              const sv = easeOutElastic(prog);
+              rootNode.scaling = new Vector3(s0.x * sv, s0.y * sv, s0.z * sv);
               break;
             }
             case "emphasis": {
-              const pulse = 1 + Math.sin(progress * Math.PI) * 0.15;
+              const pulse = 1 + Math.sin(prog * Math.PI) * 0.15;
               rootNode.scaling = new Vector3(
-                initialScale.x * pulse,
-                initialScale.y * pulse,
-                initialScale.z * pulse,
+                s0.x * pulse,
+                s0.y * pulse,
+                s0.z * pulse,
               );
               break;
             }
             case "entrance":
-              rootNode.position.x =
-                initialPos.x + -5 * (1 - easeOutExpo(progress)) + 5;
+              rootNode.position.x = p0.x + -5 * (1 - easeOutExpo(prog)) + 5;
               break;
             case "float":
-              rootNode.position.y =
-                initialPos.y + Math.sin(progress * Math.PI * 2) * 0.5;
+              rootNode.position.y = p0.y + Math.sin(prog * Math.PI * 2) * 0.5;
               break;
-            case "shake": {
-              const shake =
-                Math.sin(progress * Math.PI * 16) * 0.1 * (1 - progress);
-              rootNode.position.x = initialPos.x + shake;
+            case "shake":
+              rootNode.position.x =
+                p0.x + Math.sin(prog * Math.PI * 16) * 0.1 * (1 - prog);
               break;
-            }
             case "swing":
-              rootNode.rotation.z =
-                initialRot.z + Math.sin(progress * Math.PI * 2) * 0.2;
+              rootNode.rotation.z = r0.z + Math.sin(prog * Math.PI * 2) * 0.2;
               break;
             case "heartbeat": {
               const hb =
                 1 +
-                (Math.sin(progress * Math.PI * 4 - Math.PI / 2) * 0.1 + 0.1) *
-                  (1 - progress);
-              rootNode.scaling = new Vector3(
-                initialScale.x * hb,
-                initialScale.y * hb,
-                initialScale.z * hb,
-              );
+                (Math.sin(prog * Math.PI * 4 - Math.PI / 2) * 0.1 + 0.1) *
+                  (1 - prog);
+              rootNode.scaling = new Vector3(s0.x * hb, s0.y * hb, s0.z * hb);
               break;
             }
             case "wobble":
-              rootNode.rotation.z =
-                initialRot.z + Math.sin(progress * Math.PI * 4) * 0.1;
-              rootNode.rotation.x =
-                initialRot.x + Math.cos(progress * Math.PI * 4) * 0.1;
+              rootNode.rotation.z = r0.z + Math.sin(prog * Math.PI * 4) * 0.1;
+              rootNode.rotation.x = r0.x + Math.cos(prog * Math.PI * 4) * 0.1;
               break;
-          }
-
-          if (progress >= 1) {
-            // Loop: reset start time
-            // (the old code reset on completion for recording)
           }
         });
 
         return () => {
           scene.onBeforeRenderObservable.remove(obs);
-          rootNode.position = initialPos;
-          rootNode.rotation = initialRot;
-          rootNode.scaling = initialScale;
+          rootNode.position = p0;
+          rootNode.rotation = r0;
+          rootNode.scaling = s0;
         };
       }, [props.activeAnimation, props.isRecording]);
 
-      /* ============================================================== */
-      /*  MESH CLICK / LAYER INTERACTION                                 */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  MESH CLICK                                                   */
+      /* ============================================================ */
       useEffect(() => {
         const scene = sceneRef.current;
         if (!scene) return;
-
-        const obs = scene.onPointerObservable.add((pointerInfo) => {
-          if (pointerInfo.type === PointerEventTypes.POINTERPICK) {
-            const pickResult = pointerInfo.pickInfo;
-            if (pickResult?.hit && pickResult.pickedMesh) {
-              const meshId = pickResult.pickedMesh.uniqueId.toString();
-              propsRef.current.onMeshSelect(meshId);
-            } else {
-              propsRef.current.onMeshSelect(null);
-            }
+        const obs = scene.onPointerObservable.add((info) => {
+          if (info.type === PointerEventTypes.POINTERPICK) {
+            const pick = info.pickInfo;
+            propsRef.current.onMeshSelect(
+              pick?.hit && pick.pickedMesh
+                ? pick.pickedMesh.uniqueId.toString()
+                : null,
+            );
           }
         });
-
         return () => {
           scene.onPointerObservable.remove(obs);
         };
       }, []);
 
-      /* ============================================================== */
-      /*  CAP ROTATION                                                   */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  CAP ROTATION                                                 */
+      /* ============================================================ */
       useEffect(() => {
         if (props.capRotationAngle === undefined) return;
-        const meshes = loadedMeshesRef.current;
-        for (const m of meshes) {
-          if (m instanceof Mesh && isCapMeshName(m.name)) {
+        for (const m of loadedMeshesRef.current) {
+          if (m instanceof Mesh && isCapMesh(m.name)) {
             m.rotation.y = (props.capRotationAngle * Math.PI) / 180;
             break;
           }
         }
       }, [props.capRotationAngle]);
 
-      /* ============================================================== */
-      /*  LABEL FINISH EFFECTS                                           */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  LABEL FINISH                                                 */
+      /* ============================================================ */
       useEffect(() => {
+        if (RENDER_BASE_MODEL_ONLY) return;
         const shell = shellMeshRef.current;
-        if (!shell || !shell.material) return;
+        if (!shell?.material) return;
         const mat = shell.material as PBRMaterial;
-
-        const finishProps = getLabelFinishMaterialProps(
+        const fp = getLabelFinishMaterialProps(
           props.customization.labelFinish.finishes,
         );
-        const stickerProps =
+        const sp =
           STICKER_MATERIAL_PRESETS[
             props.customization.labelFinish.stickerMaterial
           ] ?? null;
 
-        mat.roughness = stickerProps?.roughness ?? finishProps.roughness;
-        mat.metallic = stickerProps?.metalness ?? finishProps.metalness;
+        mat.roughness = sp?.roughness ?? fp.roughness;
+        mat.metallic = sp?.metalness ?? fp.metalness;
         if (mat.clearCoat) {
-          mat.clearCoat.intensity =
-            stickerProps?.clearcoat ?? finishProps.clearcoat;
+          mat.clearCoat.intensity = sp?.clearcoat ?? fp.clearcoat;
           mat.clearCoat.roughness =
-            stickerProps?.clearcoatRoughness ?? finishProps.clearcoatRoughness;
+            sp?.clearcoatRoughness ?? fp.clearcoatRoughness;
         }
       }, [
         props.customization.labelFinish.finishes,
         props.customization.labelFinish.stickerMaterial,
       ]);
 
-      /* ============================================================== */
-      /*  Cap visibility toggle                                          */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  CAP VISIBILITY                                               */
+      /* ============================================================ */
       useEffect(() => {
         loadedMeshesRef.current.forEach((m) => {
-          if (m instanceof Mesh && isCapMeshName(m.name)) {
+          if (m instanceof Mesh && isCapMesh(m.name))
             m.isVisible = !props.disableCap;
-          }
         });
       }, [props.disableCap]);
 
-      /* ============================================================== */
-      /*  RENDER                                                         */
-      /* ============================================================== */
+      /* ============================================================ */
+      /*  RENDER                                                       */
+      /* ============================================================ */
       return (
         <canvas
           ref={canvasRef}
