@@ -8,7 +8,6 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { Material } from "@babylonjs/core/Materials/material";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -21,34 +20,21 @@ import "@babylonjs/loaders/glTF";
 import {
   Bot,
   Box,
+  Hand,
   Layers,
   type LucideIcon,
+  Minus,
   MoreHorizontal,
+  MousePointer2,
+  Plus,
+  Redo2,
+  RotateCw,
   Search,
+  Undo2,
   Video,
   Wallpaper,
   Wand2,
 } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
-import { Switch } from "@/components/ui/switch";
 
 import { cachedDeviceProfile } from "@/lib/device-profile";
 import modelsData from "@/lib/models-data.json";
@@ -95,6 +81,12 @@ type ExtendedNavigator = Navigator & {
     effectiveType?: string;
     saveData?: boolean;
   };
+};
+
+type CameraPose = {
+  alpha: number;
+  beta: number;
+  radius: number;
 };
 
 type ViewerSection =
@@ -245,9 +237,12 @@ export default function SimpleModelViewer() {
   const [qualityMode, setQualityMode] = useState<
     "auto" | "performance" | "quality"
   >("quality");
+  const [pointerMode, setPointerMode] = useState<"select" | "hand">("select");
   const [autoRotate, setAutoRotate] = useState(false);
   const [autoRotateSpeed, setAutoRotateSpeed] = useState(0.003);
   const [aiPrompt, setAiPrompt] = useState("");
+  const autoRotateRef = useRef(autoRotate);
+  const autoRotateSpeedRef = useRef(autoRotateSpeed);
   useEffect(() => {
     if (!selectedCategory) return;
     const alreadyValid = selectedCategory.models.some(
@@ -283,6 +278,10 @@ export default function SimpleModelViewer() {
   const liveDprRef = useRef(1);
   const canvasVisibleRef = useRef(true);
   const modelLoadTokenRef = useRef(0);
+  const cameraHistoryRef = useRef<{
+    undo: CameraPose[];
+    redo: CameraPose[];
+  }>({ undo: [], redo: [] });
   const deviceTier = cachedDeviceProfile.tier;
   const [debugVisible, setDebugVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -296,6 +295,14 @@ export default function SimpleModelViewer() {
     heapMb: null,
     heapLimitMb: null,
   });
+
+  useEffect(() => {
+    autoRotateRef.current = autoRotate;
+  }, [autoRotate]);
+
+  useEffect(() => {
+    autoRotateSpeedRef.current = autoRotateSpeed;
+  }, [autoRotateSpeed]);
 
   const clearSceneModel = useCallback(() => {
     const scene = sceneRef.current;
@@ -330,59 +337,85 @@ export default function SimpleModelViewer() {
     root.scaling.setAll(1);
   }, []);
 
-  const applyCameraPreset = useCallback((alpha: number, beta: number) => {
+  const captureCameraPose = useCallback((): CameraPose | null => {
     const camera = cameraRef.current;
-    if (!camera) return;
+    if (!camera) return null;
+    return {
+      alpha: camera.alpha,
+      beta: camera.beta,
+      radius: camera.radius,
+    };
+  }, []);
 
-    if (layoutTourRafRef.current !== null) {
-      window.cancelAnimationFrame(layoutTourRafRef.current);
-      layoutTourRafRef.current = null;
+  const pushUndoPose = useCallback((pose: CameraPose) => {
+    const history = cameraHistoryRef.current;
+    history.undo.push(pose);
+    if (history.undo.length > 40) {
+      history.undo.shift();
     }
+    history.redo = [];
+  }, []);
 
-    const startAlpha = camera.alpha;
-    const startBeta = camera.beta;
-    const startRadius = camera.radius;
-    const targetRadius = Math.max(
-      camera.lowerRadiusLimit ?? 0.5,
-      Math.min(camera.upperRadiusLimit ?? 100, framedRadiusRef.current),
-    );
+  const applyCameraPreset = useCallback(
+    (alpha: number, beta: number) => {
+      const camera = cameraRef.current;
+      if (!camera) return;
+      const currentPose = captureCameraPose();
+      if (currentPose) {
+        pushUndoPose(currentPose);
+      }
 
-    const normalizeAngle = (value: number) => {
-      const tau = Math.PI * 2;
-      return ((value % tau) + tau) % tau;
-    };
-    const shortestDelta = (from: number, to: number) => {
-      const tau = Math.PI * 2;
-      const a = normalizeAngle(from);
-      const b = normalizeAngle(to);
-      let delta = b - a;
-      if (delta > Math.PI) delta -= tau;
-      if (delta < -Math.PI) delta += tau;
-      return delta;
-    };
-
-    const alphaDelta = shortestDelta(startAlpha, alpha);
-    const betaDelta = beta - startBeta;
-    const duration = 520;
-    const startTime = performance.now();
-
-    const animate = (now: number) => {
-      const progress = Math.min(1, (now - startTime) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-
-      camera.alpha = startAlpha + alphaDelta * eased;
-      camera.beta = startBeta + betaDelta * eased;
-      camera.radius = startRadius + (targetRadius - startRadius) * eased;
-
-      if (progress < 1) {
-        layoutTourRafRef.current = window.requestAnimationFrame(animate);
-      } else {
+      if (layoutTourRafRef.current !== null) {
+        window.cancelAnimationFrame(layoutTourRafRef.current);
         layoutTourRafRef.current = null;
       }
-    };
 
-    layoutTourRafRef.current = window.requestAnimationFrame(animate);
-  }, []);
+      const startAlpha = camera.alpha;
+      const startBeta = camera.beta;
+      const startRadius = camera.radius;
+      const targetRadius = Math.max(
+        camera.lowerRadiusLimit ?? 0.5,
+        Math.min(camera.upperRadiusLimit ?? 100, framedRadiusRef.current),
+      );
+
+      const normalizeAngle = (value: number) => {
+        const tau = Math.PI * 2;
+        return ((value % tau) + tau) % tau;
+      };
+      const shortestDelta = (from: number, to: number) => {
+        const tau = Math.PI * 2;
+        const a = normalizeAngle(from);
+        const b = normalizeAngle(to);
+        let delta = b - a;
+        if (delta > Math.PI) delta -= tau;
+        if (delta < -Math.PI) delta += tau;
+        return delta;
+      };
+
+      const alphaDelta = shortestDelta(startAlpha, alpha);
+      const betaDelta = beta - startBeta;
+      const duration = 520;
+      const startTime = performance.now();
+
+      const animate = (now: number) => {
+        const progress = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+
+        camera.alpha = startAlpha + alphaDelta * eased;
+        camera.beta = startBeta + betaDelta * eased;
+        camera.radius = startRadius + (targetRadius - startRadius) * eased;
+
+        if (progress < 1) {
+          layoutTourRafRef.current = window.requestAnimationFrame(animate);
+        } else {
+          layoutTourRafRef.current = null;
+        }
+      };
+
+      layoutTourRafRef.current = window.requestAnimationFrame(animate);
+    },
+    [captureCameraPose, pushUndoPose],
+  );
 
   useEffect(() => {
     if (activeSection !== "layout" || isLoading) return;
@@ -502,17 +535,9 @@ export default function SimpleModelViewer() {
     scene.clearColor = new Color4(0.97, 0.98, 0.99, 1);
     scene.skipPointerMovePicking = true;
     scene.imageProcessingConfiguration.applyByPostProcess = false;
-    if (engine.webGLVersion > 1) {
-      scene.imageProcessingConfiguration.toneMappingEnabled = true;
-      scene.imageProcessingConfiguration.toneMappingType =
-        ImageProcessingConfiguration.TONEMAPPING_ACES;
-      scene.imageProcessingConfiguration.exposure = 1.06;
-      scene.imageProcessingConfiguration.contrast = 1.08;
-    } else {
-      scene.imageProcessingConfiguration.toneMappingEnabled = false;
-      scene.imageProcessingConfiguration.exposure = 1.04;
-      scene.imageProcessingConfiguration.contrast = 1.04;
-    }
+    scene.imageProcessingConfiguration.toneMappingEnabled = false;
+    scene.imageProcessingConfiguration.exposure = 1;
+    scene.imageProcessingConfiguration.contrast = 1;
     sceneRef.current = scene;
 
     const camera = new ArcRotateCamera(
@@ -530,6 +555,12 @@ export default function SimpleModelViewer() {
     camera.panningSensibility = 0;
     camera.inertia = 0.85;
     camera.attachControl(canvas, true);
+    const pointerInput = (camera.inputs.attached as { pointers?: any })
+      .pointers;
+    if (pointerInput) {
+      pointerInput.buttons = [0];
+      pointerInput.panningMouseButton = 2;
+    }
     cameraRef.current = camera;
 
     scene.ambientColor = new Color3(0.2, 0.22, 0.26);
@@ -594,8 +625,8 @@ export default function SimpleModelViewer() {
       if (document.hidden) return;
       if (canvas.clientWidth < 2 || canvas.clientHeight < 2) return;
 
-      if (autoRotate) {
-        camera.alpha += autoRotateSpeed;
+      if (autoRotateRef.current) {
+        camera.alpha += autoRotateSpeedRef.current;
       }
 
       const now = performance.now();
@@ -672,7 +703,24 @@ export default function SimpleModelViewer() {
       sceneRef.current = null;
       engineRef.current = null;
     };
-  }, [autoRotate, autoRotateSpeed, deviceTier, qualityMode]);
+  }, [deviceTier, qualityMode]);
+
+  useEffect(() => {
+    const camera = cameraRef.current;
+    if (!camera) return;
+    const pointerInput = (camera.inputs.attached as { pointers?: any })
+      .pointers;
+    if (!pointerInput) return;
+    if (pointerMode === "hand") {
+      camera.panningSensibility = 65;
+      pointerInput.buttons = [0];
+      pointerInput.panningMouseButton = 0;
+      return;
+    }
+    camera.panningSensibility = 0;
+    pointerInput.buttons = [0];
+    pointerInput.panningMouseButton = 2;
+  }, [pointerMode]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -751,11 +799,6 @@ export default function SimpleModelViewer() {
     const engine = engineRef.current;
     if (!scene || !root || !camera || !engine || !selectedModel) return;
 
-    const preserveSourceMaterials =
-      qualityMode === "quality" ||
-      (qualityMode === "auto" &&
-        (deviceTier === "high" || deviceTier === "mid"));
-
     const loadToken = modelLoadTokenRef.current + 1;
     modelLoadTokenRef.current = loadToken;
 
@@ -827,7 +870,7 @@ export default function SimpleModelViewer() {
           mesh.material = sharedMaterial;
         };
         const visibleMeshes: Mesh[] = [];
-        let requiresCompatibilityFallback = false;
+        const sourceMaterials = new Set<Material>();
 
         for (const abstractMesh of resultMeshes) {
           if (!(abstractMesh instanceof Mesh)) continue;
@@ -839,19 +882,10 @@ export default function SimpleModelViewer() {
             continue;
           }
 
-          if (preserveSourceMaterials) {
-            const sourceMaterial = abstractMesh.material;
-            if (sourceMaterial instanceof Material) {
-              sourceMaterial.backFaceCulling = false;
-              if (!sourceMaterial.isReady(abstractMesh, false)) {
-                requiresCompatibilityFallback = true;
-              }
-            } else {
-              requiresCompatibilityFallback = true;
-            }
-          } else {
-            ensureSimplifiedMaterial(abstractMesh);
+          if (abstractMesh.material) {
+            sourceMaterials.add(abstractMesh.material);
           }
+          ensureSimplifiedMaterial(abstractMesh);
 
           abstractMesh.isPickable = false;
           abstractMesh.receiveShadows = false;
@@ -859,19 +893,24 @@ export default function SimpleModelViewer() {
           visibleMeshes.push(abstractMesh);
         }
 
-        if (preserveSourceMaterials && requiresCompatibilityFallback) {
-          for (const mesh of visibleMeshes) {
-            ensureSimplifiedMaterial(mesh);
+        if (process.env.NODE_ENV === "production") {
+          for (const sourceMaterial of sourceMaterials) {
+            try {
+              sourceMaterial.dispose(true, true);
+            } catch {
+              // Ignore dispose errors from partially-loaded source assets.
+            }
+          }
+          for (const texture of [...container.textures]) {
+            try {
+              texture.dispose();
+            } catch {
+              // Ignore dispose errors from partially-loaded source assets.
+            }
           }
         }
 
-        let bounds = computeBounds(visibleMeshes);
-        if (!bounds && preserveSourceMaterials) {
-          for (const mesh of visibleMeshes) {
-            ensureSimplifiedMaterial(mesh);
-          }
-          bounds = computeBounds(visibleMeshes);
-        }
+        const bounds = computeBounds(visibleMeshes);
 
         if (bounds) {
           const normalizedBounds = normalizeModelScale(
@@ -887,6 +926,7 @@ export default function SimpleModelViewer() {
           const framedBounds = computeBounds(visibleMeshes) ?? normalizedBounds;
           frameCamera(camera, engine, framedBounds);
           framedRadiusRef.current = camera.radius;
+          cameraHistoryRef.current = { undo: [], redo: [] };
         } else {
           setLoadError("No visible geometry found in this model.");
         }
@@ -906,7 +946,7 @@ export default function SimpleModelViewer() {
         if (loadToken !== modelLoadTokenRef.current) return;
         setIsLoading(false);
       });
-  }, [clearSceneModel, deviceTier, qualityMode, selectedModel]);
+  }, [clearSceneModel, qualityMode, selectedModel]);
 
   const deviceInfo = useMemo(() => {
     const nav = (
@@ -919,6 +959,60 @@ export default function SimpleModelViewer() {
       ua: typeof navigator !== "undefined" ? navigator.userAgent : "unknown",
     };
   }, []);
+
+  const zoomCamera = useCallback(
+    (direction: "in" | "out") => {
+      const camera = cameraRef.current;
+      if (!camera) return;
+      const pose = captureCameraPose();
+      if (pose) {
+        pushUndoPose(pose);
+      }
+      const min = camera.lowerRadiusLimit ?? 0.6;
+      const max = camera.upperRadiusLimit ?? 120;
+      const factor = direction === "in" ? 0.88 : 1.12;
+      camera.radius = Math.max(min, Math.min(max, camera.radius * factor));
+    },
+    [captureCameraPose, pushUndoPose],
+  );
+
+  const resetView = useCallback(() => {
+    applyCameraPreset(Math.PI / 4, Math.PI / 3);
+  }, [applyCameraPreset]);
+
+  const restoreCameraPose = useCallback((pose: CameraPose) => {
+    const camera = cameraRef.current;
+    if (!camera) return;
+    camera.alpha = pose.alpha;
+    camera.beta = pose.beta;
+    camera.radius = pose.radius;
+  }, []);
+
+  const undoCamera = useCallback(() => {
+    const history = cameraHistoryRef.current;
+    if (history.undo.length === 0) return;
+    const current = captureCameraPose();
+    const previous = history.undo.pop();
+    if (!previous) return;
+    if (current) {
+      history.redo.push(current);
+      if (history.redo.length > 40) history.redo.shift();
+    }
+    restoreCameraPose(previous);
+  }, [captureCameraPose, restoreCameraPose]);
+
+  const redoCamera = useCallback(() => {
+    const history = cameraHistoryRef.current;
+    if (history.redo.length === 0) return;
+    const current = captureCameraPose();
+    const next = history.redo.pop();
+    if (!next) return;
+    if (current) {
+      history.undo.push(current);
+      if (history.undo.length > 40) history.undo.shift();
+    }
+    restoreCameraPose(next);
+  }, [captureCameraPose, restoreCameraPose]);
 
   const sectionItems: Array<{
     id: ViewerSection;
@@ -934,133 +1028,178 @@ export default function SimpleModelViewer() {
     { id: "ai", label: "AI Design", icon: Bot },
   ];
 
-  const panelTitle =
-    activeSection === "ai"
-      ? "AI Design"
-      : (sectionItems.find((item) => item.id === activeSection)?.label ??
-        "Models");
+  const mainSections = sectionItems.filter((item) => item.id !== "ai");
+  const activeSectionItem =
+    sectionItems.find((item) => item.id === activeSection) ?? sectionItems[0];
+  const quickCategories = categories.slice(0, 6);
+  const modelCards = filteredModels.slice(0, 24);
 
   return (
-    <main
-      className="min-h-svh text-slate-900"
-      style={{ background: backgroundValue }}
-    >
-      <section className="relative min-h-svh">
-        <canvas
-          ref={canvasRef}
-          className="block h-full min-h-svh w-full"
-          style={{ touchAction: "none" }}
-        />
+    <main className="relative min-h-svh overflow-hidden bg-[#d7d7d9] text-[#20232c]">
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 block h-full w-full"
+        style={{ touchAction: "none", background: backgroundValue }}
+      />
 
-        <Card className="absolute top-3 left-3 z-10 w-[68px] gap-1.5 rounded-xl bg-white/95 px-1.5 py-1.5 backdrop-blur-sm">
-          {sectionItems.map((item) => {
+      <div className="pointer-events-none absolute inset-0">
+        <div className="pointer-events-auto absolute top-5 left-5 z-20 hidden w-[70px] flex-col gap-2 rounded-2xl border border-black/10 bg-white/95 p-2 shadow-sm backdrop-blur-sm md:flex">
+          {mainSections.map((item) => {
             const Icon = item.icon;
-            const isActive = activeSection === item.id;
+            const active = activeSection === item.id;
             return (
-              <Button
+              <button
                 key={item.id}
-                variant={isActive ? "default" : "ghost"}
-                size="sm"
                 onClick={() => setActiveSection(item.id)}
-                className="h-auto w-full flex-col gap-1 rounded-lg px-1 py-1.5"
+                className={`grid h-[52px] place-items-center rounded-xl border text-[11px] transition ${
+                  active
+                    ? "border-[#8b5cf6] bg-[#8b5cf6]/12 text-[#7c3aed]"
+                    : "border-transparent text-[#4b5563] hover:border-black/10 hover:bg-black/5"
+                }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span className="max-w-[56px] text-center text-[9px] leading-none">
-                  {item.label}
-                </span>
-              </Button>
+                <Icon className="mb-0.5 h-4 w-4" />
+                <span>{item.label}</span>
+              </button>
             );
           })}
-        </Card>
+        </div>
 
-        <Card className="absolute top-3 left-22 z-10 grid max-h-[calc(100svh-24px)] w-[min(88vw,280px)] gap-2 overflow-auto rounded-xl bg-white/95 p-2.5 backdrop-blur-sm">
-          <CardHeader className="space-y-0.5 px-0">
-            <CardTitle className="text-2xl leading-tight">
-              {panelTitle}
-            </CardTitle>
-          </CardHeader>
+        <button
+          onClick={() => setActiveSection("ai")}
+          className={`pointer-events-auto absolute bottom-5 left-5 z-20 hidden h-[72px] w-[70px] place-items-center rounded-2xl border bg-white/95 text-xs shadow-sm transition md:grid ${
+            activeSection === "ai"
+              ? "border-[#8b5cf6] text-[#7c3aed]"
+              : "border-black/10 text-[#4b5563] hover:border-black/20"
+          }`}
+        >
+          <Bot className="h-4 w-4" />
+          <span>AI Design</span>
+        </button>
+
+        <div className="pointer-events-auto absolute top-3 left-1/2 z-20 max-h-[70svh] w-[min(94vw,320px)] -translate-x-1/2 overflow-auto rounded-2xl border border-black/10 bg-white/95 p-3 shadow-sm backdrop-blur-sm md:top-5 md:left-[104px] md:max-h-[calc(100svh-40px)] md:w-[min(84vw,320px)] md:translate-x-0">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-[20px] leading-none font-semibold">
+              {activeSectionItem?.label ?? "Models"}
+            </p>
+            {activeSection === "models" ? (
+              <span className="text-xs text-[#6b7280]">
+                {categories.length} categories · {totalModelCount} models
+              </span>
+            ) : null}
+          </div>
 
           {activeSection === "models" ? (
-            <CardContent className="grid gap-2 px-0">
-              <div>
-                <h3 className="text-xl leading-tight font-semibold">
-                  Select 3D Model
-                </h3>
-                <CardDescription className="mt-0.5 text-sm">
-                  {categories.length} categories · {totalModelCount} models
-                </CardDescription>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 rounded-xl border border-black/10 bg-[#f5f5f7] p-1 text-sm">
+                <button className="rounded-lg bg-[#7c3aed] py-1 text-white">
+                  Library
+                </button>
+                <button className="rounded-lg py-1 text-[#4b5563]">My</button>
               </div>
 
               <div className="relative">
-                <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
-                <Input
+                <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#9ca3af]" />
+                <input
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Search models..."
-                  className="pl-9"
+                  placeholder="Try 4+ words to describe..."
+                  className="h-10 w-full rounded-xl border border-black/10 bg-white pr-3 pl-9 text-sm outline-none focus:border-[#8b5cf6]"
                 />
               </div>
 
-              <Select
-                value={selectedCategory?.name ?? ""}
-                onValueChange={(value) => setCategoryName(value)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map((category) => (
-                    <SelectItem key={category.name} value={category.name}>
-                      {category.displayName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <div className="grid grid-cols-3 gap-2">
-                {filteredModels.slice(0, 30).map((model) => {
-                  const active = selectedModel?.path === model.path;
-                  return (
-                    <Button
-                      key={model.path}
-                      variant={active ? "default" : "outline"}
-                      onClick={() => setSelectedPath(model.path)}
-                      className="h-auto min-h-[64px] flex-col gap-1 rounded-lg px-1 py-1.5"
-                    >
-                      <Box className="h-3.5 w-3.5" />
-                      <span className="line-clamp-2 text-center text-[9px] leading-tight">
-                        {model.name}
-                      </span>
-                    </Button>
-                  );
-                })}
+              <div className="flex flex-wrap gap-2">
+                {quickCategories.map((category) => (
+                  <button
+                    key={category.name}
+                    onClick={() => setCategoryName(category.name)}
+                    className={`rounded-full border px-2.5 py-1 text-xs transition ${
+                      category.name === selectedCategory?.name
+                        ? "border-[#8b5cf6] bg-[#ede9fe] text-[#7c3aed]"
+                        : "border-black/10 text-[#4b5563] hover:border-black/20"
+                    }`}
+                  >
+                    {category.displayName}
+                  </button>
+                ))}
               </div>
-            </CardContent>
+
+              <select
+                value={selectedCategory?.name ?? ""}
+                onChange={(event) => setCategoryName(event.target.value)}
+                className="h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm outline-none focus:border-[#8b5cf6]"
+              >
+                {categories.map((category) => (
+                  <option key={category.name} value={category.name}>
+                    {category.displayName}
+                  </option>
+                ))}
+              </select>
+
+              <div className="max-h-[52svh] overflow-auto pr-1">
+                <div className="grid grid-cols-3 gap-2">
+                  {modelCards.map((model) => {
+                    const active = selectedModel?.path === model.path;
+                    return (
+                      <button
+                        key={model.path}
+                        onClick={() => setSelectedPath(model.path)}
+                        className={`rounded-xl border p-1.5 text-left transition ${
+                          active
+                            ? "border-[#7c3aed] bg-[#f5f3ff]"
+                            : "border-black/10 bg-white hover:border-black/20"
+                        }`}
+                      >
+                        <div className="mb-1.5 grid h-16 place-items-center rounded-lg bg-gradient-to-br from-[#f1f5f9] to-[#e5e7eb]">
+                          <Box className="h-4 w-4 text-[#6b7280]" />
+                        </div>
+                        <p className="line-clamp-2 text-[10px] leading-tight text-[#374151]">
+                          {model.name}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           ) : null}
 
           {activeSection === "edit" ? (
-            <CardContent className="grid gap-2 px-0">
-              <div className="flex items-center justify-between rounded-md border p-2.5">
-                <Label>Auto Rotate</Label>
-                <Switch
-                  checked={autoRotate}
-                  onCheckedChange={(checked) => setAutoRotate(checked)}
-                />
+            <div className="space-y-3">
+              <div className="rounded-xl border-2 border-dashed border-[#a78bfa] bg-[#f5f3ff] p-5 text-center">
+                <p className="mb-2 text-sm font-medium text-[#6d28d9]">
+                  Upload images
+                </p>
+                <button className="rounded-xl bg-[#7c3aed] px-4 py-2 text-sm font-medium text-white">
+                  Upload
+                </button>
+                <p className="mt-2 text-xs text-[#6d28d9]">1020 × 265 px</p>
               </div>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  applyCameraPreset(Math.PI / 4, Math.PI / 3);
-                }}
-                className="justify-start"
+              <div className="grid gap-2">
+                <button className="rounded-xl border border-black/10 bg-[#f7f7f8] p-3 text-left text-sm">
+                  Custom material
+                </button>
+                <button className="rounded-xl border border-black/10 bg-[#f7f7f8] p-3 text-left text-sm">
+                  Size
+                </button>
+                <button className="rounded-xl border border-black/10 bg-[#f7f7f8] p-3 text-left text-sm">
+                  Find similar with AI
+                </button>
+              </div>
+              <button
+                onClick={() => setAutoRotate((prev) => !prev)}
+                className={`w-full rounded-xl border px-3 py-2 text-sm ${
+                  autoRotate
+                    ? "border-[#7c3aed] bg-[#f5f3ff] text-[#6d28d9]"
+                    : "border-black/10 bg-white text-[#374151]"
+                }`}
               >
-                Reset View
-              </Button>
-            </CardContent>
+                {autoRotate ? "Auto Rotate On" : "Auto Rotate Off"}
+              </button>
+            </div>
           ) : null}
 
           {activeSection === "layout" ? (
-            <CardContent className="grid grid-cols-2 gap-1.5 px-0">
+            <div className="grid grid-cols-2 gap-2">
               {[
                 { name: "Front", alpha: Math.PI / 2, beta: Math.PI / 3 },
                 { name: "Back", alpha: -Math.PI / 2, beta: Math.PI / 3 },
@@ -1069,180 +1208,287 @@ export default function SimpleModelViewer() {
                 { name: "Top", alpha: Math.PI / 2, beta: 0.4 },
                 { name: "Iso", alpha: Math.PI / 4, beta: Math.PI / 3 },
               ].map((preset) => (
-                <Button
+                <button
                   key={preset.name}
-                  variant="outline"
                   onClick={() => applyCameraPreset(preset.alpha, preset.beta)}
-                  className="h-8 text-xs"
+                  className="rounded-xl border border-black/10 bg-[#f7f7f8] p-2.5 text-sm hover:border-black/20"
                 >
                   {preset.name}
-                </Button>
+                </button>
               ))}
-            </CardContent>
+            </div>
           ) : null}
 
           {activeSection === "background" ? (
-            <CardContent className="grid gap-2 px-0">
-              <Label htmlFor="background-picker">Canvas Color</Label>
-              <Input
-                id="background-picker"
-                type="color"
-                value={backgroundValue}
-                onChange={(event) => setBackgroundValue(event.target.value)}
-                className="h-10 p-1"
-              />
-              <div className="grid grid-cols-4 gap-2">
-                {["#eef2f7", "#f8fafc", "#111827", "#dbeafe"].map((color) => (
-                  <Button
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 rounded-xl border border-black/10 bg-[#f5f5f7] p-1 text-sm">
+                <button className="rounded-lg bg-[#7c3aed] py-1 text-white">
+                  Color
+                </button>
+                <button className="rounded-lg py-1 text-[#4b5563]">AI</button>
+                <button className="rounded-lg py-1 text-[#4b5563]">
+                  Image
+                </button>
+              </div>
+              <div className="grid grid-cols-8 gap-2">
+                {[
+                  "#d7d7d9",
+                  "#f8fafc",
+                  "#dbeafe",
+                  "#c7d2fe",
+                  "#fde68a",
+                  "#fbcfe8",
+                  "#111827",
+                  "#d1fae5",
+                ].map((color) => (
+                  <button
                     key={color}
-                    variant="outline"
                     onClick={() => setBackgroundValue(color)}
-                    className="h-7 p-0"
+                    className="h-7 w-7 rounded-full border border-black/10"
                     style={{ background: color }}
                   />
                 ))}
               </div>
-            </CardContent>
+              <input
+                type="color"
+                value={backgroundValue}
+                onChange={(event) => setBackgroundValue(event.target.value)}
+                className="h-10 w-full rounded-xl border border-black/10 bg-white p-1"
+              />
+            </div>
           ) : null}
 
           {activeSection === "videos" ? (
-            <CardContent className="grid gap-2 px-0">
-              <CardDescription>Preview turntable animation.</CardDescription>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 rounded-xl border border-black/10 bg-[#f5f5f7] p-1 text-sm">
+                <button className="rounded-lg bg-[#7c3aed] py-1 text-white">
+                  Basic
+                </button>
+                <button className="rounded-lg py-1 text-[#4b5563]">
+                  Advanced
+                </button>
+              </div>
               <div className="space-y-2">
-                <Label>Rotation speed</Label>
-                <Slider
+                <label className="text-sm text-[#4b5563]">Rotation speed</label>
+                <input
+                  type="range"
                   min={0.001}
                   max={0.02}
                   step={0.001}
-                  value={[autoRotateSpeed]}
-                  onValueChange={(value) =>
-                    setAutoRotateSpeed(value[0] ?? 0.003)
+                  value={autoRotateSpeed}
+                  onChange={(event) =>
+                    setAutoRotateSpeed(Number(event.target.value))
                   }
+                  className="w-full"
                 />
               </div>
-              <Button
-                variant="outline"
+              <button
                 onClick={() => setAutoRotate((prev) => !prev)}
+                className="w-full rounded-xl border border-black/10 bg-[#f7f7f8] px-3 py-2 text-sm"
               >
                 {autoRotate
-                  ? "Stop Preview Rotation"
-                  : "Start Preview Rotation"}
-              </Button>
-            </CardContent>
+                  ? "Stop rotation preview"
+                  : "Start rotation preview"}
+              </button>
+            </div>
           ) : null}
 
           {activeSection === "more" ? (
-            <CardContent className="grid gap-2 px-0">
-              <Label>Quality Mode</Label>
-              <Select
+            <div className="space-y-3">
+              <select
                 value={qualityMode}
-                onValueChange={(value) =>
-                  setQualityMode(value as "auto" | "performance" | "quality")
+                onChange={(event) =>
+                  setQualityMode(
+                    event.target.value as "auto" | "performance" | "quality",
+                  )
                 }
+                className="h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm"
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select quality" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto">Auto</SelectItem>
-                  <SelectItem value="performance">Performance</SelectItem>
-                  <SelectItem value="quality">High Quality</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button
-                variant="outline"
+                <option value="auto">Auto Quality</option>
+                <option value="performance">Performance</option>
+                <option value="quality">High Quality</option>
+              </select>
+              <button
                 onClick={() => setDebugVisible((prev) => !prev)}
+                className="w-full rounded-xl border border-black/10 bg-[#f7f7f8] px-3 py-2 text-sm"
               >
-                {debugVisible ? "Hide Debug" : "Show Debug"}
-              </Button>
-            </CardContent>
+                {debugVisible ? "Hide debug" : "Show debug"}
+              </button>
+            </div>
           ) : null}
 
           {activeSection === "ai" ? (
-            <CardContent className="grid gap-2 px-0">
-              <Label htmlFor="ai-prompt">Prompt</Label>
-              <Input
-                id="ai-prompt"
+            <div className="space-y-3">
+              <input
                 value={aiPrompt}
                 onChange={(event) => setAiPrompt(event.target.value)}
-                placeholder="Describe a mood (e.g. dark luxury, ocean blue)"
+                placeholder="Describe background mood"
+                className="h-10 w-full rounded-xl border border-black/10 px-3 text-sm outline-none focus:border-[#8b5cf6]"
               />
-              <Button
-                variant="outline"
+              <button
                 onClick={() => {
                   const prompt = aiPrompt.toLowerCase();
                   if (prompt.includes("dark")) setBackgroundValue("#111827");
-                  else if (prompt.includes("blue") || prompt.includes("ocean"))
+                  else if (prompt.includes("blue"))
                     setBackgroundValue("#dbeafe");
-                  else if (prompt.includes("warm") || prompt.includes("gold"))
+                  else if (prompt.includes("warm"))
                     setBackgroundValue("#fef3c7");
-                  else setBackgroundValue("#eef2f7");
+                  else setBackgroundValue("#d7d7d9");
                 }}
+                className="w-full rounded-xl bg-gradient-to-r from-[#bef264] to-[#6ee7b7] px-3 py-2 text-sm font-semibold"
               >
-                Apply AI Theme
-              </Button>
-            </CardContent>
+                Create AI Background
+              </button>
+            </div>
           ) : null}
-        </Card>
+        </div>
+
+        <div className="pointer-events-auto absolute top-4 right-4 z-20 flex w-12 flex-col gap-1 rounded-xl border border-black/10 bg-white/95 p-1 shadow-sm md:top-20 md:right-5">
+          <button
+            onClick={() => setPointerMode("select")}
+            className={`grid h-9 place-items-center rounded-lg ${
+              pointerMode === "select"
+                ? "bg-[#f5f3ff] text-[#7c3aed]"
+                : "text-[#4b5563] hover:bg-black/5"
+            }`}
+          >
+            <MousePointer2 className="h-4 w-4" />
+          </button>
+          <button
+            onClick={() => setPointerMode("hand")}
+            className={`grid h-9 place-items-center rounded-lg ${
+              pointerMode === "hand"
+                ? "bg-[#f5f3ff] text-[#7c3aed]"
+                : "text-[#4b5563] hover:bg-black/5"
+            }`}
+          >
+            <Hand className="h-4 w-4" />
+          </button>
+          <button
+            onClick={undoCamera}
+            className="grid h-9 place-items-center rounded-lg text-[#4b5563] hover:bg-black/5"
+          >
+            <Undo2 className="h-4 w-4" />
+          </button>
+          <button
+            onClick={redoCamera}
+            className="grid h-9 place-items-center rounded-lg text-[#4b5563] hover:bg-black/5"
+          >
+            <Redo2 className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="pointer-events-auto absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 md:bottom-5">
+          <div className="flex items-center gap-1 rounded-xl border border-black/10 bg-white/95 p-1 shadow-sm">
+            <button
+              onClick={() => zoomCamera("out")}
+              className="grid h-9 w-9 place-items-center rounded-lg hover:bg-black/5"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => zoomCamera("in")}
+              className="grid h-9 w-9 place-items-center rounded-lg hover:bg-black/5"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+            <span className="mx-1 h-5 w-px bg-black/10" />
+            <button
+              onClick={resetView}
+              className="grid h-9 w-9 place-items-center rounded-lg text-[#374151] hover:bg-black/5"
+              title="Reset view"
+            >
+              <Box className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => setAutoRotate((prev) => !prev)}
+              className={`grid h-9 w-9 place-items-center rounded-lg ${
+                autoRotate
+                  ? "bg-[#7c3aed] text-white"
+                  : "text-[#374151] hover:bg-black/5"
+              }`}
+              title="Auto rotate"
+            >
+              <RotateCw className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-black/10 bg-white/95 px-4 py-2 text-sm shadow-sm">
+            Watermark free
+          </div>
+        </div>
+
+        <div className="pointer-events-auto absolute right-3 bottom-20 left-3 z-20 flex gap-1 overflow-auto rounded-xl border border-black/10 bg-white/95 p-1 shadow-sm md:hidden">
+          {sectionItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={`mobile-${item.id}`}
+                onClick={() => setActiveSection(item.id)}
+                className={`flex min-w-16 flex-col items-center rounded-lg px-2 py-1 text-[10px] ${
+                  active
+                    ? "bg-[#f5f3ff] text-[#7c3aed]"
+                    : "text-[#4b5563] hover:bg-black/5"
+                }`}
+              >
+                <Icon className="mb-0.5 h-3.5 w-3.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
 
         {isLoading ? (
-          <Card className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-none border-0 bg-white/40">
-            <CardContent className="px-0 text-sm font-semibold">
+          <div className="absolute inset-0 z-30 grid place-items-center bg-white/32">
+            <div className="rounded-xl border border-black/10 bg-white/92 px-4 py-2 text-sm font-semibold">
               Loading model...
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         ) : null}
 
         {loadError ? (
-          <Card className="absolute bottom-3 left-3 z-20 max-w-[360px] border-red-200 bg-white/95">
-            <CardContent className="px-3 text-xs text-red-700">
-              {loadError}
-            </CardContent>
-          </Card>
+          <div className="absolute bottom-5 left-5 z-30 rounded-xl border border-red-200 bg-white/95 px-3 py-2 text-xs text-red-700 shadow-sm">
+            {loadError}
+          </div>
         ) : null}
 
         {debugVisible ? (
-          <Card className="pointer-events-none absolute top-3 right-3 z-20 max-w-[420px] bg-slate-900/90 text-slate-100">
-            <CardHeader className="px-3 pb-2">
-              <CardTitle className="text-sm">
-                Performance Debug (Shift + D)
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-0.5 px-3 text-xs">
-              <div>UI FPS: {perfStats.uiFps}</div>
-              <div>Engine FPS: {perfStats.engineFps}</div>
-              <div>Device Tier: {deviceTier}</div>
-              <div>Render DPR: {liveDprRef.current.toFixed(2)}</div>
-              <div>
-                Canvas CSS: {canvasRef.current?.clientWidth ?? 0}x
-                {canvasRef.current?.clientHeight ?? 0}
-              </div>
-              <div>
-                Canvas Buffer: {engineRef.current?.getRenderWidth() ?? 0}x
-                {engineRef.current?.getRenderHeight() ?? 0}
-              </div>
-              <div>Meshes: {perfStats.meshCount}</div>
-              <div>Materials: {perfStats.materialCount}</div>
-              <div>Textures: {perfStats.textureCount}</div>
-              <div>
-                Heap MB:{" "}
-                {perfStats.heapMb !== null
-                  ? perfStats.heapMb.toFixed(1)
-                  : "n/a"}
-                {perfStats.heapLimitMb !== null
-                  ? ` / ${perfStats.heapLimitMb.toFixed(0)}`
-                  : ""}
-              </div>
-              <div>CPU Threads: {deviceInfo.threads ?? "n/a"}</div>
-              <div>RAM (GB): {deviceInfo.ramGb ?? "n/a"}</div>
-              <div>Network: {deviceInfo.network}</div>
-              <div className="mt-1 truncate text-[11px] opacity-70">
-                {deviceInfo.ua}
-              </div>
-            </CardContent>
-          </Card>
+          <div className="absolute top-5 right-20 z-30 max-w-[420px] rounded-xl bg-[#0f1116]/90 px-3 py-2 text-xs text-slate-100 shadow-lg">
+            <div className="mb-1 font-semibold">
+              Performance Debug (Shift + D)
+            </div>
+            <div>UI FPS: {perfStats.uiFps}</div>
+            <div>Engine FPS: {perfStats.engineFps}</div>
+            <div>Device Tier: {deviceTier}</div>
+            <div>Render DPR: {liveDprRef.current.toFixed(2)}</div>
+            <div>
+              Canvas CSS: {canvasRef.current?.clientWidth ?? 0}x
+              {canvasRef.current?.clientHeight ?? 0}
+            </div>
+            <div>
+              Canvas Buffer: {engineRef.current?.getRenderWidth() ?? 0}x
+              {engineRef.current?.getRenderHeight() ?? 0}
+            </div>
+            <div>Meshes: {perfStats.meshCount}</div>
+            <div>Materials: {perfStats.materialCount}</div>
+            <div>Textures: {perfStats.textureCount}</div>
+            <div>
+              Heap MB:{" "}
+              {perfStats.heapMb !== null ? perfStats.heapMb.toFixed(1) : "n/a"}
+              {perfStats.heapLimitMb !== null
+                ? ` / ${perfStats.heapLimitMb.toFixed(0)}`
+                : ""}
+            </div>
+            <div>CPU Threads: {deviceInfo.threads ?? "n/a"}</div>
+            <div>RAM (GB): {deviceInfo.ramGb ?? "n/a"}</div>
+            <div>Network: {deviceInfo.network}</div>
+            <div className="mt-1 truncate text-[11px] opacity-70">
+              {deviceInfo.ua}
+            </div>
+          </div>
         ) : null}
-      </section>
+      </div>
     </main>
   );
 }
