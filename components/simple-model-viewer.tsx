@@ -22,12 +22,33 @@ import {
   Bot,
   Box,
   Layers,
+  type LucideIcon,
   MoreHorizontal,
   Search,
   Video,
   Wallpaper,
   Wand2,
 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 
 import { cachedDeviceProfile } from "@/lib/device-profile";
 import modelsData from "@/lib/models-data.json";
@@ -76,16 +97,25 @@ type ExtendedNavigator = Navigator & {
   };
 };
 
+type ViewerSection =
+  | "edit"
+  | "models"
+  | "layout"
+  | "background"
+  | "videos"
+  | "more"
+  | "ai";
+
 function isLikelyHelperMesh(name: string) {
   const lower = name.toLowerCase();
   return (
-    lower.includes("label") ||
-    lower.includes("print") ||
     lower.includes("decal") ||
     lower.includes("uv") ||
     lower.includes("guide") ||
     lower.includes("target") ||
-    lower.includes("dieline")
+    lower.includes("dieline") ||
+    lower.includes("helper") ||
+    lower.includes("collision")
   );
 }
 
@@ -209,7 +239,15 @@ export default function SimpleModelViewer() {
   const [selectedPath, setSelectedPath] = useState(
     selectedCategory?.models[0]?.path ?? "",
   );
+  const [activeSection, setActiveSection] = useState<ViewerSection>("models");
   const [searchQuery, setSearchQuery] = useState("");
+  const [backgroundValue, setBackgroundValue] = useState("#eef2f7");
+  const [qualityMode, setQualityMode] = useState<
+    "auto" | "performance" | "quality"
+  >("quality");
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [autoRotateSpeed, setAutoRotateSpeed] = useState(0.003);
+  const [aiPrompt, setAiPrompt] = useState("");
   useEffect(() => {
     if (!selectedCategory) return;
     const alreadyValid = selectedCategory.models.some(
@@ -240,6 +278,7 @@ export default function SimpleModelViewer() {
   const sceneRef = useRef<Scene | null>(null);
   const cameraRef = useRef<ArcRotateCamera | null>(null);
   const rootRef = useRef<TransformNode | null>(null);
+  const framedRadiusRef = useRef(3);
   const liveDprRef = useRef(1);
   const canvasVisibleRef = useRef(true);
   const modelLoadTokenRef = useRef(0);
@@ -290,11 +329,25 @@ export default function SimpleModelViewer() {
     root.scaling.setAll(1);
   }, []);
 
+  const applyCameraPreset = useCallback((alpha: number, beta: number) => {
+    const camera = cameraRef.current;
+    if (!camera) return;
+    camera.alpha = alpha;
+    camera.beta = beta;
+    camera.radius = Math.max(
+      camera.lowerRadiusLimit ?? 0.5,
+      Math.min(camera.upperRadiusLimit ?? 100, framedRadiusRef.current),
+    );
+  }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const antialias = deviceTier === "high" || deviceTier === "mid";
+    const antialias =
+      qualityMode === "quality" ||
+      deviceTier === "high" ||
+      deviceTier === "mid";
     const engine = new Engine(
       canvas,
       antialias,
@@ -308,18 +361,34 @@ export default function SimpleModelViewer() {
     );
     engineRef.current = engine;
 
-    const dprCapByTier: Record<typeof deviceTier, number> = {
-      "ultra-low": 0.62,
-      low: 0.82,
-      mid: 1.0,
-      high: 1.25,
-    };
-    const minDprByTier: Record<typeof deviceTier, number> = {
-      "ultra-low": 0.42,
-      low: 0.56,
-      mid: 0.72,
-      high: 0.85,
-    };
+    const dprCapByTier: Record<typeof deviceTier, number> =
+      qualityMode === "quality"
+        ? {
+            "ultra-low": 0.9,
+            low: 1.0,
+            mid: 1.2,
+            high: 1.5,
+          }
+        : {
+            "ultra-low": 0.62,
+            low: 0.82,
+            mid: 1.0,
+            high: 1.25,
+          };
+    const minDprByTier: Record<typeof deviceTier, number> =
+      qualityMode === "quality"
+        ? {
+            "ultra-low": 0.62,
+            low: 0.72,
+            mid: 0.9,
+            high: 1.0,
+          }
+        : {
+            "ultra-low": 0.42,
+            low: 0.56,
+            mid: 0.72,
+            high: 0.85,
+          };
     const deviceDpr =
       typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
     const maxDpr = Math.min(deviceDpr, dprCapByTier[deviceTier] ?? 0.9);
@@ -330,16 +399,23 @@ export default function SimpleModelViewer() {
       liveDprRef.current = next;
       engine.setHardwareScalingLevel(1 / Math.max(0.4, next));
     };
-    applyDpr(Math.max(minDpr, maxDpr * 0.9));
+    applyDpr(Math.max(minDpr, maxDpr * (qualityMode === "quality" ? 1 : 0.9)));
 
     const scene = new Scene(engine);
     scene.clearColor = new Color4(0.97, 0.98, 0.99, 1);
     scene.skipPointerMovePicking = true;
-    scene.imageProcessingConfiguration.toneMappingEnabled = true;
-    scene.imageProcessingConfiguration.toneMappingType =
-      ImageProcessingConfiguration.TONEMAPPING_ACES;
-    scene.imageProcessingConfiguration.exposure = 1.06;
-    scene.imageProcessingConfiguration.contrast = 1.08;
+    scene.imageProcessingConfiguration.applyByPostProcess = false;
+    if (engine.webGLVersion > 1) {
+      scene.imageProcessingConfiguration.toneMappingEnabled = true;
+      scene.imageProcessingConfiguration.toneMappingType =
+        ImageProcessingConfiguration.TONEMAPPING_ACES;
+      scene.imageProcessingConfiguration.exposure = 1.06;
+      scene.imageProcessingConfiguration.contrast = 1.08;
+    } else {
+      scene.imageProcessingConfiguration.toneMappingEnabled = false;
+      scene.imageProcessingConfiguration.exposure = 1.04;
+      scene.imageProcessingConfiguration.contrast = 1.04;
+    }
     sceneRef.current = scene;
 
     const camera = new ArcRotateCamera(
@@ -421,6 +497,10 @@ export default function SimpleModelViewer() {
       if (document.hidden) return;
       if (canvas.clientWidth < 2 || canvas.clientHeight < 2) return;
 
+      if (autoRotate) {
+        camera.alpha += autoRotateSpeed;
+      }
+
       const now = performance.now();
       if (now - lastFrameTime < frameBudgetMs) return;
       lastFrameTime = now;
@@ -495,7 +575,7 @@ export default function SimpleModelViewer() {
       sceneRef.current = null;
       engineRef.current = null;
     };
-  }, [deviceTier]);
+  }, [autoRotate, autoRotateSpeed, deviceTier, qualityMode]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -575,14 +655,15 @@ export default function SimpleModelViewer() {
     if (!scene || !root || !camera || !engine || !selectedModel) return;
 
     const preserveSourceMaterials =
-      deviceTier === "high" || deviceTier === "mid";
+      qualityMode === "quality" ||
+      (qualityMode === "auto" &&
+        (deviceTier === "high" || deviceTier === "mid"));
 
     const loadToken = modelLoadTokenRef.current + 1;
     modelLoadTokenRef.current = loadToken;
 
     setIsLoading(true);
     setLoadError(null);
-    clearSceneModel();
 
     const slash = selectedModel.path.lastIndexOf("/");
     if (slash < 0) {
@@ -594,28 +675,35 @@ export default function SimpleModelViewer() {
     const rootUrl = selectedModel.path.slice(0, slash + 1);
     const fileName = selectedModel.path.slice(slash + 1);
 
-    SceneLoader.ImportMeshAsync("", rootUrl, fileName, scene)
-      .then((result) => {
+    SceneLoader.LoadAssetContainerAsync(rootUrl, fileName, scene)
+      .then((container) => {
         if (scene.isDisposed || loadToken !== modelLoadTokenRef.current) {
-          for (const mesh of result.meshes) {
-            mesh.dispose(false, false);
-          }
-          for (const transformNode of result.transformNodes) {
-            transformNode.dispose(false, true);
-          }
-          for (const skeleton of result.skeletons) {
-            skeleton.dispose();
-          }
-          for (const animationGroup of result.animationGroups) {
-            animationGroup.dispose();
-          }
-          for (const particleSystem of result.particleSystems) {
-            particleSystem.dispose();
-          }
+          container.dispose();
           return;
         }
 
-        for (const node of [...result.transformNodes, ...result.meshes]) {
+        clearSceneModel();
+        container.addAllToScene();
+
+        const anisotropyLevel = qualityMode === "quality" ? 16 : 8;
+        for (const texture of scene.textures) {
+          if (
+            texture &&
+            typeof (texture as { anisotropicFilteringLevel?: number })
+              .anisotropicFilteringLevel === "number"
+          ) {
+            (
+              texture as {
+                anisotropicFilteringLevel: number;
+              }
+            ).anisotropicFilteringLevel = anisotropyLevel;
+          }
+        }
+
+        const resultMeshes = container.meshes;
+        const resultTransformNodes = container.transformNodes;
+
+        for (const node of [...resultTransformNodes, ...resultMeshes]) {
           if (!node.parent) {
             node.parent = root;
           }
@@ -642,8 +730,9 @@ export default function SimpleModelViewer() {
           mesh.material = sharedMaterial;
         };
         const visibleMeshes: Mesh[] = [];
+        let requiresCompatibilityFallback = false;
 
-        for (const abstractMesh of result.meshes) {
+        for (const abstractMesh of resultMeshes) {
           if (!(abstractMesh instanceof Mesh)) continue;
           if (abstractMesh.getTotalVertices() === 0) continue;
 
@@ -657,6 +746,11 @@ export default function SimpleModelViewer() {
             const sourceMaterial = abstractMesh.material;
             if (sourceMaterial instanceof Material) {
               sourceMaterial.backFaceCulling = false;
+              if (!sourceMaterial.isReady(abstractMesh, false)) {
+                requiresCompatibilityFallback = true;
+              }
+            } else {
+              requiresCompatibilityFallback = true;
             }
           } else {
             ensureSimplifiedMaterial(abstractMesh);
@@ -666,6 +760,12 @@ export default function SimpleModelViewer() {
           abstractMesh.receiveShadows = false;
           abstractMesh.alwaysSelectAsActiveMesh = true;
           visibleMeshes.push(abstractMesh);
+        }
+
+        if (preserveSourceMaterials && requiresCompatibilityFallback) {
+          for (const mesh of visibleMeshes) {
+            ensureSimplifiedMaterial(mesh);
+          }
         }
 
         let bounds = computeBounds(visibleMeshes);
@@ -689,15 +789,14 @@ export default function SimpleModelViewer() {
           }
           const framedBounds = computeBounds(visibleMeshes) ?? normalizedBounds;
           frameCamera(camera, engine, framedBounds);
+          framedRadiusRef.current = camera.radius;
+        } else {
+          setLoadError("No visible geometry found in this model.");
         }
 
         root.computeWorldMatrix(true);
         for (const mesh of visibleMeshes) {
           mesh.computeWorldMatrix(true);
-          mesh.freezeWorldMatrix();
-        }
-        if (!preserveSourceMaterials) {
-          scene.freezeMaterials();
         }
       })
       .catch((error: unknown) => {
@@ -710,7 +809,7 @@ export default function SimpleModelViewer() {
         if (loadToken !== modelLoadTokenRef.current) return;
         setIsLoading(false);
       });
-  }, [clearSceneModel, selectedModel]);
+  }, [clearSceneModel, deviceTier, qualityMode, selectedModel]);
 
   const deviceInfo = useMemo(() => {
     const nav = (
@@ -724,311 +823,327 @@ export default function SimpleModelViewer() {
     };
   }, []);
 
+  const sectionItems: Array<{
+    id: ViewerSection;
+    label: string;
+    icon: LucideIcon;
+  }> = [
+    { id: "edit", label: "Edit", icon: Wand2 },
+    { id: "models", label: "Models", icon: Box },
+    { id: "layout", label: "Layout", icon: Layers },
+    { id: "background", label: "AI Background", icon: Wallpaper },
+    { id: "videos", label: "Videos", icon: Video },
+    { id: "more", label: "More", icon: MoreHorizontal },
+    { id: "ai", label: "AI Design", icon: Bot },
+  ];
+
+  const panelTitle =
+    activeSection === "ai"
+      ? "AI Design"
+      : (sectionItems.find((item) => item.id === activeSection)?.label ??
+        "Models");
+
   return (
     <main
-      style={{
-        minHeight: "100svh",
-        background: "#eef2f7",
-        color: "#0f172a",
-      }}
+      className="min-h-svh text-slate-900"
+      style={{ background: backgroundValue }}
     >
-      <section style={{ position: "relative", minHeight: "100svh" }}>
+      <section className="relative min-h-svh">
         <canvas
           ref={canvasRef}
-          style={{
-            width: "100%",
-            height: "100%",
-            minHeight: "100svh",
-            display: "block",
-            touchAction: "none",
-          }}
+          className="block h-full min-h-svh w-full"
+          style={{ touchAction: "none" }}
         />
 
-        <aside
-          style={{
-            position: "absolute",
-            top: 14,
-            left: 14,
-            width: 74,
-            padding: "10px 8px",
-            borderRadius: 16,
-            border: "1px solid rgba(15,23,42,0.1)",
-            background: "rgba(255,255,255,0.92)",
-            boxShadow: "0 8px 20px rgba(15,23,42,0.1)",
-            backdropFilter: "blur(6px)",
-            display: "grid",
-            gap: 8,
-            zIndex: 4,
-          }}
-        >
-          {[
-            { id: "edit", label: "Edit", icon: Wand2 },
-            { id: "models", label: "Models", icon: Box, active: true },
-            { id: "layout", label: "Layout", icon: Layers },
-            { id: "background", label: "AI Background", icon: Wallpaper },
-            { id: "videos", label: "Videos", icon: Video },
-            { id: "more", label: "More", icon: MoreHorizontal },
-            { id: "ai", label: "AI Design", icon: Bot },
-          ].map((item) => {
+        <Card className="absolute top-3.5 left-3.5 z-10 w-[74px] gap-2 rounded-2xl bg-white/95 px-2 py-2 backdrop-blur-sm">
+          {sectionItems.map((item) => {
             const Icon = item.icon;
+            const isActive = activeSection === item.id;
             return (
-              <button
+              <Button
                 key={item.id}
-                type="button"
-                style={{
-                  border: "none",
-                  borderRadius: 12,
-                  padding: "8px 4px",
-                  background: item.active ? "#0f172a" : "transparent",
-                  color: item.active ? "#fff" : "#475569",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexDirection: "column",
-                  gap: 5,
-                  cursor: "default",
-                }}
+                variant={isActive ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setActiveSection(item.id)}
+                className="h-auto w-full flex-col gap-1.5 rounded-xl px-1 py-2"
               >
-                <Icon size={17} />
-                <span
-                  style={{
-                    fontSize: 10,
-                    lineHeight: 1,
-                    textAlign: "center",
-                    maxWidth: 62,
-                  }}
-                >
+                <Icon className="h-4 w-4" />
+                <span className="max-w-[60px] text-center text-[10px] leading-none">
                   {item.label}
                 </span>
-              </button>
+              </Button>
             );
           })}
-        </aside>
+        </Card>
 
-        <aside
-          style={{
-            position: "absolute",
-            top: 14,
-            left: 96,
-            width: "min(92vw, 260px)",
-            maxHeight: "calc(100svh - 28px)",
-            padding: 12,
-            borderRadius: 16,
-            border: "1px solid rgba(15,23,42,0.12)",
-            background: "rgba(255,255,255,0.92)",
-            boxShadow: "0 8px 24px rgba(15,23,42,0.08)",
-            backdropFilter: "blur(6px)",
-            display: "grid",
-            gap: 10,
-            overflow: "auto",
-            zIndex: 4,
-          }}
-        >
-          <strong style={{ fontSize: 28, lineHeight: 1.1, fontWeight: 700 }}>
-            Models
-          </strong>
-          <div>
-            <div style={{ fontSize: 30, fontWeight: 600, lineHeight: 1.15 }}>
-              Select 3D Model
-            </div>
-            <div style={{ fontSize: 22, color: "#64748b", marginTop: 4 }}>
-              {categories.length} categories · {totalModelCount} models
-            </div>
-          </div>
+        <Card className="absolute top-3.5 left-24 z-10 grid max-h-[calc(100svh-28px)] w-[min(92vw,300px)] gap-3 overflow-auto rounded-2xl bg-white/95 p-3 backdrop-blur-sm">
+          <CardHeader className="space-y-1 px-0">
+            <CardTitle className="text-3xl leading-tight">
+              {panelTitle}
+            </CardTitle>
+          </CardHeader>
 
-          <div style={{ position: "relative" }}>
-            <Search
-              size={14}
-              style={{
-                position: "absolute",
-                left: 10,
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: "#64748b",
-              }}
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search models..."
-              style={{
-                width: "100%",
-                border: "1px solid rgba(15,23,42,0.14)",
-                borderRadius: 10,
-                padding: "9px 10px 9px 30px",
-                background: "#fff",
-                fontSize: 13,
-                outline: "none",
-              }}
-            />
-          </div>
+          {activeSection === "models" ? (
+            <CardContent className="grid gap-3 px-0">
+              <div>
+                <h3 className="text-2xl leading-tight font-semibold">
+                  Select 3D Model
+                </h3>
+                <CardDescription className="mt-1 text-base">
+                  {categories.length} categories · {totalModelCount} models
+                </CardDescription>
+              </div>
 
-          <select
-            value={selectedCategory?.name ?? ""}
-            onChange={(event) => setCategoryName(event.target.value)}
-            style={{
-              border: "1px solid rgba(15,23,42,0.2)",
-              borderRadius: 8,
-              padding: "8px 10px",
-              background: "#fff",
-              width: "100%",
-              fontSize: 13,
-            }}
-          >
-            {categories.map((category) => (
-              <option key={category.name} value={category.name}>
-                {category.displayName}
-              </option>
-            ))}
-          </select>
+              <div className="relative">
+                <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+                <Input
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Search models..."
+                  className="pl-9"
+                />
+              </div>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-              gap: 8,
-            }}
-          >
-            {filteredModels.slice(0, 30).map((model) => {
-              const active = selectedModel?.path === model.path;
-              return (
-                <button
-                  key={model.path}
-                  type="button"
-                  onClick={() => setSelectedPath(model.path)}
-                  style={{
-                    border: active
-                      ? "1px solid rgba(15,23,42,0.4)"
-                      : "1px solid rgba(15,23,42,0.12)",
-                    borderRadius: 12,
-                    background: active ? "rgba(15,23,42,0.06)" : "#fff",
-                    minHeight: 70,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexDirection: "column",
-                    gap: 4,
-                    padding: 6,
-                    cursor: "pointer",
-                  }}
+              <Select
+                value={selectedCategory?.name ?? ""}
+                onValueChange={(value) => setCategoryName(value)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map((category) => (
+                    <SelectItem key={category.name} value={category.name}>
+                      {category.displayName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <div className="grid grid-cols-3 gap-2">
+                {filteredModels.slice(0, 30).map((model) => {
+                  const active = selectedModel?.path === model.path;
+                  return (
+                    <Button
+                      key={model.path}
+                      variant={active ? "default" : "outline"}
+                      onClick={() => setSelectedPath(model.path)}
+                      className="h-auto min-h-[72px] flex-col gap-1 rounded-xl px-1 py-2"
+                    >
+                      <Box className="h-3.5 w-3.5" />
+                      <span className="line-clamp-2 text-center text-[10px] leading-tight">
+                        {model.name}
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
+            </CardContent>
+          ) : null}
+
+          {activeSection === "edit" ? (
+            <CardContent className="grid gap-3 px-0">
+              <div className="flex items-center justify-between rounded-md border p-3">
+                <Label>Auto Rotate</Label>
+                <Switch
+                  checked={autoRotate}
+                  onCheckedChange={(checked) => setAutoRotate(checked)}
+                />
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  applyCameraPreset(Math.PI / 4, Math.PI / 3);
+                }}
+                className="justify-start"
+              >
+                Reset View
+              </Button>
+            </CardContent>
+          ) : null}
+
+          {activeSection === "layout" ? (
+            <CardContent className="grid grid-cols-2 gap-2 px-0">
+              {[
+                { name: "Front", alpha: Math.PI / 2, beta: Math.PI / 3 },
+                { name: "Back", alpha: -Math.PI / 2, beta: Math.PI / 3 },
+                { name: "Left", alpha: Math.PI, beta: Math.PI / 3 },
+                { name: "Right", alpha: 0, beta: Math.PI / 3 },
+                { name: "Top", alpha: Math.PI / 2, beta: 0.4 },
+                { name: "Iso", alpha: Math.PI / 4, beta: Math.PI / 3 },
+              ].map((preset) => (
+                <Button
+                  key={preset.name}
+                  variant="outline"
+                  onClick={() => applyCameraPreset(preset.alpha, preset.beta)}
+                  className="h-9"
                 >
-                  <Box size={14} color={active ? "#0f172a" : "#64748b"} />
-                  <span
-                    style={{
-                      fontSize: 10,
-                      lineHeight: 1.15,
-                      textAlign: "center",
-                      color: active ? "#0f172a" : "#334155",
-                      display: "-webkit-box",
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: "vertical",
-                      overflow: "hidden",
-                    }}
-                  >
-                    {model.name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
+                  {preset.name}
+                </Button>
+              ))}
+            </CardContent>
+          ) : null}
+
+          {activeSection === "background" ? (
+            <CardContent className="grid gap-3 px-0">
+              <Label htmlFor="background-picker">Canvas Color</Label>
+              <Input
+                id="background-picker"
+                type="color"
+                value={backgroundValue}
+                onChange={(event) => setBackgroundValue(event.target.value)}
+                className="h-10 p-1"
+              />
+              <div className="grid grid-cols-4 gap-2">
+                {["#eef2f7", "#f8fafc", "#111827", "#dbeafe"].map((color) => (
+                  <Button
+                    key={color}
+                    variant="outline"
+                    onClick={() => setBackgroundValue(color)}
+                    className="h-7 p-0"
+                    style={{ background: color }}
+                  />
+                ))}
+              </div>
+            </CardContent>
+          ) : null}
+
+          {activeSection === "videos" ? (
+            <CardContent className="grid gap-3 px-0">
+              <CardDescription>Preview turntable animation.</CardDescription>
+              <div className="space-y-2">
+                <Label>Rotation speed</Label>
+                <Slider
+                  min={0.001}
+                  max={0.02}
+                  step={0.001}
+                  value={[autoRotateSpeed]}
+                  onValueChange={(value) =>
+                    setAutoRotateSpeed(value[0] ?? 0.003)
+                  }
+                />
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => setAutoRotate((prev) => !prev)}
+              >
+                {autoRotate
+                  ? "Stop Preview Rotation"
+                  : "Start Preview Rotation"}
+              </Button>
+            </CardContent>
+          ) : null}
+
+          {activeSection === "more" ? (
+            <CardContent className="grid gap-3 px-0">
+              <Label>Quality Mode</Label>
+              <Select
+                value={qualityMode}
+                onValueChange={(value) =>
+                  setQualityMode(value as "auto" | "performance" | "quality")
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select quality" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">Auto</SelectItem>
+                  <SelectItem value="performance">Performance</SelectItem>
+                  <SelectItem value="quality">High Quality</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                variant="outline"
+                onClick={() => setDebugVisible((prev) => !prev)}
+              >
+                {debugVisible ? "Hide Debug" : "Show Debug"}
+              </Button>
+            </CardContent>
+          ) : null}
+
+          {activeSection === "ai" ? (
+            <CardContent className="grid gap-3 px-0">
+              <Label htmlFor="ai-prompt">Prompt</Label>
+              <Input
+                id="ai-prompt"
+                value={aiPrompt}
+                onChange={(event) => setAiPrompt(event.target.value)}
+                placeholder="Describe a mood (e.g. dark luxury, ocean blue)"
+              />
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const prompt = aiPrompt.toLowerCase();
+                  if (prompt.includes("dark")) setBackgroundValue("#111827");
+                  else if (prompt.includes("blue") || prompt.includes("ocean"))
+                    setBackgroundValue("#dbeafe");
+                  else if (prompt.includes("warm") || prompt.includes("gold"))
+                    setBackgroundValue("#fef3c7");
+                  else setBackgroundValue("#eef2f7");
+                }}
+              >
+                Apply AI Theme
+              </Button>
+            </CardContent>
+          ) : null}
+        </Card>
 
         {isLoading ? (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              pointerEvents: "none",
-              background: "rgba(255,255,255,0.35)",
-              fontSize: 14,
-              fontWeight: 600,
-            }}
-          >
-            Loading model...
-          </div>
+          <Card className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-none border-0 bg-white/40">
+            <CardContent className="px-0 text-sm font-semibold">
+              Loading model...
+            </CardContent>
+          </Card>
         ) : null}
 
         {loadError ? (
-          <div
-            style={{
-              position: "absolute",
-              left: 12,
-              bottom: 12,
-              padding: "8px 10px",
-              borderRadius: 8,
-              border: "1px solid rgba(220,38,38,0.25)",
-              background: "rgba(255,255,255,0.95)",
-              color: "#b91c1c",
-              fontSize: 12,
-              maxWidth: 360,
-            }}
-          >
-            {loadError}
-          </div>
+          <Card className="absolute bottom-3 left-3 z-20 max-w-[360px] border-red-200 bg-white/95">
+            <CardContent className="px-3 text-xs text-red-700">
+              {loadError}
+            </CardContent>
+          </Card>
         ) : null}
 
         {debugVisible ? (
-          <div
-            style={{
-              position: "absolute",
-              top: 12,
-              right: 12,
-              padding: "10px 12px",
-              borderRadius: 10,
-              background: "rgba(10,12,16,0.86)",
-              color: "#f8fafc",
-              fontSize: 12,
-              lineHeight: 1.45,
-              pointerEvents: "none",
-              maxWidth: 420,
-              whiteSpace: "pre-wrap",
-            }}
-          >
-            <div style={{ fontWeight: 700, marginBottom: 6 }}>
-              Performance Debug (Shift + D)
-            </div>
-            <div>UI FPS: {perfStats.uiFps}</div>
-            <div>Engine FPS: {perfStats.engineFps}</div>
-            <div>Device Tier: {deviceTier}</div>
-            <div>Render DPR: {liveDprRef.current.toFixed(2)}</div>
-            <div>
-              Canvas CSS: {canvasRef.current?.clientWidth ?? 0}x
-              {canvasRef.current?.clientHeight ?? 0}
-            </div>
-            <div>
-              Canvas Buffer: {engineRef.current?.getRenderWidth() ?? 0}x
-              {engineRef.current?.getRenderHeight() ?? 0}
-            </div>
-            <div>Meshes: {perfStats.meshCount}</div>
-            <div>Materials: {perfStats.materialCount}</div>
-            <div>Textures: {perfStats.textureCount}</div>
-            <div>
-              Heap MB:{" "}
-              {perfStats.heapMb !== null ? perfStats.heapMb.toFixed(1) : "n/a"}
-              {perfStats.heapLimitMb !== null
-                ? ` / ${perfStats.heapLimitMb.toFixed(0)}`
-                : ""}
-            </div>
-            <div>CPU Threads: {deviceInfo.threads ?? "n/a"}</div>
-            <div>RAM (GB): {deviceInfo.ramGb ?? "n/a"}</div>
-            <div>Network: {deviceInfo.network}</div>
-            <div
-              style={{
-                marginTop: 6,
-                opacity: 0.72,
-                fontSize: 11,
-                maxWidth: 390,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {deviceInfo.ua}
-            </div>
-          </div>
+          <Card className="pointer-events-none absolute top-3 right-3 z-20 max-w-[420px] bg-slate-900/90 text-slate-100">
+            <CardHeader className="px-3 pb-2">
+              <CardTitle className="text-sm">
+                Performance Debug (Shift + D)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-0.5 px-3 text-xs">
+              <div>UI FPS: {perfStats.uiFps}</div>
+              <div>Engine FPS: {perfStats.engineFps}</div>
+              <div>Device Tier: {deviceTier}</div>
+              <div>Render DPR: {liveDprRef.current.toFixed(2)}</div>
+              <div>
+                Canvas CSS: {canvasRef.current?.clientWidth ?? 0}x
+                {canvasRef.current?.clientHeight ?? 0}
+              </div>
+              <div>
+                Canvas Buffer: {engineRef.current?.getRenderWidth() ?? 0}x
+                {engineRef.current?.getRenderHeight() ?? 0}
+              </div>
+              <div>Meshes: {perfStats.meshCount}</div>
+              <div>Materials: {perfStats.materialCount}</div>
+              <div>Textures: {perfStats.textureCount}</div>
+              <div>
+                Heap MB:{" "}
+                {perfStats.heapMb !== null
+                  ? perfStats.heapMb.toFixed(1)
+                  : "n/a"}
+                {perfStats.heapLimitMb !== null
+                  ? ` / ${perfStats.heapLimitMb.toFixed(0)}`
+                  : ""}
+              </div>
+              <div>CPU Threads: {deviceInfo.threads ?? "n/a"}</div>
+              <div>RAM (GB): {deviceInfo.ramGb ?? "n/a"}</div>
+              <div>Network: {deviceInfo.network}</div>
+              <div className="mt-1 truncate text-[11px] opacity-70">
+                {deviceInfo.ua}
+              </div>
+            </CardContent>
+          </Card>
         ) : null}
       </section>
     </main>
