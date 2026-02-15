@@ -1,4 +1,5 @@
-import type * as THREE from "three";
+/** Simple 3D vector type used across the app (engine-agnostic) */
+export type Vec3 = { x: number; y: number; z: number };
 
 export type DeviceTier = "ultra-low" | "low" | "mid" | "high";
 
@@ -101,11 +102,11 @@ export type UvBounds = {
 };
 
 export type TargetFoundData = {
-  center: THREE.Vector3;
-  size: THREE.Vector3;
+  center: Vec3;
+  size: Vec3;
   uvMapUrl?: string;
   uvBounds?: UvBounds;
-  modelSize?: THREE.Vector3;
+  modelSize?: Vec3;
   dielineEdgesUrl?: string | null;
   modelUrl?: string;
   meshId?: string;

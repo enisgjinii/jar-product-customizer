@@ -1,6 +1,18 @@
-import * as THREE from "three";
-
 import { cachedDeviceProfile } from "@/lib/device-profile";
+
+/**
+ * Parse a CSS hex colour string (#rgb or #rrggbb) into {r,g,b} floats 0-1.
+ */
+function parseHexColor(hex: string): { r: number; g: number; b: number } {
+  let h = hex.replace(/^#/, "");
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  const n = parseInt(h, 16);
+  return {
+    r: ((n >> 16) & 255) / 255,
+    g: ((n >> 8) & 255) / 255,
+    b: (n & 255) / 255,
+  };
+}
 
 /** Returns '#000000' or '#ffffff' depending on the luminance of the given color. */
 export const getContrastTextColor = (
@@ -9,8 +21,8 @@ export const getContrastTextColor = (
 ) => {
   if (!baseColor) return fallback;
   try {
-    const color = new THREE.Color(baseColor);
-    const luminance = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+    const c = parseHexColor(baseColor);
+    const luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
     return luminance > 0.5 ? "#000000" : "#ffffff";
   } catch {
     return fallback;

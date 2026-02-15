@@ -27,8 +27,7 @@ import type {
   TargetFoundData,
   UvBounds,
 } from "@/types/customizer";
-import { Bvh, PerformanceMonitor } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
+import type { Vec3 } from "@/types/customizer";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Box,
@@ -70,7 +69,6 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import * as THREE from "three";
 
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
 import { Button } from "@/components/ui/button";
@@ -92,9 +90,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MockupLayout } from "@/components/mockup-layout";
 import { ModelErrorBoundary } from "@/components/model-error-boundary";
 import { TextureEditor } from "@/components/texture-editor";
-import { AutoResize } from "@/components/three/camera-helpers";
-import { Scene } from "@/components/three/scene";
-import { ThemeBackground } from "@/components/three/theme-background";
+import {
+  BabylonViewer,
+  type BabylonViewerHandle,
+} from "@/components/three/babylon-viewer";
 
 import {
   CAMERA_VIEW_PRESETS,
@@ -579,8 +578,8 @@ export default function ProductCustomizer() {
   >("ask");
   const [capUvBounds, setCapUvBounds] = useState<UvBounds | null>(null);
   const [capTargetDims, setCapTargetDims] = useState<{
-    center: THREE.Vector3;
-    size: THREE.Vector3;
+    center: Vec3;
+    size: Vec3;
   } | null>(null);
 
   const modelNameFallbackTextColor = useMemo(() => {
@@ -833,8 +832,8 @@ export default function ProductCustomizer() {
   const handleCapTargetFound = useCallback(
     (data: {
       uvBounds?: UvBounds;
-      size?: THREE.Vector3;
-      center?: THREE.Vector3;
+      size?: Vec3;
+      center?: Vec3;
       modelUrl?: string;
       meshId?: string;
       meshName?: string;
@@ -866,7 +865,7 @@ export default function ProductCustomizer() {
       setCapUvBounds(data.uvBounds ?? null);
       if (data.size) {
         setCapTargetDims({
-          center: data.center ?? new THREE.Vector3(),
+          center: data.center ?? { x: 0, y: 0, z: 0 },
           size: data.size,
         });
       } else {
@@ -1440,16 +1439,16 @@ export default function ProductCustomizer() {
   }, [hasCap, layerPlacementMode]);
 
   const [targetDims, setTargetDims] = useState<{
-    center: THREE.Vector3;
-    size: THREE.Vector3;
+    center: Vec3;
+    size: Vec3;
   } | null>(null);
-  const [modelDims, setModelDims] = useState<THREE.Vector3 | null>(null);
+  const [modelDims, setModelDims] = useState<Vec3 | null>(null);
   const [uvBounds, setUvBounds] = useState<UvBounds | null>(null);
   const [uvOverlayUrl, setUvOverlayUrl] = useState<string | null>(null);
   const [dielineEdgesUrl, setDielineEdgesUrl] = useState<string | null>(null);
   const lastTargetSignatureRef = useRef<string>("");
 
-  const vectorsEqual = (a?: THREE.Vector3 | null, b?: THREE.Vector3 | null) => {
+  const vectorsEqual = (a?: Vec3 | null, b?: Vec3 | null) => {
     if (!a && !b) return true;
     if (!a || !b) return false;
     return a.x === b.x && a.y === b.y && a.z === b.z;
@@ -5718,73 +5717,47 @@ export default function ProductCustomizer() {
                         </span>
                       </div>
                       <div className="relative aspect-[4/3] w-[min(210px,72vw)] sm:w-[min(232px,calc(100vw-7rem))]">
-                        <Canvas
+                        <BabylonViewer
                           className="absolute inset-0"
-                          flat
-                          gl={{
-                            powerPreference:
-                              deviceTier === "ultra-low"
-                                ? "low-power"
-                                : "high-performance",
-                            antialias: false,
-                            precision: mainPrecision,
-                            stencil: false,
-                            depth: true,
-                            alpha: true,
-                          }}
+                          modelUrl={modelUrl}
+                          printAreaMeshName={activePrintAreaMeshName}
+                          disableCap={isCapDisabled}
+                          customization={customization}
+                          textureCanvas={textureCanvas}
+                          capTextureCanvas={capTextureCanvas}
+                          onCapPresenceChange={() => {}}
+                          onCapTargetFound={() => {}}
+                          onTargetFound={() => {}}
+                          requestUvOverlay={false}
+                          meshColorOverrides={meshColorOverrides}
+                          onMeshSelect={() => {}}
+                          onMeshesReady={() => {}}
+                          currentCategory={currentCategory}
+                          autoRotate={false}
+                          layers={layers}
+                          selectedLayerId={null}
+                          onLayerUpdate={() => {}}
+                          onLayerDelete={() => {}}
+                          onLayerDuplicate={() => {}}
+                          onLayerSelect={() => {}}
+                          onLayerRotate={() => {}}
+                          globalMaterialOverride={
+                            isGlobalMaterialOverrideActive
+                          }
+                          activeTool="select"
+                          activeAnimation="none"
+                          isRecording={false}
+                          zoomAction={null}
+                          cameraViewAction={null}
+                          onCameraPoseChange={undefined}
+                          capRotationAngle={capRotationAngle}
+                          renderQuality="preview"
+                          lowPerformanceMode={useReducedEffects}
+                          backgroundSettings={backgroundSettings}
+                          deviceTier={deviceTier}
                           dpr={pipPreviewDpr}
-                          frameloop="demand"
-                          performance={{
-                            min: deviceTier === "ultra-low" ? 0.3 : 0.4,
-                            max: 1,
-                            debounce: deviceTier === "ultra-low" ? 200 : 120,
-                          }}
-                          onCreated={({ gl }) => {
-                            gl.domElement.dataset.viewerRole = "pip";
-                          }}
-                        >
-                          <AutoResize dpr={pipPreviewDpr} />
-                          <ThemeBackground
-                            backgroundSettings={backgroundSettings}
-                            isRecording={false}
-                          />
-                          <Scene
-                            modelUrl={modelUrl}
-                            printAreaMeshName={activePrintAreaMeshName}
-                            disableCap={isCapDisabled}
-                            customization={customization}
-                            textureCanvas={textureCanvas}
-                            capTextureCanvas={capTextureCanvas}
-                            onCapPresenceChange={() => {}}
-                            onCapTargetFound={() => {}}
-                            onTargetFound={() => {}}
-                            requestUvOverlay={false}
-                            meshColorOverrides={meshColorOverrides}
-                            onMeshSelect={() => {}}
-                            onMeshesReady={() => {}}
-                            currentCategory={currentCategory}
-                            autoRotate={false}
-                            layers={layers}
-                            selectedLayerId={null}
-                            onLayerUpdate={() => {}}
-                            onLayerDelete={() => {}}
-                            onLayerDuplicate={() => {}}
-                            onLayerSelect={() => {}}
-                            onLayerRotate={() => {}}
-                            globalMaterialOverride={
-                              isGlobalMaterialOverrideActive
-                            }
-                            activeTool="select"
-                            activeAnimation="none"
-                            isRecording={false}
-                            zoomAction={null}
-                            cameraViewAction={null}
-                            onCameraPoseChange={undefined}
-                            capRotationAngle={capRotationAngle}
-                            renderQuality="preview"
-                            lowPerformanceMode={useReducedEffects}
-                          />
-                        </Canvas>
+                          viewerRole="pip"
+                        />
                       </div>
                     </div>
                   )}
@@ -5867,226 +5840,56 @@ export default function ProductCustomizer() {
                 });
               }}
             >
-              <Canvas
+              <BabylonViewer
                 className="absolute inset-0 h-full w-full"
-                shadows={
-                  enableShadows || isRecording
-                    ? deviceTier === "high"
-                      ? "soft"
-                      : "basic"
-                    : false
-                }
-                flat
-                gl={{
-                  preserveDrawingBuffer: true,
-                  powerPreference:
-                    deviceTier === "ultra-low" || deviceTier === "low"
-                      ? "low-power"
-                      : "high-performance",
-                  antialias: mainAntialias,
-                  precision: mainPrecision,
-                  stencil: false,
-                  depth: true,
-                  alpha: true,
-                  failIfMajorPerformanceCaveat: false,
-                  // Limit max texture size on low-end to prevent OOM
-                  ...(deviceTier === "ultra-low" && {
-                    logarithmicDepthBuffer: false,
-                  }),
-                }}
+                modelUrl={modelUrl}
+                printAreaMeshName={activePrintAreaMeshName}
+                disableCap={isCapDisabled}
+                customization={customization}
+                textureCanvas={textureCanvas}
+                capTextureCanvas={capTextureCanvas}
+                onCapPresenceChange={setHasCap}
+                onCapTargetFound={handleCapTargetFound}
+                onTargetFound={handleTargetFound}
+                requestUvOverlay={currentStep.id === "upload"}
+                meshColorOverrides={meshColorOverrides}
+                onMeshSelect={handleMeshSelection}
+                onMeshesReady={handleMeshesDetected}
+                currentCategory={currentCategory}
+                autoRotate={autoRotate}
+                layers={layers}
+                selectedLayerId={selectedLayerId}
+                onLayerUpdate={handleLayerUpdate}
+                onLayerDelete={removeLayer}
+                onLayerDuplicate={duplicateLayer}
+                onLayerSelect={setSelectedLayerId}
+                onLayerRotate={handleRotateLayer}
+                globalMaterialOverride={isGlobalMaterialOverrideActive}
+                activeTool={activeTool}
+                activeAnimation={activeAnimation}
+                isRecording={isRecording}
+                zoomAction={zoomAction}
+                cameraViewAction={cameraViewAction}
+                onCameraPoseChange={handleCameraPoseChange}
+                capRotationAngle={capRotationAngle}
+                renderQuality="full"
+                lowPerformanceMode={useReducedEffects}
+                backgroundSettings={backgroundSettings}
+                enableShadows={enableShadows || isRecording}
+                deviceTier={deviceTier}
                 dpr={renderDpr}
-                frameloop={isRecording || autoRotate ? "always" : "demand"}
-                performance={{
-                  min:
-                    deviceTier === "ultra-low"
-                      ? 0.2
-                      : deviceTier === "low"
-                        ? 0.3
-                        : 0.4,
-                  max: 1,
-                  debounce:
-                    deviceTier === "ultra-low"
-                      ? 400
-                      : deviceTier === "low"
-                        ? 300
-                        : 200,
+                preserveDrawingBuffer={true}
+                viewerRole="main"
+                onCanvasReady={(canvas) => {
+                  canvas.dataset.viewerRole = "main";
                 }}
-                onCreated={({ gl }) => {
-                  gl.domElement.dataset.viewerRole = "main";
-
-                  // Keep physically based rendering consistent for product materials
-                  (
-                    gl as THREE.WebGLRenderer & {
-                      physicallyCorrectLights?: boolean;
-                    }
-                  ).physicallyCorrectLights = !useReducedEffects;
-                  gl.toneMapping = useReducedEffects
-                    ? THREE.NoToneMapping
-                    : THREE.ACESFilmicToneMapping;
-                  gl.toneMappingExposure = useReducedEffects ? 1 : 0.9;
-                  gl.outputColorSpace = THREE.SRGBColorSpace;
-
-                  // Allow CSS background to show through when using gradients/images
-                  gl.setClearColor(0x000000, 0);
-
-                  gl.shadowMap.enabled = enableShadows || isRecording;
-                  gl.shadowMap.type =
-                    deviceTier === "high"
-                      ? THREE.PCFSoftShadowMap
-                      : THREE.BasicShadowMap;
-                  gl.shadowMap.autoUpdate = enableShadows || isRecording;
-                  gl.info.autoReset = true;
-
-                  // Mobile-specific: limit texture units and reduce overhead
-                  if (deviceTier === "ultra-low" || deviceTier === "low") {
-                    // Disable features that consume GPU memory on weak devices
-                    gl.debug.checkShaderErrors = false;
-                  }
-
-                  // Handle context loss gracefully
-                  gl.domElement.addEventListener("webglcontextlost", (e) => {
-                    e.preventDefault();
-                    console.warn(
-                      "[WebGL] Context lost, attempting recovery...",
-                    );
-                    toast.error(
-                      "Graphics reset. Please refresh if issues persist.",
-                      {
-                        duration: 5000,
-                      },
-                    );
-                  });
-                  gl.domElement.addEventListener("webglcontextrestored", () => {
-                    toast.success("Graphics restored!");
+                onError={(error) => {
+                  console.error("[3D Viewer] Error:", error);
+                  toast.error("Failed to load 3D model. Retrying...", {
+                    duration: 3000,
                   });
                 }}
-              >
-                <PerformanceMonitor
-                  ms={
-                    deviceTier === "ultra-low"
-                      ? 400
-                      : deviceTier === "low"
-                        ? 300
-                        : 200
-                  }
-                  iterations={
-                    deviceTier === "ultra-low"
-                      ? 2
-                      : deviceTier === "low"
-                        ? 3
-                        : 5
-                  }
-                  threshold={deviceTier === "ultra-low" ? 0.4 : 0.65}
-                  onDecline={() =>
-                    setRenderDpr((prev) =>
-                      Math.max(
-                        minRenderDpr,
-                        Number(
-                          (
-                            prev -
-                            (deviceTier === "ultra-low"
-                              ? 0.15
-                              : deviceTier === "low"
-                                ? 0.12
-                                : 0.08)
-                          ).toFixed(2),
-                        ),
-                      ),
-                    )
-                  }
-                  onIncline={() =>
-                    setRenderDpr((prev) =>
-                      Math.min(maxRenderDpr, Number((prev + 0.1).toFixed(2))),
-                    )
-                  }
-                  onFallback={() =>
-                    setRenderDpr((prev) =>
-                      Math.max(
-                        minRenderDpr,
-                        Math.min(prev, Number((minRenderDpr + 0.1).toFixed(2))),
-                      ),
-                    )
-                  }
-                />
-                <AutoResize dpr={renderDpr} />
-                <ThemeBackground
-                  backgroundSettings={backgroundSettings}
-                  isRecording={isRecording}
-                />
-                {enableBvh ? (
-                  <Bvh firstHitOnly>
-                    <Scene
-                      modelUrl={modelUrl}
-                      printAreaMeshName={activePrintAreaMeshName}
-                      disableCap={isCapDisabled}
-                      customization={customization}
-                      textureCanvas={textureCanvas}
-                      capTextureCanvas={capTextureCanvas}
-                      onCapPresenceChange={setHasCap}
-                      onCapTargetFound={handleCapTargetFound}
-                      onTargetFound={handleTargetFound}
-                      requestUvOverlay={currentStep.id === "upload"}
-                      meshColorOverrides={meshColorOverrides}
-                      onMeshSelect={handleMeshSelection}
-                      onMeshesReady={handleMeshesDetected}
-                      currentCategory={currentCategory}
-                      autoRotate={autoRotate}
-                      layers={layers}
-                      selectedLayerId={selectedLayerId}
-                      onLayerUpdate={handleLayerUpdate}
-                      onLayerDelete={removeLayer}
-                      onLayerDuplicate={duplicateLayer}
-                      onLayerSelect={setSelectedLayerId}
-                      onLayerRotate={handleRotateLayer}
-                      globalMaterialOverride={isGlobalMaterialOverrideActive}
-                      activeTool={activeTool}
-                      activeAnimation={activeAnimation}
-                      isRecording={isRecording}
-                      zoomAction={zoomAction}
-                      cameraViewAction={cameraViewAction}
-                      onCameraPoseChange={handleCameraPoseChange}
-                      capRotationAngle={capRotationAngle}
-                      renderQuality="full"
-                      lowPerformanceMode={useReducedEffects}
-                    />
-                  </Bvh>
-                ) : (
-                  <Scene
-                    modelUrl={modelUrl}
-                    printAreaMeshName={activePrintAreaMeshName}
-                    disableCap={isCapDisabled}
-                    customization={customization}
-                    textureCanvas={textureCanvas}
-                    capTextureCanvas={capTextureCanvas}
-                    onCapPresenceChange={setHasCap}
-                    onCapTargetFound={handleCapTargetFound}
-                    onTargetFound={handleTargetFound}
-                    requestUvOverlay={currentStep.id === "upload"}
-                    meshColorOverrides={meshColorOverrides}
-                    onMeshSelect={handleMeshSelection}
-                    onMeshesReady={handleMeshesDetected}
-                    currentCategory={currentCategory}
-                    autoRotate={autoRotate}
-                    layers={layers}
-                    selectedLayerId={selectedLayerId}
-                    onLayerUpdate={handleLayerUpdate}
-                    onLayerDelete={removeLayer}
-                    onLayerDuplicate={duplicateLayer}
-                    onLayerSelect={setSelectedLayerId}
-                    onLayerRotate={handleRotateLayer}
-                    globalMaterialOverride={isGlobalMaterialOverrideActive}
-                    activeTool={activeTool}
-                    activeAnimation={activeAnimation}
-                    isRecording={isRecording}
-                    zoomAction={zoomAction}
-                    cameraViewAction={cameraViewAction}
-                    onCameraPoseChange={handleCameraPoseChange}
-                    capRotationAngle={capRotationAngle}
-                    renderQuality="full"
-                    lowPerformanceMode={useReducedEffects}
-                  />
-                )}
-              </Canvas>
+              />
             </ModelErrorBoundary>
 
             {/* Model Loading Overlay */}

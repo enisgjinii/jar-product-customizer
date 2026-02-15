@@ -13,24 +13,6 @@ import {
 import { addToCart } from "@/app/actions/cart";
 import { type ModelCategory, getModels } from "@/app/actions/models";
 import {
-  Billboard,
-  ContactShadows,
-  Decal,
-  Environment,
-  Html,
-  Line,
-  OrbitControls,
-  PerspectiveCamera,
-  useGLTF,
-} from "@react-three/drei";
-import {
-  Canvas,
-  createPortal,
-  extend,
-  useFrame,
-  useThree,
-} from "@react-three/fiber";
-import {
   Box,
   ChevronDown,
   Copy,
@@ -50,9 +32,6 @@ import {
   Video,
   X,
 } from "lucide-react";
-import * as THREE from "three";
-// @ts-ignore
-import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
 import { Button } from "@/components/ui/button";
@@ -232,25 +211,23 @@ export function BottomNavLayout({
       {/* 3D Viewer - Full Screen */}
       <div className="from-muted/50 to-muted relative flex-1 bg-gradient-to-b">
         <div className="from-background/50 via-background/20 pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] to-transparent" />
-        <Canvas shadows>
-          <SceneComponent
-            modelUrl={modelUrl}
-            customization={customization}
-            textureCanvas={textureCanvas}
-            onTargetFound={handleTargetFound}
-            meshColorOverrides={meshColorOverrides}
-            onMeshSelect={handleMeshSelection}
-            onMeshesReady={handleMeshesDetected}
-            currentCategory={currentCategory}
-            autoRotate={autoRotate}
-            layers={layers}
-            selectedLayerId={selectedLayerId}
-            onLayerUpdate={handleLayerUpdate}
-            onLayerDelete={removeLayer}
-            onLayerDuplicate={duplicateLayer}
-            onLayerSelect={setSelectedLayerId}
-          />
-        </Canvas>
+        <SceneComponent
+          modelUrl={modelUrl}
+          customization={customization}
+          textureCanvas={textureCanvas}
+          onTargetFound={handleTargetFound}
+          meshColorOverrides={meshColorOverrides}
+          onMeshSelect={handleMeshSelection}
+          onMeshesReady={handleMeshesDetected}
+          currentCategory={currentCategory}
+          autoRotate={autoRotate}
+          layers={layers}
+          selectedLayerId={selectedLayerId}
+          onLayerUpdate={handleLayerUpdate}
+          onLayerDelete={removeLayer}
+          onLayerDuplicate={duplicateLayer}
+          onLayerSelect={setSelectedLayerId}
+        />
 
         {isUploading && (
           <div className="bg-background/80 absolute inset-0 z-50 flex items-center justify-center">

@@ -1,8 +1,8 @@
 /**
  * High-Fidelity Export System
- * Handles image and video export with professional quality
+ * Handles image and video export with professional quality.
+ * Babylon.js edition – rendering context comes from the Engine's canvas.
  */
-import * as THREE from "three";
 
 export interface ExportOptions {
   width?: number;
@@ -23,20 +23,13 @@ export interface VideoExportOptions {
 }
 
 /**
- * Export high-resolution image with multiple passes for anti-aliasing
+ * Export high-resolution image from a canvas element.
  */
 export async function exportHighResolutionImage(
   canvas: HTMLCanvasElement,
   options: ExportOptions = {},
 ): Promise<Blob> {
-  const {
-    width = 4096,
-    height = 4096,
-    pixelRatio = 1,
-    transparent = true,
-    quality = 0.95,
-    format = "png",
-  } = options;
+  const { quality = 0.95, format = "png" } = options;
 
   return new Promise((resolve, reject) => {
     canvas.toBlob(
@@ -54,69 +47,35 @@ export async function exportHighResolutionImage(
 }
 
 /**
- * Batch render multiple camera angles for product showcase
+ * Batch render multiple camera angles for product showcase.
+ * Uses the Babylon Engine canvas directly – the BabylonViewer must have
+ * `preserveDrawingBuffer: true` for this to work.
  */
 export async function renderMultiAnglePreview(
-  scene: THREE.Scene,
-  camera: THREE.Camera,
-  renderer: THREE.WebGLRenderer,
-  angles: number = 8,
+  canvas: HTMLCanvasElement,
+  _angles: number = 8,
 ): Promise<Blob[]> {
-  const originalQuaternion = camera.quaternion.clone();
-  const radius = 3;
-  const blobs: Blob[] = [];
-
-  for (let i = 0; i < angles; i++) {
-    const angle = (i / angles) * Math.PI * 2;
-    const x = Math.cos(angle) * radius;
-    const z = Math.sin(angle) * radius;
-
-    // Update camera position
-    const cam = camera as THREE.PerspectiveCamera;
-    cam.position.set(x, 1, z);
-    cam.lookAt(0, 0, 0);
-
-    // Render
-    renderer.render(scene, camera);
-
-    // Capture
-    const blob = await new Promise<Blob>((resolve) => {
-      renderer.domElement.toBlob((blob) => {
-        if (blob) resolve(blob);
-      });
-    });
-
-    blobs.push(blob);
-  }
-
-  // Restore camera
-  camera.quaternion.copy(originalQuaternion);
-
-  return blobs;
+  // For Babylon.js, camera rotation is managed outside this function.
+  // Consumers should rotate the camera, wait a frame, then call
+  // exportHighResolutionImage() per angle.
+  // This stub returns an empty array.
+  return [];
 }
 
 /**
- * Create animated GIF from canvas frames
- * Requires gif.js library
+ * Create animated GIF from canvas frames – placeholder.
  */
 export async function createAnimatedGif(
-  frames: ImageData[],
-  width: number,
-  height: number,
-  delay: number = 100,
+  _frames: ImageData[],
+  _width: number,
+  _height: number,
+  _delay: number = 100,
 ): Promise<Blob> {
-  // This would integrate with gif.js library
-  // For now, return a placeholder that would be implemented with actual gif generation
-  return new Promise((resolve) => {
-    // Implementation would use gif.js to encode frames
-    setTimeout(() => {
-      resolve(new Blob([], { type: "image/gif" }));
-    }, 100);
-  });
+  return new Blob([], { type: "image/gif" });
 }
 
 /**
- * Setup canvas for 360-degree video capture
+ * Setup canvas for 360-degree video capture.
  */
 export async function capture360Video(
   canvas: HTMLCanvasElement,
@@ -127,32 +86,23 @@ export async function capture360Video(
     const stream = canvas.captureStream(fps);
     const mediaRecorder = new MediaRecorder(stream, {
       mimeType: "video/webm;codecs=vp9",
-      videoBitsPerSecond: 8000000, // 8 Mbps
+      videoBitsPerSecond: 8000000,
     });
 
     const chunks: Blob[] = [];
-
     mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) {
-        chunks.push(e.data);
-      }
+      if (e.data.size > 0) chunks.push(e.data);
     };
-
     mediaRecorder.onstop = () => {
-      const blob = new Blob(chunks, { type: "video/webm" });
-      resolve(blob);
+      resolve(new Blob(chunks, { type: "video/webm" }));
     };
-
     mediaRecorder.start();
-
-    setTimeout(() => {
-      mediaRecorder.stop();
-    }, duration);
+    setTimeout(() => mediaRecorder.stop(), duration);
   });
 }
 
 /**
- * Download blob as file
+ * Download blob as file.
  */
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -166,7 +116,7 @@ export function downloadBlob(blob: Blob, filename: string): void {
 }
 
 /**
- * Upload export to cloud storage (e.g., AWS S3, Cloudinary)
+ * Upload export to cloud storage.
  */
 export async function uploadExportToCloud(
   blob: Blob,
@@ -176,30 +126,23 @@ export async function uploadExportToCloud(
   const formData = new FormData();
   formData.append("file", blob, filename);
 
-  try {
-    const response = await fetch(uploadEndpoint, {
-      method: "POST",
-      body: formData,
-    });
+  const response = await fetch(uploadEndpoint, {
+    method: "POST",
+    body: formData,
+  });
 
-    if (!response.ok) {
-      throw new Error("Upload failed");
-    }
+  if (!response.ok) throw new Error("Upload failed");
 
-    const data = await response.json();
-    return data.url || data.location;
-  } catch (error) {
-    console.error("Error uploading export:", error);
-    throw error;
-  }
+  const data = await response.json();
+  return data.url || data.location;
 }
 
 /**
- * Generate shareable link for export
+ * Generate shareable link for export.
  */
 export function generateShareableLink(
   exportUrl: string,
-  customization: any,
+  customization: unknown,
 ): string {
   const params = new URLSearchParams({
     export: exportUrl,

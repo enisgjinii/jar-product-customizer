@@ -2,10 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useGLTF } from "@react-three/drei";
-import * as THREE from "three";
-import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-
 import {
   type LoadError,
   type LoadProgress,
@@ -16,15 +12,6 @@ import {
   preloadModel,
 } from "@/lib/model-loader";
 
-// Shared DRACO loader for useGLTF hook
-const sharedDracoLoader = new DRACOLoader();
-sharedDracoLoader.setDecoderPath(
-  "https://www.gstatic.com/draco/versioned/decoders/1.5.7/",
-);
-sharedDracoLoader.preload();
-
-export { sharedDracoLoader };
-
 export interface UseModelLoaderOptions {
   maxRetries?: number;
   retryDelay?: number;
@@ -34,7 +21,6 @@ export interface UseModelLoaderOptions {
 }
 
 export interface UseModelLoaderResult {
-  scene: THREE.Group | null;
   isLoading: boolean;
   error: LoadError | null;
   progress: LoadProgress | null;
@@ -44,12 +30,15 @@ export interface UseModelLoaderResult {
 }
 
 /**
- * Custom hook for loading 3D models with retry logic and progress tracking
- * Falls back to useGLTF for best compatibility with react-three/fiber
+ * Custom hook for triggering model preload with retry logic and progress tracking.
+ *
+ * With Babylon.js, actual mesh loading happens imperatively inside the
+ * BabylonViewer component via SceneLoader.ImportMeshAsync. This hook only
+ * warms the browser fetch cache so the Viewer load is faster.
  */
 export function useModelLoader(
   url: string,
-  options: UseModelLoaderOptions = {},
+  _options: UseModelLoaderOptions = {},
 ): UseModelLoaderResult {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<LoadError | null>(null);
@@ -59,16 +48,23 @@ export function useModelLoader(
   const [retryCount, setRetryCount] = useState(0);
   const mountedRef = useRef(true);
 
-  // Use the standard useGLTF hook with DRACO support
-  // This provides best integration with Suspense and react-three/fiber
-  const { scene } = useGLTF(url, true, true, (loader) => {
-    (loader as any).setDRACOLoader(sharedDracoLoader);
-  });
-
   useEffect(() => {
     mountedRef.current = true;
-    setIsLoading(false);
+    setIsLoading(true);
     setError(null);
+
+    loadModel(url)
+      .then((result) => {
+        if (!mountedRef.current) return;
+        setIsLoading(false);
+        setFromCache(result.fromCache);
+        setLoadTime(result.loadTime);
+      })
+      .catch((err) => {
+        if (!mountedRef.current) return;
+        setIsLoading(false);
+        setError(err as LoadError);
+      });
 
     return () => {
       mountedRef.current = false;
@@ -79,12 +75,10 @@ export function useModelLoader(
     setRetryCount((c) => c + 1);
     setError(null);
     setIsLoading(true);
-    // Clear from cache to force reload
     clearModelCache(url);
   }, [url]);
 
   return {
-    scene: scene || null,
     isLoading,
     error,
     progress,

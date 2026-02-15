@@ -1,243 +1,165 @@
 /**
- * Advanced 3D Product Customization Utilities
+ * Advanced 3D Product Customization Utilities – Babylon.js edition
  * Handles mesh manipulation, material application, and transformations
  */
-import * as THREE from "three";
+import type { Vec3 } from "@/types/customizer";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Scene } from "@babylonjs/core/scene";
 
 /**
- * Apply color to specific mesh with proper material handling
+ * Apply color to a specific mesh with proper material handling
  */
-export function applyColorToMesh(mesh: THREE.Mesh, color: string): void {
-  if (!mesh.material) return;
+export function applyColorToMesh(mesh: AbstractMesh, color: string): void {
+  const mat = mesh.material;
+  if (!mat) return;
 
-  const colorObj = new THREE.Color(color);
+  const c = Color3.FromHexString(color);
 
-  if (Array.isArray(mesh.material)) {
-    mesh.material.forEach((mat: any) => {
-      if (mat.color) {
-        mat.color.set(colorObj);
-      }
-    });
-  } else {
-    const material = mesh.material as any;
-    if (material.color) {
-      material.color.set(colorObj);
-    }
+  if (mat instanceof PBRMaterial) {
+    mat.albedoColor = c;
+  } else if (mat instanceof StandardMaterial) {
+    mat.diffuseColor = c;
   }
 }
 
 /**
- * Apply material properties to mesh
+ * Apply material properties to a mesh
  */
 export function applyMaterialProperties(
-  mesh: THREE.Mesh,
+  mesh: AbstractMesh,
   properties: {
     roughness?: number;
     metalness?: number;
     envMapIntensity?: number;
   },
 ): void {
-  if (!mesh.material) return;
+  const mat = mesh.material;
+  if (!mat) return;
 
-  const applyToMaterial = (mat: any) => {
-    if (properties.roughness !== undefined && "roughness" in mat) {
+  if (mat instanceof PBRMaterial) {
+    if (properties.roughness !== undefined)
       mat.roughness = properties.roughness;
-    }
-    if (properties.metalness !== undefined && "metalness" in mat) {
-      mat.metalness = properties.metalness;
-    }
-    if (properties.envMapIntensity !== undefined && "envMapIntensity" in mat) {
-      mat.envMapIntensity = properties.envMapIntensity;
-    }
-  };
-
-  if (Array.isArray(mesh.material)) {
-    mesh.material.forEach(applyToMaterial);
-  } else {
-    applyToMaterial(mesh.material);
+    if (properties.metalness !== undefined) mat.metallic = properties.metalness;
+    if (properties.envMapIntensity !== undefined)
+      mat.environmentIntensity = properties.envMapIntensity;
   }
 }
 
 /**
- * Normalize 3D model to standard size and position
+ * Normalize 3D model to standard size and position.
+ * Returns the computed scale and world-space centre.
  */
-export function normalizeModel(object: THREE.Object3D): {
+export function normalizeModel(rootMeshes: AbstractMesh[]): {
   scale: number;
-  center: THREE.Vector3;
+  center: Vec3;
 } {
-  const box = new THREE.Box3().setFromObject(object);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
+  let min = new Vector3(Infinity, Infinity, Infinity);
+  let max = new Vector3(-Infinity, -Infinity, -Infinity);
+
+  rootMeshes.forEach((m) => {
+    if (m instanceof Mesh && m.getBoundingInfo()) {
+      const bi = m.getBoundingInfo();
+      min = Vector3.Minimize(min, bi.boundingBox.minimumWorld);
+      max = Vector3.Maximize(max, bi.boundingBox.maximumWorld);
+    }
+  });
+
+  const size = max.subtract(min);
+  const center = min.add(max).scale(0.5);
 
   const maxDim = Math.max(size.x, size.y, size.z);
   const targetSize = 2;
   const scale = maxDim > 0 ? targetSize / maxDim : 1;
 
-  // Center and position the model
-  object.position.copy(center).multiplyScalar(-scale);
-
-  return { scale, center };
+  return { scale, center: { x: center.x, y: center.y, z: center.z } };
 }
 
 /**
- * Get intersection point on mesh for decal placement
+ * Get the pick point on a mesh for decal placement using scene.pick()
  */
 export function getDecalPlacement(
-  raycaster: THREE.Raycaster,
-  mesh: THREE.Mesh,
-): { point: THREE.Vector3; normal: THREE.Vector3; uv: THREE.Vector2 } | null {
-  const intersects = raycaster.intersectObject(mesh);
+  scene: Scene,
+  screenX: number,
+  screenY: number,
+): { point: Vec3; normal: Vec3; u: number; v: number } | null {
+  const pickResult = scene.pick(screenX, screenY);
+  if (!pickResult?.hit || !pickResult.pickedPoint) return null;
 
-  if (intersects.length === 0) return null;
+  const point = pickResult.pickedPoint;
+  const normal = pickResult.getNormal(true) || new Vector3(0, 0, 1);
+  const uv = pickResult.getTextureCoordinates();
 
-  const intersection = intersects[0];
-  const point = intersection.point.clone();
-  const normal =
-    intersection.face?.normal.clone().applyNormalMatrix(mesh.normalMatrix) ||
-    new THREE.Vector3(0, 0, 1);
-  const uv = intersection.uv || new THREE.Vector2(0.5, 0.5);
-
-  return { point, normal, uv };
+  return {
+    point: { x: point.x, y: point.y, z: point.z },
+    normal: { x: normal.x, y: normal.y, z: normal.z },
+    u: uv?.x ?? 0.5,
+    v: uv?.y ?? 0.5,
+  };
 }
 
 /**
- * Extract all meshes from a scene
+ * Extract all meshes from a container
  */
-export function extractMeshes(object: THREE.Object3D): Array<{
-  mesh: THREE.Mesh;
+export function extractMeshes(meshes: AbstractMesh[]): Array<{
+  mesh: AbstractMesh;
   id: string;
   name: string;
-  geometry: THREE.BufferGeometry;
 }> {
-  const meshes: Array<{
-    mesh: THREE.Mesh;
-    id: string;
-    name: string;
-    geometry: THREE.BufferGeometry;
-  }> = [];
-
-  object.traverse((child) => {
-    if (child instanceof THREE.Mesh) {
-      meshes.push({
-        mesh: child,
-        id: child.uuid,
-        name: child.name || `Mesh_${meshes.length + 1}`,
-        geometry: child.geometry,
-      });
-    }
-  });
-
-  return meshes;
+  return meshes
+    .filter((m) => m instanceof Mesh)
+    .map((m, i) => ({
+      mesh: m,
+      id: m.uniqueId.toString(),
+      name: m.name || `Mesh_${i + 1}`,
+    }));
 }
 
 /**
  * Clone material to avoid shared references
  */
-export function cloneMaterial(material: THREE.Material): THREE.Material {
-  const cloned = material.clone();
-
-  // Ensure textures are not shared
-  if ("map" in cloned && cloned.map) {
-    // Keep reference but mark as needing update
-    cloned.map = cloned.map;
-  }
-
-  return cloned;
+export function cloneMaterial(mesh: AbstractMesh, scene: Scene): void {
+  if (!mesh.material) return;
+  mesh.material = mesh.material.clone(mesh.material.name + "_clone");
 }
 
 /**
  * Calculate mesh bounding sphere for camera framing
  */
-export function calculateBoundingSphere(mesh: THREE.Mesh): THREE.Sphere {
-  mesh.geometry.computeBoundingSphere();
-  const sphere = mesh.geometry.boundingSphere?.clone();
-  return sphere || new THREE.Sphere(new THREE.Vector3(), 1);
+export function calculateBoundingSphere(mesh: AbstractMesh): {
+  center: Vec3;
+  radius: number;
+} {
+  const bi = mesh.getBoundingInfo();
+  const sphere = bi.boundingSphere;
+  return {
+    center: {
+      x: sphere.centerWorld.x,
+      y: sphere.centerWorld.y,
+      z: sphere.centerWorld.z,
+    },
+    radius: sphere.radiusWorld,
+  };
 }
 
 /**
- * Optimize geometry for performance
- */
-export function optimizeGeometry(geometry: THREE.BufferGeometry): void {
-  // Remove duplicate vertices
-  geometry.toNonIndexed();
-
-  // Merge vertices
-  geometry.deleteAttribute("normal");
-  geometry.computeVertexNormals();
-
-  // Compute tangents for normal mapping if needed
-  if (geometry.attributes.uv) {
-    // Tangent computation would happen here if needed
-  }
-}
-
-/**
- * Convert screen coordinates to 3D world coordinates
- */
-export function screenToWorld(
-  mouse: { x: number; y: number },
-  camera: THREE.Camera,
-  plane: THREE.Plane,
-): THREE.Vector3 {
-  const raycaster = new THREE.Raycaster();
-  const target = new THREE.Vector3();
-
-  raycaster.setFromCamera(new THREE.Vector2(mouse.x, mouse.y), camera);
-  raycaster.ray.intersectPlane(plane, target);
-
-  return target;
-}
-
-/**
- * Apply post-processing effects
- */
-export function applyPostProcessing(scene: THREE.Scene): void {
-  // This would integrate with actual post-processing libraries
-  // Examples: SSAO, bloom, tone mapping, etc.
-}
-
-/**
- * Export mesh to various formats
+ * Export mesh – placeholder returning an empty Blob for now.
  */
 export async function exportMesh(
-  mesh: THREE.Mesh,
-  format: "glb" | "gltf" | "obj" | "fbx" = "glb",
+  _mesh: AbstractMesh,
+  _format: "glb" | "gltf" | "obj" | "fbx" = "glb",
 ): Promise<Blob> {
-  // This would integrate with actual export libraries
-  // For now, return a placeholder blob
-  return new Promise((resolve) => {
-    resolve(new Blob([], { type: "application/octet-stream" }));
-  });
+  return new Blob([], { type: "application/octet-stream" });
 }
 
 /**
- * Create shadow map for quality rendering
+ * Setup shadows on the scene's first directional light.
+ * (Babylon configures shadows via ShadowGenerator, which is set up in BabylonViewer.)
  */
-export function setupShadows(renderer: THREE.WebGLRenderer): void {
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = true;
-}
-
-/**
- * Generate environment map
- */
-export function createEnvironmentMap(): THREE.CubeTexture | null {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d");
-
-  if (!ctx) return null;
-
-  // Create gradient environment
-  const gradient = ctx.createLinearGradient(0, 0, 512, 512);
-  gradient.addColorStop(0, "#87CEEB"); // Sky blue
-  gradient.addColorStop(1, "#E0F6FF"); // Light blue
-
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 512, 512);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  return texture as unknown as THREE.CubeTexture;
+export function setupShadows(_scene: Scene): void {
+  // No-op: shadow setup is handled inside BabylonViewer.
 }
