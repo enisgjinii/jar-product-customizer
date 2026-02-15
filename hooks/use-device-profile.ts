@@ -11,9 +11,6 @@ export function useDeviceProfile() {
     detectDeviceRenderProfile(),
   );
   const [deviceTier] = useState(() => initialRenderProfileRef.current.tier);
-  const [modelPreloadCount, setModelPreloadCount] = useState(
-    () => initialRenderProfileRef.current.preloadCount,
-  );
   const [enableBvh, setEnableBvh] = useState(
     () => initialRenderProfileRef.current.enableBvh,
   );
@@ -57,7 +54,6 @@ export function useDeviceProfile() {
     console.info(
       `[Device] Tier: ${profile.tier} | DPR: ${profile.mainDpr} | Texture: ${profile.textureSize} | Shadows: ${profile.enableShadows}`,
     );
-    setModelPreloadCount(profile.preloadCount);
     setEnableBvh(profile.enableBvh);
     setEnableShadows(profile.enableShadows);
     setRenderDpr(profile.mainDpr);
@@ -105,7 +101,6 @@ export function useDeviceProfile() {
 
   return {
     deviceTier,
-    modelPreloadCount,
     enableBvh,
     enableShadows,
     renderDpr,

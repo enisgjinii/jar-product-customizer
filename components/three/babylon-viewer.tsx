@@ -174,6 +174,17 @@ function getMeshColorHex(mesh: AbstractMesh): string | undefined {
   return undefined;
 }
 
+function isPbrMaterialDisposed(mat: PBRMaterial | null | undefined): boolean {
+  if (!mat) return true;
+  const candidate = mat as unknown as {
+    isDisposed?: boolean | (() => boolean);
+  };
+  if (typeof candidate.isDisposed === "function") {
+    return candidate.isDisposed();
+  }
+  return Boolean(candidate.isDisposed);
+}
+
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
@@ -192,6 +203,8 @@ export const BabylonViewer = memo(
       const capShellMeshRef = useRef<Mesh | null>(null);
       const labelTextureRef = useRef<DynamicTexture | null>(null);
       const capTextureRef = useRef<DynamicTexture | null>(null);
+      const shellMaterialRef = useRef<PBRMaterial | null>(null);
+      const capShellMaterialRef = useRef<PBRMaterial | null>(null);
       const shadowGenRef = useRef<ShadowGenerator | null>(null);
 
       // Keep latest props in refs to avoid re-creating the scene
@@ -230,7 +243,17 @@ export const BabylonViewer = memo(
           adaptToDeviceRatio: true,
         });
         if (p.dpr) {
-          engine.setHardwareScalingLevel(1 / p.dpr);
+          const maxDprByTier =
+            p.deviceTier === "ultra-low"
+              ? 0.65
+              : p.deviceTier === "low"
+                ? 0.9
+                : p.deviceTier === "mid"
+                  ? 1.1
+                  : 1.25;
+          const maxRoleDpr = p.viewerRole === "pip" ? 0.9 : maxDprByTier;
+          const safeDpr = Math.max(0.45, Math.min(p.dpr, maxRoleDpr));
+          engine.setHardwareScalingLevel(1 / safeDpr);
         }
         engineRef.current = engine;
 
@@ -247,6 +270,7 @@ export const BabylonViewer = memo(
         scene.autoClear = true;
         scene.autoClearDepthAndStencil = true;
         scene.blockMaterialDirtyMechanism = false;
+        scene.skipPointerMovePicking = true;
         sceneRef.current = scene;
 
         // ---- Camera ----
@@ -334,8 +358,23 @@ export const BabylonViewer = memo(
         rootNodeRef.current = rootNode;
 
         // ---- Render loop ----
+        const targetFps =
+          p.viewerRole === "pip"
+            ? 24
+            : p.deviceTier === "ultra-low"
+              ? 24
+              : p.deviceTier === "low"
+                ? 30
+                : 60;
+        const frameBudgetMs = 1000 / targetFps;
+        let lastRenderTime = 0;
+
         engine.runRenderLoop(() => {
           if (scene && !scene.isDisposed) {
+            const now = performance.now();
+            if (now - lastRenderTime < frameBudgetMs) return;
+            if (document.hidden) return;
+            lastRenderTime = now;
             scene.render();
           }
         });
@@ -370,6 +409,14 @@ export const BabylonViewer = memo(
           capShellMeshRef.current = null;
           labelTextureRef.current = null;
           capTextureRef.current = null;
+          if (shellMaterialRef.current) {
+            shellMaterialRef.current.dispose();
+            shellMaterialRef.current = null;
+          }
+          if (capShellMaterialRef.current) {
+            capShellMaterialRef.current.dispose();
+            capShellMaterialRef.current = null;
+          }
           shadowGenRef.current = null;
           loadedMeshesRef.current = [];
         };
@@ -388,14 +435,8 @@ export const BabylonViewer = memo(
         prevModelUrlRef.current = props.modelUrl;
 
         // ── Thorough cleanup ───────────────────────────────────────────
-        // Dispose the shell / cap overlays
-        if (shellMeshRef.current && !shellMeshRef.current.isDisposed()) {
-          shellMeshRef.current.dispose(false, true);
-        }
+        // Clear overlay refs
         shellMeshRef.current = null;
-        if (capShellMeshRef.current && !capShellMeshRef.current.isDisposed()) {
-          capShellMeshRef.current.dispose(false, true);
-        }
         capShellMeshRef.current = null;
         if (labelTextureRef.current) {
           labelTextureRef.current.dispose();
@@ -405,12 +446,25 @@ export const BabylonViewer = memo(
           capTextureRef.current.dispose();
           capTextureRef.current = null;
         }
+        if (shellMaterialRef.current) {
+          shellMaterialRef.current.dispose();
+          shellMaterialRef.current = null;
+        }
+        if (capShellMaterialRef.current) {
+          capShellMaterialRef.current.dispose();
+          capShellMaterialRef.current = null;
+        }
 
-        // Dispose all children of rootNode (meshes, transform nodes, etc.)
-        const children = [...rootNode.getChildren(undefined, false)];
-        children.forEach((child) => {
-          child.dispose(false, true);
-        });
+        // Nuclear cleanup: dispose ALL meshes in the scene.
+        // This catches the GLTF __root__ TransformNode and any orphans
+        // that aren't children of rootNode.
+        for (const m of [...scene.meshes]) {
+          if (!m.isDisposed()) m.dispose(false, true);
+        }
+        // Also dispose all transform nodes except our rootNode
+        for (const tn of [...scene.transformNodes]) {
+          if (tn !== rootNode && !tn.isDisposed()) tn.dispose(false, true);
+        }
         loadedMeshesRef.current = [];
 
         // Reset rootNode transform
@@ -431,12 +485,18 @@ export const BabylonViewer = memo(
 
             const allMeshes = result.meshes;
 
-            // ── Parent only the top-level root(s) to rootNode ──────────
-            // ImportMeshAsync returns meshes[0] as __root__, with children
-            // already parented to it.  We only reparent the __root__ so
-            // the hierarchy stays intact and we don't duplicate anything.
-            allMeshes.forEach((m) => {
-              if (!m.parent) m.parent = rootNode;
+            // ── Parent ALL top-level nodes to rootNode ─────────────────
+            // The GLTF loader creates a __root__ TransformNode that holds
+            // all child meshes.  It appears in result.transformNodes, NOT
+            // result.meshes.  We must parent it (and any other orphan
+            // nodes) to rootNode so our scaling/centering takes effect
+            // and cleanup can find them later.
+            const allNodes: Array<AbstractMesh | TransformNode> = [
+              ...allMeshes,
+              ...(result.transformNodes ?? []),
+            ];
+            allNodes.forEach((n) => {
+              if (!n.parent) n.parent = rootNode;
             });
 
             // Keep track of all loaded meshes for later disposal
@@ -470,30 +530,43 @@ export const BabylonViewer = memo(
             }
 
             const originalSize = max.subtract(min);
-            const maxDim = Math.max(
-              originalSize.x,
-              originalSize.y,
-              originalSize.z,
-            );
-
-            // ── Normalise: fit into a 2-unit cube centred at origin ────
-            const targetSize = 2;
-            const scaleFactor = maxDim > 0 ? targetSize / maxDim : 1;
             const center = min.add(max).scale(0.5);
 
-            // Apply centering FIRST (translate so center = origin), then
-            // scale uniformly.  Because rootNode.position is applied in
-            // parent space (world) and scaling acts on local axes, we
-            // need:  worldPos = rootPos + rootScale * localChildPos
-            // We want the center of the bbox to map to origin (0,0,0):
-            //   0 = rootPos + scaleFactor * center
-            //   rootPos = -scaleFactor * center = center.scale(-scaleFactor)
-            rootNode.scaling = new Vector3(
-              scaleFactor,
-              scaleFactor,
-              scaleFactor,
-            );
-            rootNode.position = center.scale(-scaleFactor);
+            // Center model at world origin; keep native scale to avoid
+            // precision and framing artifacts from double-normalization.
+            rootNode.scaling = Vector3.One();
+            rootNode.position = center.scale(-1);
+
+            // Recompute world matrices and bounds after centering
+            rootNode.computeWorldMatrix(true);
+            allMeshes.forEach((m) => m.computeWorldMatrix(true));
+
+            let centeredMin = new Vector3(Infinity, Infinity, Infinity);
+            let centeredMax = new Vector3(-Infinity, -Infinity, -Infinity);
+            let hasCenteredBounds = false;
+
+            allMeshes.forEach((m) => {
+              if (!(m instanceof Mesh)) return;
+              if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+              const bi = m.getBoundingInfo();
+              if (!bi) return;
+              centeredMin = Vector3.Minimize(
+                centeredMin,
+                bi.boundingBox.minimumWorld,
+              );
+              centeredMax = Vector3.Maximize(
+                centeredMax,
+                bi.boundingBox.maximumWorld,
+              );
+              hasCenteredBounds = true;
+            });
+
+            if (!hasCenteredBounds) {
+              centeredMin = new Vector3(-1, -1, -1);
+              centeredMax = new Vector3(1, 1, 1);
+            }
+
+            const centeredSize = centeredMax.subtract(centeredMin);
 
             // ── Collect mesh info, detect cap & target ─────────────────
             const meshInfos: MeshInfo[] = [];
@@ -612,16 +685,45 @@ export const BabylonViewer = memo(
             const camera = cameraRef.current;
             if (camera) {
               camera.setTarget(Vector3.Zero());
-              // Use Babylon's built-in zoomOn for proper auto-framing
-              const visibleMeshes = allMeshes.filter(
-                (m) =>
-                  m instanceof Mesh && m.isVisible && m.getTotalVertices() > 0,
-              ) as Mesh[];
-              if (visibleMeshes.length > 0) {
-                camera.zoomOn(visibleMeshes, 1.2);
-              } else {
-                camera.radius = 5;
-              }
+              const halfX = Math.max(centeredSize.x * 0.5, 0.001);
+              const halfY = Math.max(centeredSize.y * 0.5, 0.001);
+              const halfZ = Math.max(centeredSize.z * 0.5, 0.001);
+
+              const engine = engineRef.current;
+              const renderWidth = engine?.getRenderWidth() ?? 1;
+              const renderHeight = engine?.getRenderHeight() ?? 1;
+              const aspect = Math.max(
+                renderWidth / Math.max(renderHeight, 1),
+                0.001,
+              );
+
+              const fovY = Math.max(camera.fov, 0.01);
+              const tanHalfFovY = Math.tan(fovY * 0.5);
+              const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
+              const tanHalfFovX = Math.tan(Math.max(fovX * 0.5, 0.01));
+
+              const distanceForHeight = halfY / Math.max(tanHalfFovY, 0.001);
+              const distanceForWidth = halfX / Math.max(tanHalfFovX, 0.001);
+
+              const boundingSphereRadius = centeredSize.length() * 0.5;
+              const minHalfFov = Math.max(Math.min(fovX, fovY) * 0.5, 0.01);
+              const distanceForSphere =
+                boundingSphereRadius / Math.max(Math.sin(minHalfFov), 0.001);
+
+              const fittedRadius =
+                Math.max(
+                  distanceForHeight,
+                  distanceForWidth,
+                  distanceForSphere,
+                  halfZ * 1.35,
+                ) * 1.15;
+
+              camera.radius = Math.max(fittedRadius, 1.2);
+              camera.lowerRadiusLimit = Math.max(camera.radius * 0.35, 0.35);
+              camera.upperRadiusLimit = Math.max(
+                camera.radius * 4,
+                camera.radius + 10,
+              );
               // Ensure nice default angle
               camera.alpha = Math.PI / 4;
               camera.beta = Math.PI / 3;
@@ -758,20 +860,25 @@ export const BabylonViewer = memo(
           }
 
           if (shell) {
-            const shellMat = new PBRMaterial("shellMat", scene);
+            let shellMat = shellMaterialRef.current;
+            if (isPbrMaterialDisposed(shellMat)) {
+              shellMat = new PBRMaterial("shellMat", scene);
+              shellMat.useAlphaFromAlbedoTexture = true;
+              shellMat.transparencyMode = PBRMaterial.MATERIAL_ALPHABLEND;
+              shellMat.roughness = DEFAULT_LABEL_FINISH_MATERIAL.roughness;
+              shellMat.metallic = DEFAULT_LABEL_FINISH_MATERIAL.metalness;
+              shellMat.clearCoat.isEnabled = true;
+              shellMat.clearCoat.intensity =
+                DEFAULT_LABEL_FINISH_MATERIAL.clearcoat;
+              shellMat.clearCoat.roughness =
+                DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness;
+              shellMat.backFaceCulling = false;
+              shellMat.zOffset = -1;
+              shellMaterialRef.current = shellMat;
+            }
+
             shellMat.albedoTexture = tex;
             shellMat.albedoTexture.hasAlpha = true;
-            shellMat.useAlphaFromAlbedoTexture = true;
-            shellMat.transparencyMode = PBRMaterial.MATERIAL_ALPHABLEND;
-            shellMat.roughness = DEFAULT_LABEL_FINISH_MATERIAL.roughness;
-            shellMat.metallic = DEFAULT_LABEL_FINISH_MATERIAL.metalness;
-            shellMat.clearCoat.isEnabled = true;
-            shellMat.clearCoat.intensity =
-              DEFAULT_LABEL_FINISH_MATERIAL.clearcoat;
-            shellMat.clearCoat.roughness =
-              DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness;
-            shellMat.backFaceCulling = false;
-            shellMat.zOffset = -1;
             shell.material = shellMat;
           }
         },
@@ -843,15 +950,20 @@ export const BabylonViewer = memo(
           }
 
           if (shell) {
-            const capMat = new PBRMaterial("capShellMat", scene);
+            let capMat = capShellMaterialRef.current;
+            if (isPbrMaterialDisposed(capMat)) {
+              capMat = new PBRMaterial("capShellMat", scene);
+              capMat.useAlphaFromAlbedoTexture = true;
+              capMat.transparencyMode = PBRMaterial.MATERIAL_ALPHABLEND;
+              capMat.roughness = 0.4;
+              capMat.metallic = 0;
+              capMat.backFaceCulling = false;
+              capMat.zOffset = -1;
+              capShellMaterialRef.current = capMat;
+            }
+
             capMat.albedoTexture = tex;
             capMat.albedoTexture.hasAlpha = true;
-            capMat.useAlphaFromAlbedoTexture = true;
-            capMat.transparencyMode = PBRMaterial.MATERIAL_ALPHABLEND;
-            capMat.roughness = 0.4;
-            capMat.metallic = 0;
-            capMat.backFaceCulling = false;
-            capMat.zOffset = -1;
             shell.material = capMat;
           }
         },
