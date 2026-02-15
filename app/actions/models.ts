@@ -4,6 +4,7 @@ import modelsData from "@/lib/models-data.json";
 
 export type ModelCategory = {
   name: string;
+  displayName: string;
   models: {
     name: string;
     path: string;

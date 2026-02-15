@@ -22,8 +22,11 @@
   - UI components use `"use client"` (e.g. `components/product-customizer.tsx`, `components/texture-editor.tsx`).
   - Server Actions use `"use server"` and live in `app/actions/*`.
 - 3D model loading:
-  - `app/actions/models.ts` reads from `public/DRAM Download Dec 27 2025/` (note spaces) and returns public URLs like `/DRAM Download Dec 27 2025/<category>/<file>.glb`.
-  - The customizer loads models with `useGLTF()` and configures Draco via `DRACOLoader` (see `components/product-customizer.tsx`).
+  - 631 Draco-compressed GLB models in `public/models/<category>/` (47 categories, 201 MB total).
+  - `scripts/generate-models-json.js` scans `public/models/` and generates `lib/models-data.json` (run at build time).
+  - `app/actions/models.ts` returns the static JSON manifest. URLs are like `/models/13 DRAM GLB/Aqua Blue.glb`.
+  - `hooks/use-model-categories.ts` handles fetching, filtering, grouping, and preloading.
+  - The customizer loads models with `useGLTF()` and configures Draco via `DRACOLoader` (decoder at `public/draco/`).
 - Decal/layer system:
   - 2D “design layers” are stored as `{id,type,content,x,y,rotation,scale,…}` and rendered in Konva (`components/texture-editor.tsx`).
   - The 3D scene consumes the generated canvas as a `THREE.CanvasTexture` and applies it to a target mesh (“DecalShell” pattern exists in `components/product-customizer.tsx`).
@@ -45,4 +48,4 @@
 
 - `next.config.mjs` sets `reactStrictMode: false` (to avoid double-mount behavior in 3D) and `typescript.ignoreBuildErrors: true`.
   - Don’t rely on `next build` to catch type errors; keep TypeScript changes conservative and check editor diagnostics.
-- Asset caching headers are configured for `/assets/3d/*.(glb|gltf)`; most current models are served from `/DRAM Download Dec 27 2025/...`.
+- Asset caching headers are configured for `/assets/3d/*.(glb|gltf)`; models are served from `/models/...`.
