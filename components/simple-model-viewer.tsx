@@ -8,6 +8,8 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
+import { Material } from "@babylonjs/core/Materials/material";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -16,6 +18,16 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
+import {
+  Bot,
+  Box,
+  Layers,
+  MoreHorizontal,
+  Search,
+  Video,
+  Wallpaper,
+  Wand2,
+} from "lucide-react";
 
 import { cachedDeviceProfile } from "@/lib/device-profile";
 import modelsData from "@/lib/models-data.json";
@@ -180,6 +192,10 @@ function normalizeModelScale(
 
 export default function SimpleModelViewer() {
   const categories = useMemo(() => modelsData as ModelCategory[], []);
+  const totalModelCount = useMemo(
+    () => categories.reduce((sum, category) => sum + category.models.length, 0),
+    [categories],
+  );
 
   const [categoryName, setCategoryName] = useState(categories[0]?.name ?? "");
   const selectedCategory = useMemo(
@@ -193,6 +209,7 @@ export default function SimpleModelViewer() {
   const [selectedPath, setSelectedPath] = useState(
     selectedCategory?.models[0]?.path ?? "",
   );
+  const [searchQuery, setSearchQuery] = useState("");
   useEffect(() => {
     if (!selectedCategory) return;
     const alreadyValid = selectedCategory.models.some(
@@ -210,6 +227,13 @@ export default function SimpleModelViewer() {
       null,
     [selectedCategory, selectedPath],
   );
+
+  const filteredModels = useMemo(() => {
+    const models = selectedCategory?.models ?? [];
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return models;
+    return models.filter((model) => model.name.toLowerCase().includes(query));
+  }, [searchQuery, selectedCategory]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
@@ -270,7 +294,7 @@ export default function SimpleModelViewer() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const antialias = deviceTier === "high";
+    const antialias = deviceTier === "high" || deviceTier === "mid";
     const engine = new Engine(
       canvas,
       antialias,
@@ -286,15 +310,15 @@ export default function SimpleModelViewer() {
 
     const dprCapByTier: Record<typeof deviceTier, number> = {
       "ultra-low": 0.62,
-      low: 0.74,
-      mid: 0.92,
-      high: 1.0,
+      low: 0.82,
+      mid: 1.0,
+      high: 1.25,
     };
     const minDprByTier: Record<typeof deviceTier, number> = {
       "ultra-low": 0.42,
-      low: 0.5,
-      mid: 0.62,
-      high: 0.7,
+      low: 0.56,
+      mid: 0.72,
+      high: 0.85,
     };
     const deviceDpr =
       typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
@@ -306,11 +330,16 @@ export default function SimpleModelViewer() {
       liveDprRef.current = next;
       engine.setHardwareScalingLevel(1 / Math.max(0.4, next));
     };
-    applyDpr(Math.max(minDpr, maxDpr * 0.75));
+    applyDpr(Math.max(minDpr, maxDpr * 0.9));
 
     const scene = new Scene(engine);
     scene.clearColor = new Color4(0.97, 0.98, 0.99, 1);
     scene.skipPointerMovePicking = true;
+    scene.imageProcessingConfiguration.toneMappingEnabled = true;
+    scene.imageProcessingConfiguration.toneMappingType =
+      ImageProcessingConfiguration.TONEMAPPING_ACES;
+    scene.imageProcessingConfiguration.exposure = 1.06;
+    scene.imageProcessingConfiguration.contrast = 1.08;
     sceneRef.current = scene;
 
     const camera = new ArcRotateCamera(
@@ -330,17 +359,37 @@ export default function SimpleModelViewer() {
     camera.attachControl(canvas, true);
     cameraRef.current = camera;
 
+    scene.ambientColor = new Color3(0.2, 0.22, 0.26);
+
     const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0), scene);
-    hemi.intensity = 0.95;
-    hemi.groundColor = new Color3(0.22, 0.24, 0.28);
+    hemi.intensity = 0.72;
+    hemi.diffuse = new Color3(1, 1, 1);
+    hemi.specular = new Color3(0.6, 0.64, 0.7);
+    hemi.groundColor = new Color3(0.3, 0.32, 0.36);
 
     const keyLight = new DirectionalLight(
       "key",
-      new Vector3(-0.6, -1, -0.4),
+      new Vector3(-0.55, -1, -0.35),
       scene,
     );
-    keyLight.position = new Vector3(4, 7, 4);
-    keyLight.intensity = 0.45;
+    keyLight.position = new Vector3(5, 8, 5);
+    keyLight.intensity = 0.68;
+
+    const fillLight = new DirectionalLight(
+      "fill",
+      new Vector3(0.65, -0.75, 0.25),
+      scene,
+    );
+    fillLight.position = new Vector3(-4, 4, -2);
+    fillLight.intensity = 0.32;
+
+    const rimLight = new DirectionalLight(
+      "rim",
+      new Vector3(0.2, -0.5, 1),
+      scene,
+    );
+    rimLight.position = new Vector3(-2, 3, -6);
+    rimLight.intensity = 0.22;
 
     const root = new TransformNode("model-root", scene);
     rootRef.current = root;
@@ -525,6 +574,9 @@ export default function SimpleModelViewer() {
     const engine = engineRef.current;
     if (!scene || !root || !camera || !engine || !selectedModel) return;
 
+    const preserveSourceMaterials =
+      deviceTier === "high" || deviceTier === "mid";
+
     const loadToken = modelLoadTokenRef.current + 1;
     modelLoadTokenRef.current = loadToken;
 
@@ -570,19 +622,8 @@ export default function SimpleModelViewer() {
         }
 
         const simplifiedMaterialCache = new Map<string, StandardMaterial>();
-        const visibleMeshes: Mesh[] = [];
-
-        for (const abstractMesh of result.meshes) {
-          if (!(abstractMesh instanceof Mesh)) continue;
-          if (abstractMesh.getTotalVertices() === 0) continue;
-
-          if (isLikelyHelperMesh(abstractMesh.name ?? "")) {
-            abstractMesh.isVisible = false;
-            abstractMesh.isPickable = false;
-            continue;
-          }
-
-          const { color, alpha } = getSimpleMaterialBase(abstractMesh);
+        const ensureSimplifiedMaterial = (mesh: Mesh) => {
+          const { color, alpha } = getSimpleMaterialBase(mesh);
           const materialKey = `${color.toHexString()}|${alpha.toFixed(3)}`;
           let sharedMaterial = simplifiedMaterialCache.get(materialKey);
           if (!sharedMaterial) {
@@ -598,15 +639,43 @@ export default function SimpleModelViewer() {
             sharedMaterial.freeze();
             simplifiedMaterialCache.set(materialKey, sharedMaterial);
           }
+          mesh.material = sharedMaterial;
+        };
+        const visibleMeshes: Mesh[] = [];
 
-          abstractMesh.material = sharedMaterial;
+        for (const abstractMesh of result.meshes) {
+          if (!(abstractMesh instanceof Mesh)) continue;
+          if (abstractMesh.getTotalVertices() === 0) continue;
+
+          if (isLikelyHelperMesh(abstractMesh.name ?? "")) {
+            abstractMesh.isVisible = false;
+            abstractMesh.isPickable = false;
+            continue;
+          }
+
+          if (preserveSourceMaterials) {
+            const sourceMaterial = abstractMesh.material;
+            if (sourceMaterial instanceof Material) {
+              sourceMaterial.backFaceCulling = false;
+            }
+          } else {
+            ensureSimplifiedMaterial(abstractMesh);
+          }
+
           abstractMesh.isPickable = false;
           abstractMesh.receiveShadows = false;
           abstractMesh.alwaysSelectAsActiveMesh = true;
           visibleMeshes.push(abstractMesh);
         }
 
-        const bounds = computeBounds(visibleMeshes);
+        let bounds = computeBounds(visibleMeshes);
+        if (!bounds && preserveSourceMaterials) {
+          for (const mesh of visibleMeshes) {
+            ensureSimplifiedMaterial(mesh);
+          }
+          bounds = computeBounds(visibleMeshes);
+        }
+
         if (bounds) {
           const normalizedBounds = normalizeModelScale(
             root,
@@ -627,7 +696,9 @@ export default function SimpleModelViewer() {
           mesh.computeWorldMatrix(true);
           mesh.freezeWorldMatrix();
         }
-        scene.freezeMaterials();
+        if (!preserveSourceMaterials) {
+          scene.freezeMaterials();
+        }
       })
       .catch((error: unknown) => {
         if (loadToken !== modelLoadTokenRef.current) return;
@@ -678,41 +749,124 @@ export default function SimpleModelViewer() {
             position: "absolute",
             top: 14,
             left: 14,
-            width: "min(92vw, 360px)",
+            width: 74,
+            padding: "10px 8px",
+            borderRadius: 16,
+            border: "1px solid rgba(15,23,42,0.1)",
+            background: "rgba(255,255,255,0.92)",
+            boxShadow: "0 8px 20px rgba(15,23,42,0.1)",
+            backdropFilter: "blur(6px)",
+            display: "grid",
+            gap: 8,
+            zIndex: 4,
+          }}
+        >
+          {[
+            { id: "edit", label: "Edit", icon: Wand2 },
+            { id: "models", label: "Models", icon: Box, active: true },
+            { id: "layout", label: "Layout", icon: Layers },
+            { id: "background", label: "AI Background", icon: Wallpaper },
+            { id: "videos", label: "Videos", icon: Video },
+            { id: "more", label: "More", icon: MoreHorizontal },
+            { id: "ai", label: "AI Design", icon: Bot },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                style={{
+                  border: "none",
+                  borderRadius: 12,
+                  padding: "8px 4px",
+                  background: item.active ? "#0f172a" : "transparent",
+                  color: item.active ? "#fff" : "#475569",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexDirection: "column",
+                  gap: 5,
+                  cursor: "default",
+                }}
+              >
+                <Icon size={17} />
+                <span
+                  style={{
+                    fontSize: 10,
+                    lineHeight: 1,
+                    textAlign: "center",
+                    maxWidth: 62,
+                  }}
+                >
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </aside>
+
+        <aside
+          style={{
+            position: "absolute",
+            top: 14,
+            left: 96,
+            width: "min(92vw, 260px)",
+            maxHeight: "calc(100svh - 28px)",
             padding: 12,
-            borderRadius: 12,
+            borderRadius: 16,
             border: "1px solid rgba(15,23,42,0.12)",
             background: "rgba(255,255,255,0.92)",
             boxShadow: "0 8px 24px rgba(15,23,42,0.08)",
             backdropFilter: "blur(6px)",
             display: "grid",
             gap: 10,
+            overflow: "auto",
+            zIndex: 4,
           }}
         >
-          <strong style={{ fontSize: 14, lineHeight: 1.2 }}>
-            Jar 3D Viewer
+          <strong style={{ fontSize: 28, lineHeight: 1.1, fontWeight: 700 }}>
+            Models
           </strong>
+          <div>
+            <div style={{ fontSize: 30, fontWeight: 600, lineHeight: 1.15 }}>
+              Select 3D Model
+            </div>
+            <div style={{ fontSize: 22, color: "#64748b", marginTop: 4 }}>
+              {categories.length} categories · {totalModelCount} models
+            </div>
+          </div>
+
+          <div style={{ position: "relative" }}>
+            <Search
+              size={14}
+              style={{
+                position: "absolute",
+                left: 10,
+                top: "50%",
+                transform: "translateY(-50%)",
+                color: "#64748b",
+              }}
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search models..."
+              style={{
+                width: "100%",
+                border: "1px solid rgba(15,23,42,0.14)",
+                borderRadius: 10,
+                padding: "9px 10px 9px 30px",
+                background: "#fff",
+                fontSize: 13,
+                outline: "none",
+              }}
+            />
+          </div>
+
           <select
             value={selectedCategory?.name ?? ""}
             onChange={(event) => setCategoryName(event.target.value)}
-            style={{
-              border: "1px solid rgba(15,23,42,0.2)",
-              borderRadius: 8,
-              padding: "8px 10px",
-              background: "#fff",
-              minWidth: 170,
-              fontSize: 13,
-            }}
-          >
-            {categories.map((category) => (
-              <option key={category.name} value={category.name}>
-                {category.displayName}
-              </option>
-            ))}
-          </select>
-          <select
-            value={selectedModel?.path ?? ""}
-            onChange={(event) => setSelectedPath(event.target.value)}
             style={{
               border: "1px solid rgba(15,23,42,0.2)",
               borderRadius: 8,
@@ -722,12 +876,62 @@ export default function SimpleModelViewer() {
               fontSize: 13,
             }}
           >
-            {selectedCategory?.models.map((model) => (
-              <option key={model.path} value={model.path}>
-                {model.name}
+            {categories.map((category) => (
+              <option key={category.name} value={category.name}>
+                {category.displayName}
               </option>
             ))}
           </select>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+              gap: 8,
+            }}
+          >
+            {filteredModels.slice(0, 30).map((model) => {
+              const active = selectedModel?.path === model.path;
+              return (
+                <button
+                  key={model.path}
+                  type="button"
+                  onClick={() => setSelectedPath(model.path)}
+                  style={{
+                    border: active
+                      ? "1px solid rgba(15,23,42,0.4)"
+                      : "1px solid rgba(15,23,42,0.12)",
+                    borderRadius: 12,
+                    background: active ? "rgba(15,23,42,0.06)" : "#fff",
+                    minHeight: 70,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexDirection: "column",
+                    gap: 4,
+                    padding: 6,
+                    cursor: "pointer",
+                  }}
+                >
+                  <Box size={14} color={active ? "#0f172a" : "#64748b"} />
+                  <span
+                    style={{
+                      fontSize: 10,
+                      lineHeight: 1.15,
+                      textAlign: "center",
+                      color: active ? "#0f172a" : "#334155",
+                      display: "-webkit-box",
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: "vertical",
+                      overflow: "hidden",
+                    }}
+                  >
+                    {model.name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </aside>
 
         {isLoading ? (
