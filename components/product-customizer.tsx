@@ -124,6 +124,11 @@ import { getContrastTextColor, toast } from "@/lib/texture-utils";
 
 import { type BackgroundSettings } from "./mockup-layout";
 
+const MAX_LAYER_IMAGE_DIMENSION = 2048;
+const MAX_CAP_IMAGE_DIMENSION = 1024;
+const MAX_SAVED_AI_IMAGES = 12;
+const MAX_SAVED_AI_IMAGE_DATA_URL_LENGTH = 1_800_000;
+
 export default function ProductCustomizer() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -158,6 +163,59 @@ export default function ProductCustomizer() {
   const [currentCategory, setCurrentCategory] = useState<string>("default");
   const [isUploading, setIsUploading] = useState(false);
   const [isAddingToCart, setIsAddingToCart] = useState(false);
+  const ownedModelObjectUrlsRef = useRef<Set<string>>(new Set());
+  const modelBlobCleanupTimeoutRef = useRef<number | null>(null);
+
+  const revokeBlobUrl = useCallback((url: string | null) => {
+    if (!url || !url.startsWith("blob:")) return;
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const releaseOwnedModelObjectUrls = useCallback(
+    (activeUrl?: string | null) => {
+      for (const url of ownedModelObjectUrlsRef.current) {
+        if (activeUrl && url === activeUrl) continue;
+        revokeBlobUrl(url);
+        ownedModelObjectUrlsRef.current.delete(url);
+      }
+    },
+    [revokeBlobUrl],
+  );
+
+  useEffect(() => {
+    if (modelBlobCleanupTimeoutRef.current !== null) {
+      window.clearTimeout(modelBlobCleanupTimeoutRef.current);
+      modelBlobCleanupTimeoutRef.current = null;
+    }
+
+    // Delay cleanup so transient model URL resets (retry flow) don't revoke
+    // the same blob URL before it's re-applied.
+    modelBlobCleanupTimeoutRef.current = window.setTimeout(() => {
+      releaseOwnedModelObjectUrls(modelUrl);
+      modelBlobCleanupTimeoutRef.current = null;
+    }, 1500);
+
+    return () => {
+      if (modelBlobCleanupTimeoutRef.current !== null) {
+        window.clearTimeout(modelBlobCleanupTimeoutRef.current);
+        modelBlobCleanupTimeoutRef.current = null;
+      }
+    };
+  }, [modelUrl, releaseOwnedModelObjectUrls]);
+
+  useEffect(() => {
+    return () => {
+      if (modelBlobCleanupTimeoutRef.current !== null) {
+        window.clearTimeout(modelBlobCleanupTimeoutRef.current);
+        modelBlobCleanupTimeoutRef.current = null;
+      }
+      releaseOwnedModelObjectUrls(null);
+    };
+  }, [releaseOwnedModelObjectUrls]);
 
   // ─── Custom hooks ─────────────────────────────────────────────────
   const {
@@ -579,6 +637,95 @@ export default function ProductCustomizer() {
     }
   }, []);
 
+  const loadImageFromSource = useCallback(
+    (src: string) =>
+      new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.decoding = "async";
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Failed to decode image."));
+        img.src = src;
+      }),
+    [],
+  );
+
+  const optimizeImageSource = useCallback(
+    async (
+      source: Blob | string,
+      options: { maxDimension?: number; quality?: number } = {},
+    ): Promise<string> => {
+      const { maxDimension = MAX_LAYER_IMAGE_DIMENSION, quality = 0.9 } =
+        options;
+
+      if (
+        typeof source === "string" &&
+        source.startsWith("data:") &&
+        source.length <= 220_000
+      ) {
+        return source;
+      }
+
+      const tempObjectUrl =
+        typeof source === "string" ? null : URL.createObjectURL(source);
+      const sourceUrl =
+        tempObjectUrl ?? (typeof source === "string" ? source : null);
+      if (!sourceUrl) {
+        throw new Error("Invalid image source.");
+      }
+
+      try {
+        const image = await loadImageFromSource(sourceUrl);
+        const sourceWidth = Math.max(1, image.naturalWidth || image.width || 1);
+        const sourceHeight = Math.max(
+          1,
+          image.naturalHeight || image.height || 1,
+        );
+
+        const dimensionCap = Math.max(256, Math.floor(maxDimension));
+        const scale = Math.min(
+          1,
+          dimensionCap / Math.max(sourceWidth, sourceHeight),
+        );
+        const targetWidth = Math.max(1, Math.round(sourceWidth * scale));
+        const targetHeight = Math.max(1, Math.round(sourceHeight * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext("2d", { alpha: true });
+        if (!ctx) {
+          throw new Error("Failed to initialize image processing canvas.");
+        }
+
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(image, 0, 0, targetWidth, targetHeight);
+
+        const webpDataUrl = canvas.toDataURL("image/webp", quality);
+        const pngDataUrl = canvas.toDataURL("image/png");
+        if (!webpDataUrl.startsWith("data:image/webp")) {
+          return pngDataUrl;
+        }
+        return webpDataUrl.length < pngDataUrl.length
+          ? webpDataUrl
+          : pngDataUrl;
+      } catch (error) {
+        if (typeof source === "string") {
+          return source;
+        }
+        throw error instanceof Error
+          ? error
+          : new Error("Failed to normalize image.");
+      } finally {
+        if (tempObjectUrl) {
+          revokeBlobUrl(tempObjectUrl);
+        }
+      }
+    },
+    [loadImageFromSource, revokeBlobUrl],
+  );
+
   const targetEffectiveColor = useMemo(() => {
     if (!targetMeshInfo?.id) return targetMeshInfo?.color;
     const override = meshColorOverrides[targetMeshInfo.id];
@@ -761,41 +908,49 @@ export default function ProductCustomizer() {
     return canvas;
   }, []);
 
-  const handleCapImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCapImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          const aspect = img.width / img.height;
-          const placement = getCapPlacement();
-          const baseW = aspect >= 1 ? 512 : 512 * aspect;
-          const baseH = aspect >= 1 ? 512 / aspect : 512;
-          const coverScale =
-            Math.min(placement.width / baseW, placement.height / baseH) * 0.95;
-          const scale = Math.max(0.6, Math.min(2.5, coverScale));
-          const newLayer: DesignLayer = {
-            id: crypto.randomUUID(),
-            type: "image",
-            content: event.target?.result as string,
-            x: placement.x,
-            y: placement.y,
-            rotation: 0,
-            scale,
-            imageAspect: aspect,
-            visible: true,
-          };
-          setCapShowWatermarkOverlay(false);
-          setCapLayers((prev) => [...prev, newLayer]);
-          setSelectedCapLayerId(newLayer.id);
-        };
-        img.src = event.target?.result as string;
-      };
-      reader.readAsDataURL(file);
+    if (!file) {
+      e.target.value = "";
+      return;
     }
-    // Reset so the same file can be re-selected
-    e.target.value = "";
+
+    try {
+      const source = await optimizeImageSource(file, {
+        maxDimension: MAX_CAP_IMAGE_DIMENSION,
+        quality: 0.9,
+      });
+      const img = await loadImageFromSource(source);
+      const aspect = img.width / Math.max(1, img.height);
+      const placement = getCapPlacement();
+      const baseW = aspect >= 1 ? 512 : 512 * aspect;
+      const baseH = aspect >= 1 ? 512 / aspect : 512;
+      const coverScale =
+        Math.min(placement.width / baseW, placement.height / baseH) * 0.95;
+      const scale = Math.max(0.6, Math.min(2.5, coverScale));
+      const newLayer: DesignLayer = {
+        id: crypto.randomUUID(),
+        type: "image",
+        content: source,
+        x: placement.x,
+        y: placement.y,
+        rotation: 0,
+        scale,
+        imageAspect: aspect,
+        visible: true,
+      };
+      setCapShowWatermarkOverlay(false);
+      setCapLayers((prev) => [...prev, newLayer]);
+      setSelectedCapLayerId(newLayer.id);
+    } catch (error) {
+      console.error("[Uploads] Cap image upload failed:", error);
+      toast.error("Could not process the cap image.");
+    } finally {
+      // Reset so the same file can be re-selected
+      e.target.value = "";
+    }
   };
 
   const handleCapTargetFound = useCallback(
@@ -1098,7 +1253,7 @@ export default function ProductCustomizer() {
 
     // Fetch models on mount
     fetchModels();
-  }, [router, searchParams]);
+  }, [fetchModels, router, searchParams]);
 
   // Network Status Listeners
   useEffect(() => {
@@ -1802,57 +1957,70 @@ export default function ProductCustomizer() {
     [selectedLayerId],
   );
 
-  const addImageLayer = (url: string) => {
-    const id = Math.random().toString(36).substr(2, 9);
-    const uvW = uvBounds
-      ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
-      : TEXTURE_SIZE;
-    const uvH = uvBounds
-      ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
-      : TEXTURE_SIZE;
-    // Always center at canvas center
-    const centerX = defaultLayerCenter.x;
-    const centerY = defaultLayerCenter.y;
-    const initialScale = Math.max(0.5, Math.min(4, defaultImageScale));
-    const newLayer: DesignLayer = {
-      id,
-      type: "image",
-      content: url,
-      x: centerX,
-      y: centerY,
-      scale: initialScale,
-      rotation: 0,
-      imageAspect: 1,
-    };
-    setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
-    setSelectedLayerId(id);
-    setStepIndex(0);
-    setIsDielineEditorOpen(true);
+  const addImageLayer = useCallback(
+    (url: string) => {
+      const id = Math.random().toString(36).substr(2, 9);
+      const uvW = uvBounds
+        ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
+        : TEXTURE_SIZE;
+      const uvH = uvBounds
+        ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
+        : TEXTURE_SIZE;
+      // Always center at canvas center
+      const centerX = defaultLayerCenter.x;
+      const centerY = defaultLayerCenter.y;
+      const initialScale = Math.max(0.5, Math.min(4, defaultImageScale));
+      const newLayer: DesignLayer = {
+        id,
+        type: "image",
+        content: url,
+        x: centerX,
+        y: centerY,
+        scale: initialScale,
+        rotation: 0,
+        imageAspect: 1,
+      };
+      setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
+      setSelectedLayerId(id);
+      setStepIndex(0);
+      setIsDielineEditorOpen(true);
 
-    const img = new Image();
-    img.onload = () => {
-      const aspect = img.width / Math.max(1, img.height);
-      const baseW = aspect >= 1 ? IMAGE_BASE_SIZE : IMAGE_BASE_SIZE * aspect;
-      const baseH = aspect >= 1 ? IMAGE_BASE_SIZE / aspect : IMAGE_BASE_SIZE;
-      // Scale to fit nicely in the available area (50-70% of UV bounds or canvas)
-      const targetFit = 0.6;
-      const fitScaleW = (uvW * targetFit) / baseW;
-      const fitScaleH = (uvH * targetFit) / baseH;
-      const scale = Math.max(0.3, Math.min(3, Math.min(fitScaleW, fitScaleH)));
-      setLayers((prev) =>
-        prev.map((layer) =>
-          layer.id === id
-            ? clampLayerPosition({
-                ...layer,
-                imageAspect: aspect,
-                scale,
-              })
-            : layer,
-        ),
-      );
-    };
-    img.src = url;
-  };
+      const img = new Image();
+      img.onload = () => {
+        const aspect = img.width / Math.max(1, img.height);
+        const baseW = aspect >= 1 ? IMAGE_BASE_SIZE : IMAGE_BASE_SIZE * aspect;
+        const baseH = aspect >= 1 ? IMAGE_BASE_SIZE / aspect : IMAGE_BASE_SIZE;
+        // Scale to fit nicely in the available area (50-70% of UV bounds or canvas)
+        const targetFit = 0.6;
+        const fitScaleW = (uvW * targetFit) / baseW;
+        const fitScaleH = (uvH * targetFit) / baseH;
+        const scale = Math.max(
+          0.3,
+          Math.min(3, Math.min(fitScaleW, fitScaleH)),
+        );
+        setLayers((prev) =>
+          prev.map((layer) =>
+            layer.id === id
+              ? clampLayerPosition({
+                  ...layer,
+                  imageAspect: aspect,
+                  scale,
+                })
+              : layer,
+          ),
+        );
+      };
+      img.src = url;
+    },
+    [
+      IMAGE_BASE_SIZE,
+      TEXTURE_SIZE,
+      clampLayerPosition,
+      defaultImageScale,
+      defaultLayerCenter,
+      uvBounds,
+    ],
+  );
 
   const handleRotateLayer = (layerId: string) => {
     const layer = layers.find((l) => l.id === layerId);
@@ -1910,21 +2078,26 @@ export default function ProductCustomizer() {
     [uvBounds, TEXTURE_SIZE, IMAGE_BASE_SIZE, clampLayerPosition],
   );
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file) {
+      e.target.value = "";
+      return;
+    }
 
-    // Use a data URL so the image reliably renders in Konva and survives session restore.
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : null;
-      if (!result) return;
-      addImageLayer(result);
-    };
-    reader.readAsDataURL(file);
-
-    // Reset so the same file can be re-selected
-    e.target.value = "";
+    try {
+      const source = await optimizeImageSource(file, {
+        maxDimension: MAX_LAYER_IMAGE_DIMENSION,
+        quality: 0.9,
+      });
+      addImageLayer(source);
+    } catch (error) {
+      console.error("[Uploads] File upload failed:", error);
+      toast.error("Could not process the uploaded image.");
+    } finally {
+      // Reset so the same file can be re-selected
+      e.target.value = "";
+    }
   };
 
   const handleAddImageFromUrl = useCallback(async () => {
@@ -1936,17 +2109,11 @@ export default function ProductCustomizer() {
       const response = await fetch(value);
       if (!response.ok) throw new Error("Could not fetch image URL.");
       const blob = await response.blob();
-      const asDataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = reader.result;
-          if (typeof result === "string") resolve(result);
-          else reject(new Error("Invalid file reader result"));
-        };
-        reader.onerror = () => reject(new Error("Failed to read image"));
-        reader.readAsDataURL(blob);
+      const normalized = await optimizeImageSource(blob, {
+        maxDimension: MAX_LAYER_IMAGE_DIMENSION,
+        quality: 0.9,
       });
-      addImageLayer(asDataUrl);
+      addImageLayer(normalized);
       setUploadUrlInput("");
       toast.success("Image imported from URL.");
     } catch (error) {
@@ -1955,7 +2122,7 @@ export default function ProductCustomizer() {
     } finally {
       setIsAddingUploadUrl(false);
     }
-  }, [addImageLayer, uploadUrlInput]);
+  }, [addImageLayer, optimizeImageSource, uploadUrlInput]);
 
   const handlePasteImageFromClipboard = useCallback(async () => {
     if (!navigator.clipboard?.read) {
@@ -1969,17 +2136,11 @@ export default function ProductCustomizer() {
         const imageType = item.types.find((type) => type.startsWith("image/"));
         if (!imageType) continue;
         const blob = await item.getType(imageType);
-        const asDataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const result = reader.result;
-            if (typeof result === "string") resolve(result);
-            else reject(new Error("Invalid file reader result"));
-          };
-          reader.onerror = () => reject(new Error("Failed to read image"));
-          reader.readAsDataURL(blob);
+        const normalized = await optimizeImageSource(blob, {
+          maxDimension: MAX_LAYER_IMAGE_DIMENSION,
+          quality: 0.9,
         });
-        addImageLayer(asDataUrl);
+        addImageLayer(normalized);
         toast.success("Image pasted from clipboard.");
         return;
       }
@@ -1990,7 +2151,7 @@ export default function ProductCustomizer() {
         "Clipboard paste failed. Grant browser permission and retry.",
       );
     }
-  }, [addImageLayer]);
+  }, [addImageLayer, optimizeImageSource]);
 
   const clearUploadedImageLayers = useCallback(() => {
     setLayers((prev) => {
@@ -2039,19 +2200,27 @@ export default function ProductCustomizer() {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file) {
+      e.target.value = "";
+      return;
+    }
 
     if (!file.name.match(/\.(glb|gltf)$/i)) {
       toast.error("Invalid file type: Please upload a GLB or GLTF file");
+      e.target.value = "";
       return;
     }
 
     setIsUploading(true);
-    const url = URL.createObjectURL(file);
-    setModelUrl(url);
-    setIsUploading(false);
-
-    toast.success(`${file.name} loaded successfully!`);
+    try {
+      const url = URL.createObjectURL(file);
+      ownedModelObjectUrlsRef.current.add(url);
+      setModelUrl(url);
+      toast.success(`${file.name} loaded successfully!`);
+    } finally {
+      setIsUploading(false);
+      e.target.value = "";
+    }
   };
 
   const handleAddToCart = async () => {
@@ -2413,11 +2582,23 @@ export default function ProductCustomizer() {
     try {
       const stored = localStorage.getItem("ai_generated_images");
       if (stored) {
-        const images = JSON.parse(stored);
+        const images = JSON.parse(stored) as Array<{
+          id: string;
+          prompt: string;
+          imageData: string;
+          createdAt: number;
+          expiresAt: number;
+        }>;
         const now = Date.now();
-        const valid = images.filter(
-          (img: { expiresAt: number }) => img.expiresAt > now,
-        );
+        const valid = images
+          .filter(
+            (img) =>
+              img.expiresAt > now &&
+              typeof img.imageData === "string" &&
+              img.imageData.length > 0 &&
+              img.imageData.length <= MAX_SAVED_AI_IMAGE_DATA_URL_LENGTH,
+          )
+          .slice(0, MAX_SAVED_AI_IMAGES);
         if (valid.length !== images.length) {
           localStorage.setItem("ai_generated_images", JSON.stringify(valid));
         }
@@ -2459,25 +2640,61 @@ export default function ProductCustomizer() {
     }
   };
 
-  const handleApplyAiImage = () => {
+  const handleApplyAiImage = async () => {
     if (!aiGeneratedImage) return;
-    addImageLayer(aiGeneratedImage);
-    toast.success("AI image applied to design!");
+    try {
+      const normalized = await optimizeImageSource(aiGeneratedImage, {
+        maxDimension: MAX_LAYER_IMAGE_DIMENSION,
+        quality: 0.9,
+      });
+      addImageLayer(normalized);
+      toast.success("AI image applied to design!");
+    } catch (error) {
+      console.error("[AI] Failed to apply generated image:", error);
+      toast.error("Could not apply generated image.");
+    }
   };
 
-  const handleSaveAiImage = () => {
+  const handleSaveAiImage = async () => {
     if (!aiGeneratedImage) return;
+
+    let optimizedImageData = aiGeneratedImage;
+    try {
+      optimizedImageData = await optimizeImageSource(aiGeneratedImage, {
+        maxDimension: MAX_LAYER_IMAGE_DIMENSION,
+        quality: 0.86,
+      });
+    } catch (error) {
+      console.warn(
+        "[AI] Saving original image because optimization failed:",
+        error,
+      );
+    }
+
+    if (optimizedImageData.length > MAX_SAVED_AI_IMAGE_DATA_URL_LENGTH) {
+      toast.error(
+        "Image is too large to save. Try generating a simpler design.",
+      );
+      return;
+    }
 
     const now = Date.now();
     const newImage = {
       id: `ai-${now}-${Math.random().toString(36).slice(2, 9)}`,
       prompt: aiPrompt,
-      imageData: aiGeneratedImage,
+      imageData: optimizedImageData,
       createdAt: now,
       expiresAt: now + 3 * 24 * 60 * 60 * 1000, // 3 days
     };
 
-    const updated = [newImage, ...savedAiImages].slice(0, 20);
+    const updated = [newImage, ...savedAiImages]
+      .filter(
+        (img) =>
+          typeof img.imageData === "string" &&
+          img.imageData.length > 0 &&
+          img.imageData.length <= MAX_SAVED_AI_IMAGE_DATA_URL_LENGTH,
+      )
+      .slice(0, MAX_SAVED_AI_IMAGES);
     localStorage.setItem("ai_generated_images", JSON.stringify(updated));
     setSavedAiImages(updated);
     toast.success("Image saved! Expires in 3 days.");

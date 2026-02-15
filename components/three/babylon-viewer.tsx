@@ -784,6 +784,7 @@ export const BabylonViewer = memo(
               mat.zOffset = -1;
               shellMatRef.current = mat;
             }
+            if (!mat) return;
             mat.albedoTexture = tex;
             mat.albedoTexture.hasAlpha = true;
             shell.material = mat;
@@ -882,6 +883,7 @@ export const BabylonViewer = memo(
               mat.zOffset = -1;
               capShellMatRef.current = mat;
             }
+            if (!mat) return;
             mat.albedoTexture = tex;
             mat.albedoTexture.hasAlpha = true;
             shell.material = mat;
