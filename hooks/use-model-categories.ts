@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { type ModelCategory, getModels } from "@/app/actions/models";
 import type { MeshInfo } from "@/types/customizer";
@@ -9,14 +9,12 @@ import {
   type GroupedCategories,
   groupCategories,
 } from "@/lib/model-categories";
-import { preloadWithRetry } from "@/lib/model-loading";
 
 interface UseModelCategoriesOptions {
   modelUrl: string;
   setModelUrl: (url: string) => void;
   setCurrentCategory: (cat: string) => void;
   deviceTier: string;
-  modelPreloadCount: number;
   scheduleIdleTask: (task: () => void, timeout?: number) => () => void;
   shopifyTitle: string | null;
   shopifyHandle: string | null;
@@ -27,7 +25,6 @@ export function useModelCategories({
   setModelUrl,
   setCurrentCategory,
   deviceTier,
-  modelPreloadCount,
   scheduleIdleTask,
   shopifyTitle,
   shopifyHandle,
@@ -35,7 +32,6 @@ export function useModelCategories({
   const [modelCategories, setModelCategories] = useState<ModelCategory[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [modelCategoryFilter, setModelCategoryFilter] = useState("13 DRAM GLB");
-  const preloadedModelUrlsRef = useRef<Set<string>>(new Set());
 
   const filteredCategories = useMemo(() => {
     if (!searchQuery.trim()) return modelCategories;
@@ -127,69 +123,6 @@ export function useModelCategories({
     shopifyHandle,
     setModelUrl,
     setCurrentCategory,
-  ]);
-
-  // Preload models in current category
-  useEffect(() => {
-    if (displayModels.length === 0) return;
-    if (modelPreloadCount <= 0) return;
-    if (deviceTier === "ultra-low") return;
-    const modelsToPreload = displayModels.slice(0, modelPreloadCount);
-    let cancelled = false;
-    const cancelIdle = scheduleIdleTask(
-      () => {
-        if (cancelled) return;
-        modelsToPreload.forEach((model) => {
-          if (preloadedModelUrlsRef.current.has(model.path)) return;
-          preloadedModelUrlsRef.current.add(model.path);
-          preloadWithRetry(model.path);
-        });
-      },
-      deviceTier === "low" ? 2600 : 1200,
-    );
-
-    return () => {
-      cancelled = true;
-      cancelIdle();
-    };
-  }, [displayModels, modelPreloadCount, deviceTier, scheduleIdleTask]);
-
-  // Smart prefetch adjacent models
-  useEffect(() => {
-    if (deviceTier === "ultra-low" || deviceTier === "low") return;
-    const currentIndex = displayModels.findIndex((m) => m.path === modelUrl);
-    if (currentIndex === -1) return;
-
-    const radius = modelPreloadCount <= 2 ? 1 : 2;
-    const adjacentIndices = Array.from({ length: radius }, (_, i) => [
-      currentIndex - (i + 1),
-      currentIndex + (i + 1),
-    ])
-      .flat()
-      .filter((i) => i >= 0 && i < displayModels.length);
-
-    let cancelled = false;
-    const cancelIdle = scheduleIdleTask(() => {
-      if (cancelled) return;
-      adjacentIndices.forEach((index) => {
-        const model = displayModels[index];
-        if (!model) return;
-        if (preloadedModelUrlsRef.current.has(model.path)) return;
-        preloadedModelUrlsRef.current.add(model.path);
-        preloadWithRetry(model.path);
-      });
-    }, 1800);
-
-    return () => {
-      cancelled = true;
-      cancelIdle();
-    };
-  }, [
-    modelUrl,
-    displayModels,
-    modelPreloadCount,
-    deviceTier,
-    scheduleIdleTask,
   ]);
 
   return {

@@ -136,16 +136,16 @@ async function loadWithRetry(
   } as LoadError;
 }
 
-export function preloadBabylonModel(
-  scene: Scene,
-  url: string,
-  options: LoadOptions = {},
-): void {
-  if (!loadingPromises.has(url)) {
-    loadBabylonModel(scene, url, options).catch((error) => {
+export function preloadBabylonModel(url: string): Promise<void> {
+  if (loadingPromises.has(url)) {
+    return loadingPromises.get(url)!.then(() => {});
+  }
+  // Warm the browser HTTP cache with a simple fetch — no Scene needed
+  return fetch(url, { mode: "cors", credentials: "omit" })
+    .then(() => {})
+    .catch((error) => {
       console.warn(`[ModelLoader] Failed to preload ${url}:`, error);
     });
-  }
 }
 
 export function isModelLoading(url: string): boolean {

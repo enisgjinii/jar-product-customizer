@@ -381,42 +381,93 @@ export const BabylonViewer = memo(
       useEffect(() => {
         const scene = sceneRef.current;
         const rootNode = rootNodeRef.current;
-        if (!scene || !rootNode || !props.modelUrl) return;
+        if (!scene || scene.isDisposed || !rootNode || !props.modelUrl) return;
 
-        // Skip if already loaded
+        // Skip if same model already loaded
         if (prevModelUrlRef.current === props.modelUrl) return;
         prevModelUrlRef.current = props.modelUrl;
 
-        // Dispose previous meshes
-        loadedMeshesRef.current.forEach((m) => m.dispose());
-        loadedMeshesRef.current = [];
+        // ── Thorough cleanup ───────────────────────────────────────────
+        // Dispose the shell / cap overlays
+        if (shellMeshRef.current && !shellMeshRef.current.isDisposed()) {
+          shellMeshRef.current.dispose(false, true);
+        }
         shellMeshRef.current = null;
+        if (capShellMeshRef.current && !capShellMeshRef.current.isDisposed()) {
+          capShellMeshRef.current.dispose(false, true);
+        }
         capShellMeshRef.current = null;
+        if (labelTextureRef.current) {
+          labelTextureRef.current.dispose();
+          labelTextureRef.current = null;
+        }
+        if (capTextureRef.current) {
+          capTextureRef.current.dispose();
+          capTextureRef.current = null;
+        }
 
+        // Dispose all children of rootNode (meshes, transform nodes, etc.)
+        const children = [...rootNode.getChildren(undefined, false)];
+        children.forEach((child) => {
+          child.dispose(false, true);
+        });
+        loadedMeshesRef.current = [];
+
+        // Reset rootNode transform
+        rootNode.position = Vector3.Zero();
+        rootNode.scaling = Vector3.One();
+        rootNode.rotation = Vector3.Zero();
+
+        // ── Load new model ─────────────────────────────────────────────
         const lastSlash = props.modelUrl.lastIndexOf("/");
         const rootUrl = props.modelUrl.substring(0, lastSlash + 1);
         const fileName = props.modelUrl.substring(lastSlash + 1);
 
+        let cancelled = false;
+
         SceneLoader.ImportMeshAsync("", rootUrl, fileName, scene)
           .then((result) => {
-            const meshes = result.meshes;
-            loadedMeshesRef.current = meshes;
+            if (cancelled || scene.isDisposed) return;
 
-            // Parent all to root
-            meshes.forEach((m) => {
+            const allMeshes = result.meshes;
+
+            // ── Parent only the top-level root(s) to rootNode ──────────
+            // ImportMeshAsync returns meshes[0] as __root__, with children
+            // already parented to it.  We only reparent the __root__ so
+            // the hierarchy stays intact and we don't duplicate anything.
+            allMeshes.forEach((m) => {
               if (!m.parent) m.parent = rootNode;
             });
 
-            // Compute bounding box and normalize
+            // Keep track of all loaded meshes for later disposal
+            loadedMeshesRef.current = allMeshes;
+
+            // ── Compute world-space bounding box ───────────────────────
+            rootNode.computeWorldMatrix(true);
+            allMeshes.forEach((m) => m.computeWorldMatrix(true));
+
             let min = new Vector3(Infinity, Infinity, Infinity);
             let max = new Vector3(-Infinity, -Infinity, -Infinity);
-            meshes.forEach((m) => {
-              if (m instanceof Mesh && m.getBoundingInfo()) {
-                const bi = m.getBoundingInfo();
-                min = Vector3.Minimize(min, bi.boundingBox.minimumWorld);
-                max = Vector3.Maximize(max, bi.boundingBox.maximumWorld);
-              }
+            let hasValidBounds = false;
+
+            allMeshes.forEach((m) => {
+              if (!(m instanceof Mesh)) return;
+              if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+              m.refreshBoundingInfo({
+                applySkeleton: false,
+                applyMorph: false,
+              });
+              const bi = m.getBoundingInfo();
+              if (!bi) return;
+              min = Vector3.Minimize(min, bi.boundingBox.minimumWorld);
+              max = Vector3.Maximize(max, bi.boundingBox.maximumWorld);
+              hasValidBounds = true;
             });
+
+            if (!hasValidBounds) {
+              min = new Vector3(-1, -1, -1);
+              max = new Vector3(1, 1, 1);
+            }
 
             const originalSize = max.subtract(min);
             const maxDim = Math.max(
@@ -424,46 +475,58 @@ export const BabylonViewer = memo(
               originalSize.y,
               originalSize.z,
             );
+
+            // ── Normalise: fit into a 2-unit cube centred at origin ────
             const targetSize = 2;
-            const scale = maxDim > 0 ? targetSize / maxDim : 1;
+            const scaleFactor = maxDim > 0 ? targetSize / maxDim : 1;
             const center = min.add(max).scale(0.5);
 
-            rootNode.scaling = new Vector3(scale, scale, scale);
-            rootNode.position = center.scale(-scale);
+            // Apply centering FIRST (translate so center = origin), then
+            // scale uniformly.  Because rootNode.position is applied in
+            // parent space (world) and scaling acts on local axes, we
+            // need:  worldPos = rootPos + rootScale * localChildPos
+            // We want the center of the bbox to map to origin (0,0,0):
+            //   0 = rootPos + scaleFactor * center
+            //   rootPos = -scaleFactor * center = center.scale(-scaleFactor)
+            rootNode.scaling = new Vector3(
+              scaleFactor,
+              scaleFactor,
+              scaleFactor,
+            );
+            rootNode.position = center.scale(-scaleFactor);
 
-            // Collect mesh infos
+            // ── Collect mesh info, detect cap & target ─────────────────
             const meshInfos: MeshInfo[] = [];
             let meshCounter = 1;
-            let targetMesh: AbstractMesh | null = null;
-            let capMesh: AbstractMesh | null = null;
+            let targetMesh = null as AbstractMesh | null;
+            let capMesh = null as AbstractMesh | null;
             let maxVolume = 0;
 
-            meshes.forEach((mesh) => {
+            allMeshes.forEach((mesh) => {
               if (!(mesh instanceof Mesh)) return;
+              if (!mesh.getTotalVertices || mesh.getTotalVertices() === 0)
+                return;
+
               const name = mesh.name?.trim() || `Mesh ${meshCounter}`;
               meshInfos.push({ id: mesh.uniqueId.toString(), name });
               meshCounter++;
 
               // Cap detection
               if (isCapMeshName(mesh.name)) {
-                if (props.disableCap) {
-                  mesh.isVisible = false;
-                }
+                if (props.disableCap) mesh.isVisible = false;
                 if (!capMesh) capMesh = mesh;
                 return;
               }
 
-              // Target mesh detection (for label)
+              // Target mesh detection (for label area)
               const bi = mesh.getBoundingInfo();
               if (bi) {
-                const size = bi.boundingBox.maximumWorld.subtract(
+                const sz = bi.boundingBox.maximumWorld.subtract(
                   bi.boundingBox.minimumWorld,
                 );
-                const vol = size.x * size.y * size.z;
-
+                const vol = Math.abs(sz.x * sz.y * sz.z);
                 const meshName = mesh.name?.toLowerCase() ?? "";
 
-                // Check for explicit print area
                 if (
                   props.printAreaMeshName &&
                   meshName === props.printAreaMeshName.toLowerCase()
@@ -481,25 +544,24 @@ export const BabylonViewer = memo(
                 }
 
                 if (vol > maxVolume) {
-                  if (!targetMesh) targetMesh = mesh;
                   maxVolume = vol;
+                  if (!targetMesh) targetMesh = mesh;
                 }
               }
 
-              // Add to shadow caster
+              // Shadow
               if (shadowGenRef.current) {
                 shadowGenRef.current.addShadowCaster(mesh);
               }
               mesh.receiveShadows = true;
             });
 
-            // Notify parent
+            // ── Notify parent ──────────────────────────────────────────
             propsRef.current.onMeshesReady?.(meshInfos);
             propsRef.current.onCapPresenceChange?.(
               props.disableCap ? false : Boolean(capMesh),
             );
 
-            // Report cap target
             if (capMesh && !props.disableCap) {
               const capBi = (capMesh as Mesh).getBoundingInfo();
               const capSize = capBi
@@ -522,7 +584,6 @@ export const BabylonViewer = memo(
               });
             }
 
-            // Report target dims
             if (targetMesh) {
               const tBi = (targetMesh as Mesh).getBoundingInfo();
               const tSize = tBi
@@ -547,24 +608,33 @@ export const BabylonViewer = memo(
               });
             }
 
-            // Fit camera to model
+            // ── Auto-frame camera ──────────────────────────────────────
             const camera = cameraRef.current;
             if (camera) {
               camera.setTarget(Vector3.Zero());
-              camera.radius = maxDim * scale * 2.5;
+              // Use Babylon's built-in zoomOn for proper auto-framing
+              const visibleMeshes = allMeshes.filter(
+                (m) =>
+                  m instanceof Mesh && m.isVisible && m.getTotalVertices() > 0,
+              ) as Mesh[];
+              if (visibleMeshes.length > 0) {
+                camera.zoomOn(visibleMeshes, 1.2);
+              } else {
+                camera.radius = 5;
+              }
+              // Ensure nice default angle
               camera.alpha = Math.PI / 4;
               camera.beta = Math.PI / 3;
             }
 
-            // Apply initial customization
+            // ── Apply initial customization ────────────────────────────
             applyCustomization(
-              meshes,
+              allMeshes,
               propsRef.current.customization,
               propsRef.current.meshColorOverrides,
               propsRef.current.globalMaterialOverride,
             );
 
-            // Apply label texture to target
             if (targetMesh && propsRef.current.textureCanvas) {
               applyLabelTexture(
                 targetMesh as Mesh,
@@ -573,7 +643,6 @@ export const BabylonViewer = memo(
               );
             }
 
-            // Apply cap texture
             if (
               capMesh &&
               !props.disableCap &&
@@ -587,12 +656,18 @@ export const BabylonViewer = memo(
             }
           })
           .catch((error) => {
+            if (cancelled) return;
             console.error("[BabylonViewer] Model load failed:", error);
             propsRef.current.onError?.(
               error instanceof Error ? error : new Error(String(error)),
             );
           });
-      }, [props.modelUrl, props.disableCap, props.printAreaMeshName]);
+
+        return () => {
+          cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [props.modelUrl]);
 
       /* ============================================================== */
       /*  APPLY CUSTOMIZATION (color, roughness, metalness)              */
@@ -847,10 +922,11 @@ export const BabylonViewer = memo(
       /* ============================================================== */
       useEffect(() => {
         const camera = cameraRef.current;
-        if (!camera || !props.cameraViewAction) return;
+        const action = props.cameraViewAction;
+        if (!camera || !action) return;
 
-        if (props.cameraViewAction.kind === "saved") {
-          const pose = props.cameraViewAction.pose;
+        if (action.kind === "saved") {
+          const pose = action.pose;
           const pos = new Vector3(...pose.position);
           const tgt = new Vector3(...pose.target);
           camera.setTarget(tgt);
@@ -858,9 +934,7 @@ export const BabylonViewer = memo(
           return;
         }
 
-        const preset = CAMERA_VIEW_PRESETS.find(
-          (e) => e.id === props.cameraViewAction!.preset,
-        );
+        const preset = CAMERA_VIEW_PRESETS.find((e) => e.id === action.preset);
         if (!preset) return;
 
         camera.alpha = preset.azimuth;

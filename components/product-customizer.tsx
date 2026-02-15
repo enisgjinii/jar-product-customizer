@@ -162,7 +162,6 @@ export default function ProductCustomizer() {
   // ─── Custom hooks ─────────────────────────────────────────────────
   const {
     deviceTier,
-    modelPreloadCount,
     enableBvh,
     enableShadows,
     renderDpr,
@@ -235,7 +234,6 @@ export default function ProductCustomizer() {
     setModelUrl,
     setCurrentCategory,
     deviceTier,
-    modelPreloadCount,
     scheduleIdleTask,
     shopifyTitle,
     shopifyHandle,
@@ -407,47 +405,18 @@ export default function ProductCustomizer() {
     color?: string;
   } | null>(null);
 
-  // Model loading state
+  // Model loading state — driven by BabylonViewer's onMeshesReady callback
   const [isModelLoading, setIsModelLoading] = useState(false);
-  const [modelLoadProgress, setModelLoadProgress] = useState(0);
-  const modelLoadTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Track model loading state
-  useEffect(() => {
-    setIsModelLoading(true);
-    setModelLoadProgress(0);
-
-    // Simulate progress while loading
-    const startTime = Date.now();
-    const progressInterval = setInterval(() => {
-      const elapsed = Date.now() - startTime;
-      // Logarithmic progress curve - fast start, slow finish
-      const progress = Math.min(90, Math.log10(elapsed / 100 + 1) * 40);
-      setModelLoadProgress(Math.round(progress));
-    }, 100);
-
-    // Set loading timeout
-    modelLoadTimeoutRef.current = setTimeout(() => {
-      setIsModelLoading(false);
-      setModelLoadProgress(100);
-    }, 10000);
-
-    return () => {
-      clearInterval(progressInterval);
-      if (modelLoadTimeoutRef.current) {
-        clearTimeout(modelLoadTimeoutRef.current);
-      }
-    };
-  }, [modelUrl]);
 
   // Mark loading complete when meshes are ready
-  const handleMeshesReadyWithLoading = useCallback((meshes: MeshInfo[]) => {
+  const handleMeshesReadyWithLoading = useCallback((_meshes: MeshInfo[]) => {
     setIsModelLoading(false);
-    setModelLoadProgress(100);
-    if (modelLoadTimeoutRef.current) {
-      clearTimeout(modelLoadTimeoutRef.current);
-    }
   }, []);
+
+  // When modelUrl changes, mark as loading until meshes arrive
+  useEffect(() => {
+    if (modelUrl) setIsModelLoading(true);
+  }, [modelUrl]);
 
   const [isGlobalMaterialOverrideActive, setIsGlobalMaterialOverrideActive] =
     useState(false);
@@ -5896,23 +5865,10 @@ export default function ProductCustomizer() {
             {isModelLoading && (
               <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-white/80 backdrop-blur-sm transition-opacity duration-300">
                 <div className="flex flex-col items-center gap-3">
-                  <div className="relative">
-                    <div className="h-12 w-12 animate-spin rounded-full border-4 border-gray-200 border-t-blue-500" />
-                  </div>
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="text-sm font-medium text-gray-700">
-                      Loading Model
-                    </span>
-                    <div className="h-1.5 w-32 overflow-hidden rounded-full bg-gray-200">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-blue-500 to-purple-500 transition-all duration-200"
-                        style={{ width: `${modelLoadProgress}%` }}
-                      />
-                    </div>
-                    <span className="text-xs text-gray-500">
-                      {modelLoadProgress}%
-                    </span>
-                  </div>
+                  <div className="h-10 w-10 animate-spin rounded-full border-4 border-gray-200 border-t-blue-500" />
+                  <span className="text-sm font-medium text-gray-600">
+                    Loading Model…
+                  </span>
                 </div>
               </div>
             )}
