@@ -150,6 +150,34 @@ function frameCamera(
   camera.maxZ = Math.max(120, distance * 20);
 }
 
+function normalizeModelScale(
+  root: TransformNode,
+  meshes: Mesh[],
+  bounds: ModelBounds,
+) {
+  const longestEdge = Math.max(
+    bounds.size.x,
+    bounds.size.y,
+    bounds.size.z,
+    0.001,
+  );
+  const targetLongestEdge = 2.4;
+  const minScale = 0.35;
+  const maxScale = 8;
+  const uniformScale = Math.max(
+    minScale,
+    Math.min(maxScale, targetLongestEdge / longestEdge),
+  );
+
+  root.scaling.setAll(uniformScale);
+  root.computeWorldMatrix(true);
+  for (const mesh of meshes) {
+    mesh.computeWorldMatrix(true);
+  }
+
+  return computeBounds(meshes) ?? bounds;
+}
+
 export default function SimpleModelViewer() {
   const categories = useMemo(() => modelsData as ModelCategory[], []);
 
@@ -566,7 +594,7 @@ export default function SimpleModelViewer() {
             sharedMaterial.alpha = alpha;
             sharedMaterial.specularColor = new Color3(0.04, 0.04, 0.04);
             sharedMaterial.emissiveColor = new Color3(0, 0, 0);
-            sharedMaterial.backFaceCulling = true;
+            sharedMaterial.backFaceCulling = false;
             sharedMaterial.freeze();
             simplifiedMaterialCache.set(materialKey, sharedMaterial);
           }
@@ -580,8 +608,18 @@ export default function SimpleModelViewer() {
 
         const bounds = computeBounds(visibleMeshes);
         if (bounds) {
-          root.position.copyFrom(bounds.center.scale(-1));
-          frameCamera(camera, engine, bounds);
+          const normalizedBounds = normalizeModelScale(
+            root,
+            visibleMeshes,
+            bounds,
+          );
+          root.position.copyFrom(normalizedBounds.center.scale(-1));
+          root.computeWorldMatrix(true);
+          for (const mesh of visibleMeshes) {
+            mesh.computeWorldMatrix(true);
+          }
+          const framedBounds = computeBounds(visibleMeshes) ?? normalizedBounds;
+          frameCamera(camera, engine, framedBounds);
         }
 
         root.computeWorldMatrix(true);
@@ -619,73 +657,78 @@ export default function SimpleModelViewer() {
     <main
       style={{
         minHeight: "100svh",
-        display: "flex",
-        flexDirection: "column",
         background: "#eef2f7",
         color: "#0f172a",
       }}
     >
-      <div
-        style={{
-          padding: "12px 14px",
-          borderBottom: "1px solid rgba(15,23,42,0.08)",
-          background: "rgba(255,255,255,0.9)",
-          display: "flex",
-          gap: 10,
-          alignItems: "center",
-          flexWrap: "wrap",
-        }}
-      >
-        <strong style={{ fontSize: 14 }}>Jar 3D Viewer</strong>
-        <select
-          value={selectedCategory?.name ?? ""}
-          onChange={(event) => setCategoryName(event.target.value)}
-          style={{
-            border: "1px solid rgba(15,23,42,0.2)",
-            borderRadius: 8,
-            padding: "8px 10px",
-            background: "#fff",
-            minWidth: 170,
-            fontSize: 13,
-          }}
-        >
-          {categories.map((category) => (
-            <option key={category.name} value={category.name}>
-              {category.displayName}
-            </option>
-          ))}
-        </select>
-        <select
-          value={selectedModel?.path ?? ""}
-          onChange={(event) => setSelectedPath(event.target.value)}
-          style={{
-            border: "1px solid rgba(15,23,42,0.2)",
-            borderRadius: 8,
-            padding: "8px 10px",
-            background: "#fff",
-            minWidth: 240,
-            maxWidth: "min(100%, 520px)",
-            fontSize: 13,
-          }}
-        >
-          {selectedCategory?.models.map((model) => (
-            <option key={model.path} value={model.path}>
-              {model.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <section style={{ position: "relative", flex: 1, minHeight: 0 }}>
+      <section style={{ position: "relative", minHeight: "100svh" }}>
         <canvas
           ref={canvasRef}
           style={{
             width: "100%",
             height: "100%",
+            minHeight: "100svh",
             display: "block",
             touchAction: "none",
           }}
         />
+
+        <aside
+          style={{
+            position: "absolute",
+            top: 14,
+            left: 14,
+            width: "min(92vw, 360px)",
+            padding: 12,
+            borderRadius: 12,
+            border: "1px solid rgba(15,23,42,0.12)",
+            background: "rgba(255,255,255,0.92)",
+            boxShadow: "0 8px 24px rgba(15,23,42,0.08)",
+            backdropFilter: "blur(6px)",
+            display: "grid",
+            gap: 10,
+          }}
+        >
+          <strong style={{ fontSize: 14, lineHeight: 1.2 }}>
+            Jar 3D Viewer
+          </strong>
+          <select
+            value={selectedCategory?.name ?? ""}
+            onChange={(event) => setCategoryName(event.target.value)}
+            style={{
+              border: "1px solid rgba(15,23,42,0.2)",
+              borderRadius: 8,
+              padding: "8px 10px",
+              background: "#fff",
+              minWidth: 170,
+              fontSize: 13,
+            }}
+          >
+            {categories.map((category) => (
+              <option key={category.name} value={category.name}>
+                {category.displayName}
+              </option>
+            ))}
+          </select>
+          <select
+            value={selectedModel?.path ?? ""}
+            onChange={(event) => setSelectedPath(event.target.value)}
+            style={{
+              border: "1px solid rgba(15,23,42,0.2)",
+              borderRadius: 8,
+              padding: "8px 10px",
+              background: "#fff",
+              width: "100%",
+              fontSize: 13,
+            }}
+          >
+            {selectedCategory?.models.map((model) => (
+              <option key={model.path} value={model.path}>
+                {model.name}
+              </option>
+            ))}
+          </select>
+        </aside>
 
         {isLoading ? (
           <div
@@ -729,7 +772,7 @@ export default function SimpleModelViewer() {
             style={{
               position: "absolute",
               top: 12,
-              left: 12,
+              right: 12,
               padding: "10px 12px",
               borderRadius: 10,
               background: "rgba(10,12,16,0.86)",
