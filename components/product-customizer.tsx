@@ -129,6 +129,25 @@ const MAX_CAP_IMAGE_DIMENSION = 1024;
 const MAX_SAVED_AI_IMAGES = 12;
 const MAX_SAVED_AI_IMAGE_DATA_URL_LENGTH = 1_800_000;
 
+interface PerfDebugStats {
+  uiFps: number | null;
+  engineFps: number | null;
+  cssWidth: number | null;
+  cssHeight: number | null;
+  bufferWidth: number | null;
+  bufferHeight: number | null;
+  meshes: number | null;
+  visibleMeshes: number | null;
+  materials: number | null;
+  textures: number | null;
+  heapUsedMb: number | null;
+  heapLimitMb: number | null;
+  hardwareConcurrency: number | null;
+  deviceMemoryGb: number | null;
+  networkType: string | null;
+  timestamp: number;
+}
+
 export default function ProductCustomizer() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -235,6 +254,143 @@ export default function ProductCustomizer() {
     getMainViewerCanvas,
     scheduleIdleTask,
   } = useDeviceProfile();
+  const mainViewerRef = useRef<BabylonViewerHandle | null>(null);
+  const [showPerfHud, setShowPerfHud] = useState(false);
+  const [debugClientInfo, setDebugClientInfo] = useState("Unavailable");
+  const [perfStats, setPerfStats] = useState<PerfDebugStats>({
+    uiFps: null,
+    engineFps: null,
+    cssWidth: null,
+    cssHeight: null,
+    bufferWidth: null,
+    bufferHeight: null,
+    meshes: null,
+    visibleMeshes: null,
+    materials: null,
+    textures: null,
+    heapUsedMb: null,
+    heapLimitMb: null,
+    hardwareConcurrency: null,
+    deviceMemoryGb: null,
+    networkType: null,
+    timestamp: Date.now(),
+  });
+
+  useEffect(() => {
+    const platform = navigator.platform || "unknown-platform";
+    const ua = navigator.userAgent || "unknown-user-agent";
+    setDebugClientInfo(`${platform} | ${ua}`);
+  }, []);
+
+  useEffect(() => {
+    const query = searchParams?.get("debugPerf");
+    const fromQuery = query === "1" || query?.toLowerCase() === "true";
+    const fromStorage =
+      typeof window !== "undefined" &&
+      window.localStorage.getItem("debugPerfHud") === "1";
+    const enabled = fromQuery || fromStorage;
+    setShowPerfHud(enabled);
+    if (fromQuery && typeof window !== "undefined") {
+      window.localStorage.setItem("debugPerfHud", "1");
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.shiftKey || event.key.toLowerCase() !== "d") return;
+      event.preventDefault();
+      setShowPerfHud((prev) => {
+        const next = !prev;
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem("debugPerfHud", next ? "1" : "0");
+        }
+        return next;
+      });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (!showPerfHud) return;
+
+    let rafId = 0;
+    let frameCount = 0;
+    let lastFpsAt = performance.now();
+
+    const updateUiFps = (now: number) => {
+      frameCount++;
+      const elapsed = now - lastFpsAt;
+      if (elapsed >= 500) {
+        const nextUiFps = Number(((frameCount * 1000) / elapsed).toFixed(1));
+        setPerfStats((prev) => ({
+          ...prev,
+          uiFps: nextUiFps,
+          timestamp: Date.now(),
+        }));
+        frameCount = 0;
+        lastFpsAt = now;
+      }
+      rafId = requestAnimationFrame(updateUiFps);
+    };
+    rafId = requestAnimationFrame(updateUiFps);
+
+    const sample = () => {
+      const viewer = mainViewerRef.current;
+      const canvas = viewer?.getCanvas() ?? getMainViewerCanvas();
+      const engine = viewer?.getEngine();
+      const scene = viewer?.getScene();
+      const perf = performance as Performance & {
+        memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number };
+      };
+      const nav = navigator as Navigator & {
+        deviceMemory?: number;
+        connection?: { effectiveType?: string };
+      };
+
+      const heapUsedMb = perf.memory
+        ? Number((perf.memory.usedJSHeapSize / (1024 * 1024)).toFixed(1))
+        : null;
+      const heapLimitMb = perf.memory
+        ? Number((perf.memory.jsHeapSizeLimit / (1024 * 1024)).toFixed(1))
+        : null;
+
+      const visibleMeshes = scene
+        ? scene.meshes.reduce(
+            (count, mesh) => (mesh.isVisible ? count + 1 : count),
+            0,
+          )
+        : null;
+
+      setPerfStats((prev) => ({
+        ...prev,
+        engineFps: engine ? Number(engine.getFps().toFixed(1)) : null,
+        cssWidth: canvas ? Math.round(canvas.clientWidth) : null,
+        cssHeight: canvas ? Math.round(canvas.clientHeight) : null,
+        bufferWidth: canvas ? canvas.width : null,
+        bufferHeight: canvas ? canvas.height : null,
+        meshes: scene?.meshes.length ?? null,
+        visibleMeshes,
+        materials: scene?.materials.length ?? null,
+        textures: scene?.textures.length ?? null,
+        heapUsedMb,
+        heapLimitMb,
+        hardwareConcurrency: navigator.hardwareConcurrency ?? null,
+        deviceMemoryGb:
+          typeof nav.deviceMemory === "number" ? nav.deviceMemory : null,
+        networkType: nav.connection?.effectiveType ?? null,
+        timestamp: Date.now(),
+      }));
+    };
+
+    sample();
+    const intervalId = window.setInterval(sample, 1000);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearInterval(intervalId);
+    };
+  }, [getMainViewerCanvas, showPerfHud]);
 
   const {
     isCameraDockOpen,
@@ -6027,6 +6183,7 @@ export default function ProductCustomizer() {
               }}
             >
               <BabylonViewer
+                ref={mainViewerRef}
                 className="absolute inset-0 h-full w-full"
                 modelUrl={modelUrl}
                 printAreaMeshName={activePrintAreaMeshName}
@@ -6086,6 +6243,55 @@ export default function ProductCustomizer() {
                   <span className="text-sm font-medium text-gray-600">
                     Loading Model…
                   </span>
+                </div>
+              </div>
+            )}
+
+            {showPerfHud && (
+              <div className="pointer-events-none absolute top-3 left-3 z-[70] max-w-[min(92vw,360px)] rounded-lg border border-black/15 bg-black/80 p-3 text-[11px] leading-tight text-white backdrop-blur-sm">
+                <div className="mb-1 font-semibold">
+                  Performance Debug (Shift + D to toggle)
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono">
+                  <span>UI FPS</span>
+                  <span>{perfStats.uiFps ?? "-"}</span>
+                  <span>Engine FPS</span>
+                  <span>{perfStats.engineFps ?? "-"}</span>
+                  <span>Device Tier</span>
+                  <span>{deviceTier}</span>
+                  <span>Render DPR</span>
+                  <span>{renderDpr.toFixed(2)}</span>
+                  <span>Canvas CSS</span>
+                  <span>
+                    {perfStats.cssWidth ?? "-"}x{perfStats.cssHeight ?? "-"}
+                  </span>
+                  <span>Canvas Buffer</span>
+                  <span>
+                    {perfStats.bufferWidth ?? "-"}x
+                    {perfStats.bufferHeight ?? "-"}
+                  </span>
+                  <span>Meshes</span>
+                  <span>
+                    {perfStats.visibleMeshes ?? "-"} / {perfStats.meshes ?? "-"}
+                  </span>
+                  <span>Materials</span>
+                  <span>{perfStats.materials ?? "-"}</span>
+                  <span>Textures</span>
+                  <span>{perfStats.textures ?? "-"}</span>
+                  <span>Heap MB</span>
+                  <span>
+                    {perfStats.heapUsedMb ?? "-"} /{" "}
+                    {perfStats.heapLimitMb ?? "-"}
+                  </span>
+                  <span>CPU Threads</span>
+                  <span>{perfStats.hardwareConcurrency ?? "-"}</span>
+                  <span>RAM (GB)</span>
+                  <span>{perfStats.deviceMemoryGb ?? "-"}</span>
+                  <span>Network</span>
+                  <span>{perfStats.networkType ?? "-"}</span>
+                </div>
+                <div className="mt-2 text-[10px] break-all text-white/70">
+                  {debugClientInfo}
                 </div>
               </div>
             )}
