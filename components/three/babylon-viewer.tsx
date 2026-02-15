@@ -178,6 +178,55 @@ function canvasHasVisiblePixels(canvas: HTMLCanvasElement): boolean {
   return false;
 }
 
+function colorSaturation(c: Color3): number {
+  const max = Math.max(c.r, c.g, c.b);
+  const min = Math.min(c.r, c.g, c.b);
+  if (max <= 0) return 0;
+  return (max - min) / max;
+}
+
+function isLikelyGuideMesh(mesh: Mesh): boolean {
+  const n = (mesh.name ?? "").toLowerCase();
+  const strongHint =
+    n.includes("label") ||
+    n.includes("print") ||
+    n.includes("decal") ||
+    n.includes("uv") ||
+    n.includes("guide") ||
+    n.includes("target") ||
+    n.includes("dieline");
+  const weakHint = n.includes("plane") || n.includes("cylinder");
+  if (!strongHint && !weakHint) return false;
+
+  const mat = mesh.material;
+  if (!mat) return false;
+
+  let alpha = 1;
+  let color: Color3 | null = null;
+  let hasOpacityTexture = false;
+
+  if (mat instanceof PBRMaterial) {
+    alpha = mat.alpha ?? 1;
+    color = mat.albedoColor ?? null;
+    hasOpacityTexture = Boolean(
+      mat.opacityTexture || mat.albedoTexture?.hasAlpha,
+    );
+  } else if (mat instanceof StandardMaterial) {
+    alpha = mat.alpha ?? 1;
+    color = mat.diffuseColor ?? null;
+    hasOpacityTexture = Boolean(
+      mat.opacityTexture || mat.diffuseTexture?.hasAlpha,
+    );
+  }
+
+  const semiTransparent = alpha < 0.82 || hasOpacityTexture;
+  const sat = color ? colorSaturation(color) : 0;
+  const vivid = sat > 0.42;
+
+  if (strongHint) return semiTransparent || vivid;
+  return semiTransparent && vivid;
+}
+
 const RENDER_BASE_MODEL_ONLY = true;
 
 /** Compute axis-aligned bounding box of real geometry meshes */
@@ -226,6 +275,7 @@ export const BabylonViewer = memo(
       const shellMatRef = useRef<PBRMaterial | null>(null);
       const capShellMatRef = useRef<PBRMaterial | null>(null);
       const shadowGenRef = useRef<ShadowGenerator | null>(null);
+      const canvasVisibleRef = useRef(true);
 
       // Latest props — avoids re-creating closures
       const propsRef = useRef(props);
@@ -250,7 +300,10 @@ export const BabylonViewer = memo(
         const p = propsRef.current;
 
         // --- Engine ---
-        const engine = new Engine(canvas, p.deviceTier !== "ultra-low", {
+        const antialias =
+          p.viewerRole !== "pip" &&
+          (p.deviceTier === "mid" || p.deviceTier === "high");
+        const engine = new Engine(canvas, antialias, {
           preserveDrawingBuffer: p.preserveDrawingBuffer ?? false,
           powerPreference:
             p.deviceTier === "ultra-low" || p.deviceTier === "low"
@@ -354,16 +407,22 @@ export const BabylonViewer = memo(
 
         // --- Render loop (fps capped by tier) ---
         const targetFps =
-          p.viewerRole === "pip" || p.deviceTier === "ultra-low"
-            ? 24
-            : p.deviceTier === "low"
-              ? 30
-              : 60;
+          p.viewerRole === "pip"
+            ? 18
+            : p.deviceTier === "ultra-low"
+              ? 20
+              : p.deviceTier === "low"
+                ? 26
+                : p.deviceTier === "mid"
+                  ? 40
+                  : 55;
         const frameBudget = 1000 / targetFps;
         let lastFrame = 0;
 
         engine.runRenderLoop(() => {
           if (!scene || scene.isDisposed) return;
+          if (!canvasVisibleRef.current) return;
+          if (canvas.clientWidth <= 1 || canvas.clientHeight <= 1) return;
           const now = performance.now();
           if (now - lastFrame < frameBudget) return;
           if (document.hidden) return;
@@ -377,12 +436,30 @@ export const BabylonViewer = memo(
         const ro = new ResizeObserver(() => engine.resize());
         if (canvas.parentElement) ro.observe(canvas.parentElement);
 
+        let io: IntersectionObserver | null = null;
+        if (typeof IntersectionObserver !== "undefined") {
+          io = new IntersectionObserver(
+            (entries) => {
+              const visible = entries.some(
+                (entry) =>
+                  entry.isIntersecting && entry.intersectionRatio > 0.01,
+              );
+              canvasVisibleRef.current = visible;
+            },
+            { threshold: [0, 0.01, 0.1] },
+          );
+          io.observe(canvas);
+        }
+
         // --- Context loss ---
-        canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
+        const onContextLost = (e: Event) => e.preventDefault();
+        canvas.addEventListener("webglcontextlost", onContextLost);
 
         // --- Cleanup ---
         return () => {
           window.removeEventListener("resize", onResize);
+          io?.disconnect();
+          canvas.removeEventListener("webglcontextlost", onContextLost);
           ro.disconnect();
           engine.stopRenderLoop();
           scene.dispose();
@@ -480,23 +557,13 @@ export const BabylonViewer = memo(
               if (!(mesh instanceof Mesh)) continue;
               const mat = mesh.material;
               if (!mat) continue;
-              mat.backFaceCulling = false;
               if (mat instanceof PBRMaterial) {
-                mat.twoSidedLighting = true;
                 mat.alpha = 1;
                 mat.transparencyMode = PBRMaterial.MATERIAL_OPAQUE;
               } else if (mat instanceof StandardMaterial) {
                 mat.alpha = 1;
               }
             }
-
-            // --- Compute bounds & center ---
-            rootNode.computeWorldMatrix(true);
-            allMeshes.forEach((m) => m.computeWorldMatrix(true));
-            const bounds = computeSceneBounds(allMeshes);
-
-            // Center at origin — native scale, no normalization
-            rootNode.position = bounds.center.scale(-1);
 
             // --- Classify meshes ---
             const meshInfos: MeshInfo[] = [];
@@ -509,6 +576,12 @@ export const BabylonViewer = memo(
               if (!(mesh instanceof Mesh)) continue;
               if (!mesh.getTotalVertices || mesh.getTotalVertices() === 0)
                 continue;
+
+              if (RENDER_BASE_MODEL_ONLY && isLikelyGuideMesh(mesh)) {
+                mesh.isVisible = false;
+                mesh.isPickable = false;
+                continue;
+              }
 
               meshInfos.push({
                 id: mesh.uniqueId.toString(),
@@ -551,10 +624,24 @@ export const BabylonViewer = memo(
               }
 
               // Shadows
-              if (shadowGenRef.current)
+              if (shadowGenRef.current) {
                 shadowGenRef.current.addShadowCaster(mesh);
-              mesh.receiveShadows = true;
+                mesh.receiveShadows = true;
+              } else {
+                mesh.receiveShadows = false;
+              }
             }
+
+            // --- Compute bounds & center ---
+            rootNode.computeWorldMatrix(true);
+            allMeshes.forEach((m) => m.computeWorldMatrix(true));
+            const renderableMeshes = allMeshes.filter(
+              (m) => !(m instanceof Mesh) || m.isVisible,
+            );
+            const bounds = computeSceneBounds(renderableMeshes);
+
+            // Center at origin — native scale, no normalization
+            rootNode.position = bounds.center.scale(-1);
 
             // --- Notify parent ---
             propsRef.current.onMeshesReady?.(meshInfos);
@@ -615,7 +702,7 @@ export const BabylonViewer = memo(
               // Recompute bounds after centering
               rootNode.computeWorldMatrix(true);
               allMeshes.forEach((m) => m.computeWorldMatrix(true));
-              const cb = computeSceneBounds(allMeshes);
+              const cb = computeSceneBounds(renderableMeshes);
 
               camera.setTarget(Vector3.Zero());
               camera.alpha = Math.PI / 4;
@@ -744,18 +831,26 @@ export const BabylonViewer = memo(
       /* ============================================================ */
       const applyLabelTexture = useCallback(
         (target: Mesh, canvas: HTMLCanvasElement, scene: Scene) => {
-          if (labelTextureRef.current) labelTextureRef.current.dispose();
-
-          const tex = new DynamicTexture(
-            "labelTex",
-            { width: canvas.width, height: canvas.height },
-            scene,
-            false,
-          );
+          let tex = labelTextureRef.current;
+          const texSize = tex?.getSize();
+          const sizeMismatch =
+            !texSize ||
+            texSize.width !== canvas.width ||
+            texSize.height !== canvas.height;
+          if (!tex || sizeMismatch) {
+            tex?.dispose();
+            tex = new DynamicTexture(
+              "labelTex",
+              { width: canvas.width, height: canvas.height },
+              scene,
+              false,
+            );
+            labelTextureRef.current = tex;
+          }
           const ctx = tex.getContext();
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(canvas, 0, 0);
           tex.update(false);
-          labelTextureRef.current = tex;
 
           // Create or reuse shell clone
           let shell = shellMeshRef.current;
@@ -848,18 +943,26 @@ export const BabylonViewer = memo(
       /* ============================================================ */
       const applyCapTexture = useCallback(
         (capMesh: Mesh, canvas: HTMLCanvasElement, scene: Scene) => {
-          if (capTextureRef.current) capTextureRef.current.dispose();
-
-          const tex = new DynamicTexture(
-            "capTex",
-            { width: canvas.width, height: canvas.height },
-            scene,
-            false,
-          );
+          let tex = capTextureRef.current;
+          const texSize = tex?.getSize();
+          const sizeMismatch =
+            !texSize ||
+            texSize.width !== canvas.width ||
+            texSize.height !== canvas.height;
+          if (!tex || sizeMismatch) {
+            tex?.dispose();
+            tex = new DynamicTexture(
+              "capTex",
+              { width: canvas.width, height: canvas.height },
+              scene,
+              false,
+            );
+            capTextureRef.current = tex;
+          }
           const ctx = tex.getContext();
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(canvas, 0, 0);
           tex.update(false);
-          capTextureRef.current = tex;
 
           let shell = capShellMeshRef.current;
           if (!shell) {

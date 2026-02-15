@@ -6064,7 +6064,7 @@ export default function ProductCustomizer() {
                 enableShadows={enableShadows || isRecording}
                 deviceTier={deviceTier}
                 dpr={renderDpr}
-                preserveDrawingBuffer={true}
+                preserveDrawingBuffer={false}
                 viewerRole="main"
                 onCanvasReady={(canvas) => {
                   canvas.dataset.viewerRole = "main";
