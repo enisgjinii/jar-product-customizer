@@ -279,6 +279,7 @@ export default function SimpleModelViewer() {
   const cameraRef = useRef<ArcRotateCamera | null>(null);
   const rootRef = useRef<TransformNode | null>(null);
   const framedRadiusRef = useRef(3);
+  const layoutTourRafRef = useRef<number | null>(null);
   const liveDprRef = useRef(1);
   const canvasVisibleRef = useRef(true);
   const modelLoadTokenRef = useRef(0);
@@ -332,13 +333,109 @@ export default function SimpleModelViewer() {
   const applyCameraPreset = useCallback((alpha: number, beta: number) => {
     const camera = cameraRef.current;
     if (!camera) return;
-    camera.alpha = alpha;
-    camera.beta = beta;
-    camera.radius = Math.max(
+
+    if (layoutTourRafRef.current !== null) {
+      window.cancelAnimationFrame(layoutTourRafRef.current);
+      layoutTourRafRef.current = null;
+    }
+
+    const startAlpha = camera.alpha;
+    const startBeta = camera.beta;
+    const startRadius = camera.radius;
+    const targetRadius = Math.max(
       camera.lowerRadiusLimit ?? 0.5,
       Math.min(camera.upperRadiusLimit ?? 100, framedRadiusRef.current),
     );
+
+    const normalizeAngle = (value: number) => {
+      const tau = Math.PI * 2;
+      return ((value % tau) + tau) % tau;
+    };
+    const shortestDelta = (from: number, to: number) => {
+      const tau = Math.PI * 2;
+      const a = normalizeAngle(from);
+      const b = normalizeAngle(to);
+      let delta = b - a;
+      if (delta > Math.PI) delta -= tau;
+      if (delta < -Math.PI) delta += tau;
+      return delta;
+    };
+
+    const alphaDelta = shortestDelta(startAlpha, alpha);
+    const betaDelta = beta - startBeta;
+    const duration = 520;
+    const startTime = performance.now();
+
+    const animate = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+
+      camera.alpha = startAlpha + alphaDelta * eased;
+      camera.beta = startBeta + betaDelta * eased;
+      camera.radius = startRadius + (targetRadius - startRadius) * eased;
+
+      if (progress < 1) {
+        layoutTourRafRef.current = window.requestAnimationFrame(animate);
+      } else {
+        layoutTourRafRef.current = null;
+      }
+    };
+
+    layoutTourRafRef.current = window.requestAnimationFrame(animate);
   }, []);
+
+  useEffect(() => {
+    if (activeSection !== "layout" || isLoading) return;
+
+    const camera = cameraRef.current;
+    if (!camera) return;
+
+    if (layoutTourRafRef.current !== null) {
+      window.cancelAnimationFrame(layoutTourRafRef.current);
+      layoutTourRafRef.current = null;
+    }
+
+    const startAlpha = camera.alpha;
+    const startBeta = camera.beta;
+    const startRadius = camera.radius;
+    const targetRadius = Math.max(
+      camera.lowerRadiusLimit ?? 0.8,
+      Math.min(camera.upperRadiusLimit ?? 100, framedRadiusRef.current * 1.08),
+    );
+
+    const duration = 1400;
+    const startTime = performance.now();
+
+    const animate = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const eased =
+        progress < 0.5
+          ? 2 * progress * progress
+          : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+
+      camera.alpha = startAlpha + Math.PI * 1.35 * eased;
+      camera.beta =
+        startBeta +
+        (Math.PI / 3 - startBeta) * eased +
+        Math.sin(eased * Math.PI) * 0.1;
+      camera.radius = startRadius + (targetRadius - startRadius) * eased;
+
+      if (progress < 1) {
+        layoutTourRafRef.current = window.requestAnimationFrame(animate);
+      } else {
+        layoutTourRafRef.current = null;
+      }
+    };
+
+    layoutTourRafRef.current = window.requestAnimationFrame(animate);
+
+    return () => {
+      if (layoutTourRafRef.current !== null) {
+        window.cancelAnimationFrame(layoutTourRafRef.current);
+        layoutTourRafRef.current = null;
+      }
+    };
+  }, [activeSection, isLoading]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -855,7 +952,7 @@ export default function SimpleModelViewer() {
           style={{ touchAction: "none" }}
         />
 
-        <Card className="absolute top-3.5 left-3.5 z-10 w-[74px] gap-2 rounded-2xl bg-white/95 px-2 py-2 backdrop-blur-sm">
+        <Card className="absolute top-3 left-3 z-10 w-[68px] gap-1.5 rounded-xl bg-white/95 px-1.5 py-1.5 backdrop-blur-sm">
           {sectionItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
@@ -865,10 +962,10 @@ export default function SimpleModelViewer() {
                 variant={isActive ? "default" : "ghost"}
                 size="sm"
                 onClick={() => setActiveSection(item.id)}
-                className="h-auto w-full flex-col gap-1.5 rounded-xl px-1 py-2"
+                className="h-auto w-full flex-col gap-1 rounded-lg px-1 py-1.5"
               >
-                <Icon className="h-4 w-4" />
-                <span className="max-w-[60px] text-center text-[10px] leading-none">
+                <Icon className="h-3.5 w-3.5" />
+                <span className="max-w-[56px] text-center text-[9px] leading-none">
                   {item.label}
                 </span>
               </Button>
@@ -876,20 +973,20 @@ export default function SimpleModelViewer() {
           })}
         </Card>
 
-        <Card className="absolute top-3.5 left-24 z-10 grid max-h-[calc(100svh-28px)] w-[min(92vw,300px)] gap-3 overflow-auto rounded-2xl bg-white/95 p-3 backdrop-blur-sm">
-          <CardHeader className="space-y-1 px-0">
-            <CardTitle className="text-3xl leading-tight">
+        <Card className="absolute top-3 left-22 z-10 grid max-h-[calc(100svh-24px)] w-[min(88vw,280px)] gap-2 overflow-auto rounded-xl bg-white/95 p-2.5 backdrop-blur-sm">
+          <CardHeader className="space-y-0.5 px-0">
+            <CardTitle className="text-2xl leading-tight">
               {panelTitle}
             </CardTitle>
           </CardHeader>
 
           {activeSection === "models" ? (
-            <CardContent className="grid gap-3 px-0">
+            <CardContent className="grid gap-2 px-0">
               <div>
-                <h3 className="text-2xl leading-tight font-semibold">
+                <h3 className="text-xl leading-tight font-semibold">
                   Select 3D Model
                 </h3>
-                <CardDescription className="mt-1 text-base">
+                <CardDescription className="mt-0.5 text-sm">
                   {categories.length} categories · {totalModelCount} models
                 </CardDescription>
               </div>
@@ -928,10 +1025,10 @@ export default function SimpleModelViewer() {
                       key={model.path}
                       variant={active ? "default" : "outline"}
                       onClick={() => setSelectedPath(model.path)}
-                      className="h-auto min-h-[72px] flex-col gap-1 rounded-xl px-1 py-2"
+                      className="h-auto min-h-[64px] flex-col gap-1 rounded-lg px-1 py-1.5"
                     >
                       <Box className="h-3.5 w-3.5" />
-                      <span className="line-clamp-2 text-center text-[10px] leading-tight">
+                      <span className="line-clamp-2 text-center text-[9px] leading-tight">
                         {model.name}
                       </span>
                     </Button>
@@ -942,8 +1039,8 @@ export default function SimpleModelViewer() {
           ) : null}
 
           {activeSection === "edit" ? (
-            <CardContent className="grid gap-3 px-0">
-              <div className="flex items-center justify-between rounded-md border p-3">
+            <CardContent className="grid gap-2 px-0">
+              <div className="flex items-center justify-between rounded-md border p-2.5">
                 <Label>Auto Rotate</Label>
                 <Switch
                   checked={autoRotate}
@@ -963,7 +1060,7 @@ export default function SimpleModelViewer() {
           ) : null}
 
           {activeSection === "layout" ? (
-            <CardContent className="grid grid-cols-2 gap-2 px-0">
+            <CardContent className="grid grid-cols-2 gap-1.5 px-0">
               {[
                 { name: "Front", alpha: Math.PI / 2, beta: Math.PI / 3 },
                 { name: "Back", alpha: -Math.PI / 2, beta: Math.PI / 3 },
@@ -976,7 +1073,7 @@ export default function SimpleModelViewer() {
                   key={preset.name}
                   variant="outline"
                   onClick={() => applyCameraPreset(preset.alpha, preset.beta)}
-                  className="h-9"
+                  className="h-8 text-xs"
                 >
                   {preset.name}
                 </Button>
@@ -985,7 +1082,7 @@ export default function SimpleModelViewer() {
           ) : null}
 
           {activeSection === "background" ? (
-            <CardContent className="grid gap-3 px-0">
+            <CardContent className="grid gap-2 px-0">
               <Label htmlFor="background-picker">Canvas Color</Label>
               <Input
                 id="background-picker"
@@ -1009,7 +1106,7 @@ export default function SimpleModelViewer() {
           ) : null}
 
           {activeSection === "videos" ? (
-            <CardContent className="grid gap-3 px-0">
+            <CardContent className="grid gap-2 px-0">
               <CardDescription>Preview turntable animation.</CardDescription>
               <div className="space-y-2">
                 <Label>Rotation speed</Label>
@@ -1035,7 +1132,7 @@ export default function SimpleModelViewer() {
           ) : null}
 
           {activeSection === "more" ? (
-            <CardContent className="grid gap-3 px-0">
+            <CardContent className="grid gap-2 px-0">
               <Label>Quality Mode</Label>
               <Select
                 value={qualityMode}
@@ -1062,7 +1159,7 @@ export default function SimpleModelViewer() {
           ) : null}
 
           {activeSection === "ai" ? (
-            <CardContent className="grid gap-3 px-0">
+            <CardContent className="grid gap-2 px-0">
               <Label htmlFor="ai-prompt">Prompt</Label>
               <Input
                 id="ai-prompt"
