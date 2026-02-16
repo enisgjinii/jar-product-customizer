@@ -1304,11 +1304,15 @@ export default function SimpleModelViewer() {
             })}
           </Card>
 
-          {/* ── Main floating panel ── */}
+          {/* ── Main panel (bottom sheet on mobile, side panel on desktop) ── */}
           <Card
-            className={`border-border/40 bg-card/95 pointer-events-auto absolute top-3 left-1/2 z-20 max-h-[60svh] w-[min(94vw,320px)] -translate-x-1/2 overflow-auto rounded-xl p-3 shadow-md backdrop-blur-md transition-all md:top-5 md:left-[104px] md:max-h-[calc(100svh-40px)] md:w-[min(84vw,320px)] md:translate-x-0 ${!mobilePanelOpen ? "max-md:translate-y-[-120%]" : ""}`}
+            className={`border-border/40 bg-card/95 pointer-events-auto absolute z-20 overflow-auto p-3 shadow-xl backdrop-blur-md transition-all duration-300 ease-out max-md:inset-x-0 max-md:bottom-[calc(env(safe-area-inset-bottom,0px)_+_72px)] max-md:z-[25] max-md:mx-2 max-md:max-h-[55svh] max-md:rounded-2xl md:top-5 md:left-[104px] md:max-h-[calc(100svh-40px)] md:w-[min(84vw,320px)] md:rounded-xl ${!mobilePanelOpen ? "max-md:pointer-events-none max-md:translate-y-[calc(100%+100px)] max-md:opacity-0" : "max-md:translate-y-0 max-md:opacity-100"}`}
           >
             <CardContent className="p-0">
+              {/* Grab handle for mobile bottom sheet */}
+              <div className="mb-2 flex justify-center md:hidden">
+                <div className="bg-muted-foreground/30 h-1 w-8 rounded-full" />
+              </div>
               <div className="mb-3 flex items-center justify-between">
                 <p className="text-lg leading-none font-semibold">
                   {activeSectionItem?.label ?? "Models"}
@@ -2119,8 +2123,8 @@ export default function SimpleModelViewer() {
             </CardContent>
           </Card>
 
-          {/* ── Right toolbar ── */}
-          <Card className="border-border/40 bg-card/95 pointer-events-auto absolute top-4 right-4 z-20 flex w-10 flex-col gap-0.5 rounded-full p-1 shadow-md backdrop-blur-sm md:top-20 md:right-5">
+          {/* ── Right toolbar (desktop only) ── */}
+          <Card className="border-border/40 bg-card/95 pointer-events-auto absolute top-20 right-5 z-20 hidden w-10 flex-col gap-0.5 rounded-full p-1 shadow-md backdrop-blur-sm md:flex">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -2184,7 +2188,7 @@ export default function SimpleModelViewer() {
           </Card>
 
           {/* ── Bottom zoom controls ── */}
-          <div className="pointer-events-auto absolute bottom-4 left-1/2 z-20 -translate-x-1/2 max-md:bottom-[72px] md:bottom-5">
+          <div className="pointer-events-auto absolute bottom-4 left-1/2 z-20 -translate-x-1/2 max-md:bottom-[calc(env(safe-area-inset-bottom,0px)_+_80px)] md:bottom-5">
             <Card className="border-border/40 bg-card/95 flex !flex-row items-center gap-0.5 rounded-full px-1.5 py-1 shadow-md backdrop-blur-sm">
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -2246,36 +2250,43 @@ export default function SimpleModelViewer() {
             </Card>
           </div>
 
-          {/* ── Mobile bottom nav ── */}
-          <div className="pb-safe border-border/60 bg-card/95 pointer-events-auto absolute right-0 bottom-0 left-0 z-20 border-t backdrop-blur-md md:hidden">
-            <div className="grid grid-cols-6 gap-0">
-              {sectionItems.map((item) => {
-                const Icon = item.icon;
-                const active = activeSection === item.id;
-                return (
-                  <button
-                    key={`mobile-${item.id}`}
-                    onClick={() => {
-                      setActiveSection(item.id);
-                      setMobilePanelOpen(true);
-                    }}
-                    className={`relative flex flex-col items-center justify-center gap-0.5 py-2 transition-colors ${
-                      active
-                        ? "text-primary"
-                        : "text-muted-foreground active:text-foreground"
-                    }`}
-                  >
-                    {active && (
-                      <span className="bg-primary absolute top-0 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full" />
-                    )}
-                    <Icon className="h-[18px] w-[18px]" />
-                    <span className="text-[11px] leading-tight font-medium">
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+          {/* ── Mobile bottom nav (floating rounded pill) ── */}
+          <div className="pointer-events-auto absolute right-0 bottom-0 left-0 z-30 px-3 pb-[max(8px,env(safe-area-inset-bottom,0px))] md:hidden">
+            <Card className="border-border/30 bg-card/90 overflow-hidden rounded-[22px] shadow-2xl backdrop-blur-xl">
+              <div className="flex items-stretch">
+                {sectionItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeSection === item.id;
+                  return (
+                    <button
+                      key={`mobile-${item.id}`}
+                      onClick={() => {
+                        if (active && mobilePanelOpen) {
+                          setMobilePanelOpen(false);
+                        } else {
+                          setActiveSection(item.id);
+                          setMobilePanelOpen(true);
+                        }
+                      }}
+                      className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2.5 transition-all duration-200 ${
+                        active
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground active:bg-muted/60"
+                      }`}
+                    >
+                      <Icon
+                        className={`transition-all duration-200 ${
+                          active ? "h-5 w-5" : "h-[18px] w-[18px]"
+                        }`}
+                      />
+                      <span className="text-[10px] leading-tight font-medium">
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Card>
           </div>
 
           {/* ── Loading overlay ── */}
