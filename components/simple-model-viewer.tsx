@@ -37,6 +37,7 @@ import {
   X,
 } from "lucide-react";
 
+import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -579,7 +580,16 @@ export default function SimpleModelViewer() {
     applyDpr(Math.max(minDpr, maxDpr * (qualityMode === "quality" ? 1 : 0.9)));
 
     const scene = new Scene(engine);
-    scene.clearColor = new Color4(0.97, 0.98, 0.99, 1);
+    // Parse backgroundValue to set initial clear color
+    try {
+      const hex = backgroundValue.replace("#", "");
+      const r = parseInt(hex.substring(0, 2), 16) / 255;
+      const g = parseInt(hex.substring(2, 4), 16) / 255;
+      const b = parseInt(hex.substring(4, 6), 16) / 255;
+      scene.clearColor = new Color4(r, g, b, 1);
+    } catch {
+      scene.clearColor = new Color4(0.97, 0.98, 0.99, 1);
+    }
     scene.skipPointerMovePicking = true;
     scene.imageProcessingConfiguration.applyByPostProcess = false;
     scene.imageProcessingConfiguration.toneMappingEnabled = false;
@@ -769,6 +779,24 @@ export default function SimpleModelViewer() {
     pointerInput.buttons = [0];
     pointerInput.panningMouseButton = 2;
   }, [pointerMode]);
+
+  // Update scene clear color when background changes
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || backgroundImage) return;
+
+    try {
+      // Parse the hex color
+      const hex = backgroundValue.replace("#", "");
+      const r = parseInt(hex.substring(0, 2), 16) / 255;
+      const g = parseInt(hex.substring(2, 4), 16) / 255;
+      const b = parseInt(hex.substring(4, 6), 16) / 255;
+      scene.clearColor = new Color4(r, g, b, 1);
+    } catch {
+      // Fallback to default light gray if hex parse fails
+      scene.clearColor = new Color4(0.97, 0.98, 0.99, 1);
+    }
+  }, [backgroundValue, backgroundImage]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1436,38 +1464,15 @@ export default function SimpleModelViewer() {
               {activeSection === "background" ? (
                 <div className="space-y-3">
                   <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                    Preset Colors
+                    Background Color
                   </Label>
-                  <div className="grid grid-cols-8 gap-2">
-                    {[
-                      "#d7d7d9",
-                      "#f8fafc",
-                      "#dbeafe",
-                      "#c7d2fe",
-                      "#fde68a",
-                      "#fbcfe8",
-                      "#111827",
-                      "#d1fae5",
-                    ].map((color) => (
-                      <button
-                        key={color}
-                        onClick={() => {
-                          setBackgroundValue(color);
-                          setBackgroundImage(null);
-                        }}
-                        className={`h-7 w-7 rounded-full border transition-all ${backgroundValue === color && !backgroundImage ? "border-primary ring-primary/30 ring-2" : "border-border"}`}
-                        style={{ background: color }}
-                      />
-                    ))}
-                  </div>
-                  <Input
-                    type="color"
+                  <AdvancedColorPicker
                     value={backgroundValue}
-                    onChange={(e) => {
-                      setBackgroundValue(e.target.value);
+                    onChange={(color) => {
+                      setBackgroundValue(color);
                       setBackgroundImage(null);
                     }}
-                    className="h-10 w-full p-1"
+                    label="Background Color"
                   />
 
                   <Separator />
