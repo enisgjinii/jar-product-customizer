@@ -1165,7 +1165,7 @@ export default function SimpleModelViewer() {
 
           {/* ── Main floating panel ── */}
           <Card
-            className={`border-border/40 bg-card/95 pointer-events-auto absolute top-3 left-1/2 z-20 max-h-[70svh] w-[min(94vw,320px)] -translate-x-1/2 overflow-auto p-3 shadow-sm backdrop-blur-sm transition-all md:top-5 md:left-[104px] md:max-h-[calc(100svh-40px)] md:w-[min(84vw,320px)] md:translate-x-0 ${!mobilePanelOpen ? "max-md:translate-y-[-120%]" : ""}`}
+            className={`border-border/40 bg-card/95 pointer-events-auto absolute top-3 left-1/2 z-20 max-h-[60svh] w-[min(94vw,320px)] -translate-x-1/2 overflow-auto rounded-xl p-3 shadow-md backdrop-blur-md transition-all md:top-5 md:left-[104px] md:max-h-[calc(100svh-40px)] md:w-[min(84vw,320px)] md:translate-x-0 ${!mobilePanelOpen ? "max-md:translate-y-[-120%]" : ""}`}
           >
             <CardContent className="p-0">
               <div className="mb-3 flex items-center justify-between">
@@ -1787,20 +1787,20 @@ export default function SimpleModelViewer() {
           </Card>
 
           {/* ── Right toolbar ── */}
-          <Card className="border-border/40 bg-card/95 pointer-events-auto absolute top-4 right-4 z-20 flex w-12 flex-col gap-1 p-1 shadow-sm backdrop-blur-sm md:top-20 md:right-5">
+          <Card className="border-border/40 bg-card/95 pointer-events-auto absolute top-4 right-4 z-20 flex w-10 flex-col gap-0.5 rounded-full p-1 shadow-md backdrop-blur-sm md:top-20 md:right-5">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant={pointerMode === "select" ? "secondary" : "ghost"}
-                  size="icon"
+                  size="icon-sm"
                   onClick={() => setPointerMode("select")}
-                  className={
+                  className={`rounded-full ${
                     pointerMode === "select"
                       ? "text-primary"
                       : "text-muted-foreground"
-                  }
+                  }`}
                 >
-                  <MousePointer2 className="h-4 w-4" />
+                  <MousePointer2 className="h-3.5 w-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="left">Select</TooltipContent>
@@ -1809,15 +1809,15 @@ export default function SimpleModelViewer() {
               <TooltipTrigger asChild>
                 <Button
                   variant={pointerMode === "hand" ? "secondary" : "ghost"}
-                  size="icon"
+                  size="icon-sm"
                   onClick={() => setPointerMode("hand")}
-                  className={
+                  className={`rounded-full ${
                     pointerMode === "hand"
                       ? "text-primary"
                       : "text-muted-foreground"
-                  }
+                  }`}
                 >
-                  <Hand className="h-4 w-4" />
+                  <Hand className="h-3.5 w-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="left">Pan</TooltipContent>
@@ -1826,11 +1826,11 @@ export default function SimpleModelViewer() {
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size="icon-sm"
                   onClick={undoCamera}
-                  className="text-muted-foreground"
+                  className="text-muted-foreground rounded-full"
                 >
-                  <Undo2 className="h-4 w-4" />
+                  <Undo2 className="h-3.5 w-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="left">Undo</TooltipContent>
@@ -1839,11 +1839,11 @@ export default function SimpleModelViewer() {
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size="icon-sm"
                   onClick={redoCamera}
-                  className="text-muted-foreground"
+                  className="text-muted-foreground rounded-full"
                 >
-                  <Redo2 className="h-4 w-4" />
+                  <Redo2 className="h-3.5 w-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="left">Redo</TooltipContent>
@@ -1851,16 +1851,17 @@ export default function SimpleModelViewer() {
           </Card>
 
           {/* ── Bottom zoom controls ── */}
-          <div className="pointer-events-auto absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 max-md:bottom-[88px] md:bottom-5">
-            <Card className="border-border/40 bg-card/95 flex items-center gap-1 p-1 shadow-sm backdrop-blur-sm">
+          <div className="pointer-events-auto absolute bottom-4 left-1/2 z-20 -translate-x-1/2 max-md:bottom-[72px] md:bottom-5">
+            <Card className="border-border/40 bg-card/95 flex !flex-row items-center gap-0.5 rounded-full px-1.5 py-1 shadow-md backdrop-blur-sm">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
+                    className="text-muted-foreground hover:text-foreground rounded-full"
                     onClick={() => zoomCamera("out")}
                   >
-                    <Minus className="h-4 w-4" />
+                    <Minus className="h-3.5 w-3.5" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Zoom out</TooltipContent>
@@ -1869,19 +1870,25 @@ export default function SimpleModelViewer() {
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
+                    className="text-muted-foreground hover:text-foreground rounded-full"
                     onClick={() => zoomCamera("in")}
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-3.5 w-3.5" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Zoom in</TooltipContent>
               </Tooltip>
-              <Separator orientation="vertical" className="mx-1 h-5" />
+              <Separator orientation="vertical" className="mx-0.5 h-4" />
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" onClick={resetView}>
-                    <Box className="h-4 w-4" />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground hover:text-foreground rounded-full"
+                    onClick={resetView}
+                  >
+                    <Box className="h-3.5 w-3.5" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Reset view</TooltipContent>
@@ -1890,10 +1897,15 @@ export default function SimpleModelViewer() {
                 <TooltipTrigger asChild>
                   <Button
                     variant={autoRotate ? "default" : "ghost"}
-                    size="icon"
+                    size="icon-sm"
+                    className={`rounded-full ${
+                      autoRotate
+                        ? ""
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
                     onClick={() => setAutoRotate((prev) => !prev)}
                   >
-                    <RotateCw className="h-4 w-4" />
+                    <RotateCw className="h-3.5 w-3.5" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Auto rotate</TooltipContent>
@@ -1902,28 +1914,35 @@ export default function SimpleModelViewer() {
           </div>
 
           {/* ── Mobile bottom nav ── */}
-          <div className="no-scrollbar pb-safe border-border bg-card/95 pointer-events-auto absolute right-0 bottom-0 left-0 z-20 flex gap-1 overflow-auto border-t p-1.5 shadow-sm backdrop-blur-sm md:hidden">
-            {sectionItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeSection === item.id;
-              return (
-                <Button
-                  key={`mobile-${item.id}`}
-                  variant={active ? "secondary" : "ghost"}
-                  size="sm"
-                  onClick={() => {
-                    setActiveSection(item.id);
-                    setMobilePanelOpen(true);
-                  }}
-                  className={`flex min-w-14 flex-1 flex-col gap-0.5 text-[10px] ${
-                    active ? "text-primary" : "text-muted-foreground"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
-                </Button>
-              );
-            })}
+          <div className="pb-safe border-border/60 bg-card/95 pointer-events-auto absolute right-0 bottom-0 left-0 z-20 border-t backdrop-blur-md md:hidden">
+            <div className="grid grid-cols-6 gap-0">
+              {sectionItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeSection === item.id;
+                return (
+                  <button
+                    key={`mobile-${item.id}`}
+                    onClick={() => {
+                      setActiveSection(item.id);
+                      setMobilePanelOpen(true);
+                    }}
+                    className={`relative flex flex-col items-center justify-center gap-0.5 py-2 transition-colors ${
+                      active
+                        ? "text-primary"
+                        : "text-muted-foreground active:text-foreground"
+                    }`}
+                  >
+                    {active && (
+                      <span className="bg-primary absolute top-0 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full" />
+                    )}
+                    <Icon className="h-[18px] w-[18px]" />
+                    <span className="text-[11px] leading-tight font-medium">
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* ── Loading overlay ── */}
