@@ -351,19 +351,15 @@ export function AdvancedColorPicker({
       {mode === "picker" && (
         <div className="space-y-4">
           <div className="flex items-start gap-4">
-            {/* Main Color Trigger */}
+            {/* Main Color Swatch */}
             <div className="group relative shrink-0">
-              <div
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((prev) => !prev)}
                 className="ring-border h-14 w-14 overflow-hidden rounded-full border-4 border-white shadow-lg ring-1 transition-transform group-hover:scale-105"
                 style={{ backgroundColor: value }}
-              >
-                <input
-                  type="color"
-                  value={value}
-                  onChange={(e) => onChange(e.target.value)}
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                />
-              </div>
+                aria-label="Toggle advanced color controls"
+              />
             </div>
 
             {/* Color Info & Actions */}
@@ -394,6 +390,14 @@ export function AdvancedColorPicker({
                   />
                 </div>
                 <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 shrink-0 px-2 text-[10px]"
+                  onClick={() => setShowAdvanced((prev) => !prev)}
+                >
+                  {showAdvanced ? "Hide" : "Adjust"}
+                </Button>
+                <Button
                   size="icon"
                   variant="outline"
                   className="h-8 w-8 shrink-0"
@@ -418,6 +422,42 @@ export function AdvancedColorPicker({
               </div>
             </div>
           </div>
+
+          {showAdvanced ? (
+            <div className="space-y-2">
+              <p className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
+                RGB
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { key: "r", label: "R", value: rgb.r },
+                    { key: "g", label: "G", value: rgb.g },
+                    { key: "b", label: "B", value: rgb.b },
+                  ] as const
+                ).map((channel) => (
+                  <div key={channel.key} className="space-y-1">
+                    <Label className="text-[10px] font-medium">
+                      {channel.label}
+                    </Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={255}
+                      value={channel.value}
+                      onChange={(e) =>
+                        handleRgbChange(
+                          channel.key,
+                          Number(e.target.value || 0),
+                        )
+                      }
+                      className="h-8 px-2 text-xs"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {/* Compact Harmony */}
           <div className="pt-2">

@@ -19,22 +19,28 @@ import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 import {
   Box,
+  Circle,
   Download,
   Hand,
   Layers,
   type LucideIcon,
   Minus,
   MousePointer2,
+  MoveVertical,
+  Play,
   Plus,
   Redo2,
+  RotateCcw,
   RotateCw,
   Search,
+  Square,
   Undo2,
   Upload,
   Video,
   Wallpaper,
   Wand2,
   X,
+  ZoomIn,
 } from "lucide-react";
 
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
@@ -121,6 +127,101 @@ type ViewerSection =
   | "background"
   | "videos"
   | "export";
+
+type AnimationPreset = {
+  id: string;
+  name: string;
+  icon: LucideIcon;
+  duration: number;
+  description: string;
+  animate: (opts: {
+    camera: ArcRotateCamera;
+    root: TransformNode;
+    t: number;
+    startAlpha: number;
+    startBeta: number;
+    startRadius: number;
+  }) => void;
+};
+
+const ANIMATION_PRESETS: AnimationPreset[] = [
+  {
+    id: "rotation",
+    name: "Rotation",
+    icon: RotateCw,
+    duration: 4,
+    description: "Smooth 360° horizontal turntable",
+    animate: ({ camera, t, startAlpha }) => {
+      camera.alpha = startAlpha + t * Math.PI * 2;
+    },
+  },
+  {
+    id: "rotation2",
+    name: "Orbit",
+    icon: RotateCcw,
+    duration: 4,
+    description: "Diagonal orbit around the model",
+    animate: ({ camera, t, startAlpha, startBeta }) => {
+      camera.alpha = startAlpha + t * Math.PI * 2;
+      camera.beta = startBeta + Math.sin(t * Math.PI * 2) * 0.3;
+    },
+  },
+  {
+    id: "drop",
+    name: "Drop",
+    icon: MoveVertical,
+    duration: 3,
+    description: "Drop-in bounce entrance",
+    animate: ({ root, t }) => {
+      if (t < 0.4) {
+        const p = t / 0.4;
+        root.position.y = (1 - p) * 3;
+      } else if (t < 0.55) {
+        const p = (t - 0.4) / 0.15;
+        root.position.y = p * -0.3;
+      } else if (t < 0.7) {
+        const p = (t - 0.55) / 0.15;
+        root.position.y = -0.3 + p * 0.3;
+      } else {
+        root.position.y = 0;
+      }
+    },
+  },
+  {
+    id: "zoom",
+    name: "Zoom In",
+    icon: ZoomIn,
+    duration: 3,
+    description: "Cinematic zoom towards model",
+    animate: ({ camera, t, startRadius }) => {
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      camera.radius = startRadius * (1.5 - ease * 0.6);
+    },
+  },
+  {
+    id: "swing",
+    name: "Swing",
+    icon: Circle,
+    duration: 4,
+    description: "Gentle pendulum swing",
+    animate: ({ camera, t, startAlpha, startBeta }) => {
+      camera.alpha = startAlpha + Math.sin(t * Math.PI * 2) * 0.6;
+      camera.beta = startBeta + Math.sin(t * Math.PI * 4) * 0.1;
+    },
+  },
+  {
+    id: "showcase",
+    name: "Showcase",
+    icon: Square,
+    duration: 6,
+    description: "Full product showcase with zoom + rotation",
+    animate: ({ camera, t, startAlpha, startRadius }) => {
+      camera.alpha = startAlpha + t * Math.PI * 2;
+      const zoomEase = Math.sin(t * Math.PI);
+      camera.radius = startRadius * (1 - zoomEase * 0.25);
+    },
+  },
+];
 
 function isLikelyHelperMesh(name: string) {
   const lower = name.toLowerCase();
@@ -277,13 +378,20 @@ export default function SimpleModelViewer() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordDuration, setRecordDuration] = useState(6);
   const [recordFps, setRecordFps] = useState(30);
+  const [selectedAnimation, setSelectedAnimation] =
+    useState<string>("rotation");
+  const [videoTab, setVideoTab] = useState<"basic" | "advanced">("basic");
+  const [recordingProgress, setRecordingProgress] = useState(0);
+  const animationRafRef = useRef<number | null>(null);
+  const animationStartRef = useRef<{
+    alpha: number;
+    beta: number;
+    radius: number;
+  } | null>(null);
   const [exportFormat, setExportFormat] = useState<"png" | "jpeg" | "webp">(
     "png",
   );
   const [exportScale, setExportScale] = useState(2);
-  const [videoQuality, setVideoQuality] = useState<"720" | "1080" | "4k">(
-    "1080",
-  );
   const [isExporting, setIsExporting] = useState(false);
   const [metallic, setMetallic] = useState(0.5);
   const [roughness, setRoughness] = useState(0.45);
@@ -783,7 +891,12 @@ export default function SimpleModelViewer() {
   // Update scene clear color when background changes
   useEffect(() => {
     const scene = sceneRef.current;
-    if (!scene || backgroundImage) return;
+    if (!scene) return;
+
+    if (backgroundImage) {
+      scene.clearColor = new Color4(0, 0, 0, 0);
+      return;
+    }
 
     try {
       // Parse the hex color
@@ -1544,101 +1657,386 @@ export default function SimpleModelViewer() {
 
               {activeSection === "videos" ? (
                 <div className="space-y-3">
-                  <div className="space-y-2">
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <Label className="text-xs">Rotation speed</Label>
-                      <span className="text-muted-foreground text-xs">
-                        {autoRotateSpeed.toFixed(3)}
-                      </span>
-                    </div>
-                    <Slider
-                      min={0.001}
-                      max={0.02}
-                      step={0.001}
-                      value={[autoRotateSpeed]}
-                      onValueChange={([v]) => setAutoRotateSpeed(v)}
-                    />
+                  {/* Basic / Advanced toggle */}
+                  <div className="bg-muted/60 flex rounded-lg p-0.5">
+                    {(["basic", "advanced"] as const).map((tab) => (
+                      <button
+                        key={tab}
+                        onClick={() => setVideoTab(tab)}
+                        className={`flex-1 rounded-md py-1.5 text-xs font-medium capitalize transition-all ${
+                          videoTab === tab
+                            ? "bg-primary text-primary-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {tab === "basic" ? "Basic" : "Advanced"}
+                      </button>
+                    ))}
                   </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Duration</Label>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {[3, 6, 9, 12].map((d) => (
-                        <Button
-                          key={d}
-                          variant={recordDuration === d ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setRecordDuration(d)}
-                        >
-                          {d}s
-                        </Button>
-                      ))}
+
+                  {videoTab === "basic" ? (
+                    <div className="space-y-3">
+                      {/* Animation presets grid */}
+                      <div className="space-y-2">
+                        {ANIMATION_PRESETS.map((preset) => {
+                          const Icon = preset.icon;
+                          const isSelected = selectedAnimation === preset.id;
+                          return (
+                            <div
+                              key={preset.id}
+                              onClick={() => setSelectedAnimation(preset.id)}
+                              className={`group relative cursor-pointer overflow-hidden rounded-xl border-2 transition-all ${
+                                isSelected
+                                  ? "border-primary bg-primary/5 shadow-sm"
+                                  : "border-border/50 hover:border-border hover:bg-muted/30"
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 p-3">
+                                <div
+                                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+                                    isSelected
+                                      ? "bg-primary text-primary-foreground"
+                                      : "bg-muted text-muted-foreground"
+                                  }`}
+                                >
+                                  <Icon className="h-4.5 w-4.5" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm leading-none font-semibold">
+                                    {preset.name}
+                                  </p>
+                                  <p className="text-muted-foreground mt-0.5 text-[11px] leading-tight">
+                                    {preset.description}
+                                  </p>
+                                </div>
+                                <Badge
+                                  variant="secondary"
+                                  className="shrink-0 text-[10px]"
+                                >
+                                  {preset.duration}s
+                                </Badge>
+                              </div>
+                              {isSelected && (
+                                <div className="border-primary/20 bg-primary/5 border-t px-3 py-2">
+                                  <div className="flex items-center gap-2">
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className="h-7 flex-1 text-xs"
+                                      disabled={isRecording}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        // Preview animation
+                                        const camera = cameraRef.current;
+                                        const root = rootRef.current;
+                                        if (!camera || !root) return;
+                                        const anim = ANIMATION_PRESETS.find(
+                                          (a) => a.id === selectedAnimation,
+                                        );
+                                        if (!anim) return;
+                                        // Cancel any running animation
+                                        if (animationRafRef.current)
+                                          cancelAnimationFrame(
+                                            animationRafRef.current,
+                                          );
+                                        setAutoRotate(false);
+                                        const startAlpha = camera.alpha;
+                                        const startBeta = camera.beta;
+                                        const startRadius = camera.radius;
+                                        const startTime = performance.now();
+                                        const dur = anim.duration * 1000;
+                                        const step = () => {
+                                          const elapsed =
+                                            performance.now() - startTime;
+                                          const t = Math.min(elapsed / dur, 1);
+                                          anim.animate({
+                                            camera,
+                                            root,
+                                            t,
+                                            startAlpha,
+                                            startBeta,
+                                            startRadius,
+                                          });
+                                          if (t < 1) {
+                                            animationRafRef.current =
+                                              requestAnimationFrame(step);
+                                          } else {
+                                            animationRafRef.current = null;
+                                            // Restore position for Drop animation
+                                            root.position.y = 0;
+                                          }
+                                        };
+                                        animationRafRef.current =
+                                          requestAnimationFrame(step);
+                                      }}
+                                    >
+                                      <Play className="mr-1 h-3 w-3" />
+                                      Preview
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      className="h-7 flex-1 text-xs"
+                                      disabled={isRecording}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        // Record with animation
+                                        const canvas = canvasRef.current;
+                                        const camera = cameraRef.current;
+                                        const root = rootRef.current;
+                                        if (!canvas || !camera || !root) return;
+                                        const anim = ANIMATION_PRESETS.find(
+                                          (a) => a.id === selectedAnimation,
+                                        );
+                                        if (!anim) return;
+                                        if (animationRafRef.current)
+                                          cancelAnimationFrame(
+                                            animationRafRef.current,
+                                          );
+                                        setAutoRotate(false);
+                                        setIsRecording(true);
+                                        setRecordingProgress(0);
+                                        const startAlpha = camera.alpha;
+                                        const startBeta = camera.beta;
+                                        const startRadius = camera.radius;
+                                        const dur = anim.duration * 1000;
+                                        const stream =
+                                          canvas.captureStream(recordFps);
+                                        let mimeType = "video/webm;codecs=vp9";
+                                        if (
+                                          !MediaRecorder.isTypeSupported(
+                                            mimeType,
+                                          )
+                                        ) {
+                                          mimeType = "video/webm";
+                                        }
+                                        const recorder = new MediaRecorder(
+                                          stream,
+                                          {
+                                            mimeType,
+                                            videoBitsPerSecond: 8_000_000,
+                                          },
+                                        );
+                                        const chunks: Blob[] = [];
+                                        recorder.ondataavailable = (ev) => {
+                                          if (ev.data.size > 0)
+                                            chunks.push(ev.data);
+                                        };
+                                        recorder.onstop = () => {
+                                          const blob = new Blob(chunks, {
+                                            type: "video/webm",
+                                          });
+                                          const url = URL.createObjectURL(blob);
+                                          const a = document.createElement("a");
+                                          a.href = url;
+                                          a.download = `${anim.name.toLowerCase()}-${Date.now()}.webm`;
+                                          document.body.appendChild(a);
+                                          a.click();
+                                          document.body.removeChild(a);
+                                          URL.revokeObjectURL(url);
+                                          setIsRecording(false);
+                                          setRecordingProgress(0);
+                                          root.position.y = 0;
+                                        };
+                                        mediaRecorderRef.current = recorder;
+                                        recorder.start();
+                                        const startTime = performance.now();
+                                        const step = () => {
+                                          const elapsed =
+                                            performance.now() - startTime;
+                                          const t = Math.min(elapsed / dur, 1);
+                                          setRecordingProgress(
+                                            Math.round(t * 100),
+                                          );
+                                          anim.animate({
+                                            camera,
+                                            root,
+                                            t,
+                                            startAlpha,
+                                            startBeta,
+                                            startRadius,
+                                          });
+                                          if (t < 1) {
+                                            animationRafRef.current =
+                                              requestAnimationFrame(step);
+                                          } else {
+                                            animationRafRef.current = null;
+                                            recorder.stop();
+                                          }
+                                        };
+                                        animationRafRef.current =
+                                          requestAnimationFrame(step);
+                                      }}
+                                    >
+                                      <Download className="mr-1 h-3 w-3" />
+                                      Export
+                                    </Button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Recording progress */}
+                      {isRecording && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-muted-foreground font-medium">
+                              Recording...
+                            </span>
+                            <span className="text-primary font-mono">
+                              {recordingProgress}%
+                            </span>
+                          </div>
+                          <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+                            <div
+                              className="bg-primary h-full rounded-full transition-all duration-200"
+                              style={{ width: `${recordingProgress}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">FPS</Label>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {[24, 30, 60].map((f) => (
-                        <Button
-                          key={f}
-                          variant={recordFps === f ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setRecordFps(f)}
-                        >
-                          {f} fps
-                        </Button>
-                      ))}
+                  ) : (
+                    /* Advanced mode — manual controls */
+                    <div className="space-y-3">
+                      <div className="space-y-2">
+                        <div className="mb-1 flex items-center justify-between">
+                          <Label className="text-xs">Rotation speed</Label>
+                          <span className="text-muted-foreground font-mono text-[11px]">
+                            {autoRotateSpeed.toFixed(3)}
+                          </span>
+                        </div>
+                        <Slider
+                          min={0.001}
+                          max={0.02}
+                          step={0.001}
+                          value={[autoRotateSpeed]}
+                          onValueChange={([v]) => setAutoRotateSpeed(v)}
+                        />
+                      </div>
+
+                      <Separator />
+
+                      <div className="space-y-2">
+                        <Label className="text-xs">Duration</Label>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[3, 6, 9, 12].map((d) => (
+                            <Button
+                              key={d}
+                              variant={
+                                recordDuration === d ? "default" : "outline"
+                              }
+                              size="sm"
+                              onClick={() => setRecordDuration(d)}
+                            >
+                              {d}s
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label className="text-xs">FPS</Label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[24, 30, 60].map((f) => (
+                            <Button
+                              key={f}
+                              variant={recordFps === f ? "default" : "outline"}
+                              size="sm"
+                              onClick={() => setRecordFps(f)}
+                            >
+                              {f} fps
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <Separator />
+
+                      <Button
+                        variant={autoRotate ? "default" : "outline"}
+                        className="w-full"
+                        onClick={() => setAutoRotate((prev) => !prev)}
+                      >
+                        <Play className="mr-1.5 h-4 w-4" />
+                        {autoRotate ? "Stop preview" : "Preview rotation"}
+                      </Button>
+
+                      <Button
+                        className="w-full bg-red-600 text-white hover:bg-red-700"
+                        disabled={isRecording}
+                        onClick={() => {
+                          const canvas = canvasRef.current;
+                          if (!canvas) return;
+                          setAutoRotate(true);
+                          setIsRecording(true);
+                          setRecordingProgress(0);
+                          const stream = canvas.captureStream(recordFps);
+                          let mimeType = "video/webm;codecs=vp9";
+                          if (!MediaRecorder.isTypeSupported(mimeType)) {
+                            mimeType = "video/webm";
+                          }
+                          const recorder = new MediaRecorder(stream, {
+                            mimeType,
+                            videoBitsPerSecond: 8_000_000,
+                          });
+                          const chunks: Blob[] = [];
+                          recorder.ondataavailable = (e) => {
+                            if (e.data.size > 0) chunks.push(e.data);
+                          };
+                          recorder.onstop = () => {
+                            const blob = new Blob(chunks, {
+                              type: "video/webm",
+                            });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = `model-video-${Date.now()}.webm`;
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                            URL.revokeObjectURL(url);
+                            setIsRecording(false);
+                            setRecordingProgress(0);
+                          };
+                          mediaRecorderRef.current = recorder;
+                          recorder.start();
+                          const startTime = performance.now();
+                          const dur = recordDuration * 1000;
+                          const tick = () => {
+                            const elapsed = performance.now() - startTime;
+                            const t = Math.min(elapsed / dur, 1);
+                            setRecordingProgress(Math.round(t * 100));
+                            if (t < 1) {
+                              requestAnimationFrame(tick);
+                            }
+                          };
+                          requestAnimationFrame(tick);
+                          setTimeout(() => {
+                            recorder.stop();
+                            setAutoRotate(false);
+                          }, recordDuration * 1000);
+                        }}
+                      >
+                        <Video className="mr-1.5 h-4 w-4" />
+                        {isRecording
+                          ? `Recording ${recordingProgress}%`
+                          : "Record Video"}
+                      </Button>
+
+                      {/* Recording progress bar */}
+                      {isRecording && (
+                        <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+                          <div
+                            className="h-full rounded-full bg-red-500 transition-all duration-200"
+                            style={{ width: `${recordingProgress}%` }}
+                          />
+                        </div>
+                      )}
                     </div>
-                  </div>
-                  <Button
-                    variant={autoRotate ? "default" : "outline"}
-                    className="w-full"
-                    onClick={() => setAutoRotate((prev) => !prev)}
-                  >
-                    {autoRotate ? "Stop preview" : "Preview rotation"}
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    className="w-full"
-                    disabled={isRecording}
-                    onClick={() => {
-                      const canvas = canvasRef.current;
-                      if (!canvas) return;
-                      setAutoRotate(true);
-                      setIsRecording(true);
-                      const stream = canvas.captureStream(recordFps);
-                      const recorder = new MediaRecorder(stream, {
-                        mimeType: "video/webm;codecs=vp9",
-                        videoBitsPerSecond: 8_000_000,
-                      });
-                      const chunks: Blob[] = [];
-                      recorder.ondataavailable = (e) => {
-                        if (e.data.size > 0) chunks.push(e.data);
-                      };
-                      recorder.onstop = () => {
-                        const blob = new Blob(chunks, { type: "video/webm" });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = `model-video-${Date.now()}.webm`;
-                        document.body.appendChild(a);
-                        a.click();
-                        document.body.removeChild(a);
-                        URL.revokeObjectURL(url);
-                        setIsRecording(false);
-                      };
-                      mediaRecorderRef.current = recorder;
-                      recorder.start();
-                      setTimeout(() => {
-                        recorder.stop();
-                        setAutoRotate(false);
-                      }, recordDuration * 1000);
-                    }}
-                  >
-                    <Video className="mr-1.5 h-4 w-4" />
-                    {isRecording
-                      ? `Recording (${recordDuration}s)...`
-                      : "Record Video"}
-                  </Button>
+                  )}
                 </div>
               ) : null}
 
@@ -1715,76 +2113,6 @@ export default function SimpleModelViewer() {
                     {isExporting
                       ? "Exporting..."
                       : `Export ${exportFormat.toUpperCase()} (${exportScale}x)`}
-                  </Button>
-
-                  <Separator />
-
-                  <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                    Video Export
-                  </Label>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Quality</Label>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(["720", "1080", "4k"] as const).map((q) => (
-                        <Button
-                          key={q}
-                          variant={videoQuality === q ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setVideoQuality(q)}
-                        >
-                          {q === "4k" ? "4K" : `${q}p`}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                  <Button
-                    variant="destructive"
-                    className="w-full"
-                    disabled={isRecording}
-                    onClick={() => {
-                      const canvas = canvasRef.current;
-                      if (!canvas) return;
-                      setAutoRotate(true);
-                      setIsRecording(true);
-                      const stream = canvas.captureStream(30);
-                      const bitrate =
-                        videoQuality === "4k"
-                          ? 16_000_000
-                          : videoQuality === "1080"
-                            ? 8_000_000
-                            : 4_000_000;
-                      const recorder = new MediaRecorder(stream, {
-                        mimeType: "video/webm;codecs=vp9",
-                        videoBitsPerSecond: bitrate,
-                      });
-                      const chunks: Blob[] = [];
-                      recorder.ondataavailable = (e) => {
-                        if (e.data.size > 0) chunks.push(e.data);
-                      };
-                      recorder.onstop = () => {
-                        const blob = new Blob(chunks, { type: "video/webm" });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = `model-${videoQuality}-${Date.now()}.webm`;
-                        document.body.appendChild(a);
-                        a.click();
-                        document.body.removeChild(a);
-                        URL.revokeObjectURL(url);
-                        setIsRecording(false);
-                      };
-                      mediaRecorderRef.current = recorder;
-                      recorder.start();
-                      setTimeout(() => {
-                        recorder.stop();
-                        setAutoRotate(false);
-                      }, 6000);
-                    }}
-                  >
-                    <Video className="mr-1.5 h-4 w-4" />
-                    {isRecording
-                      ? "Recording..."
-                      : `Export ${videoQuality === "4k" ? "4K" : videoQuality + "p"} Video`}
                   </Button>
                 </div>
               ) : null}
