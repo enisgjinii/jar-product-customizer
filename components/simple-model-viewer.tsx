@@ -395,10 +395,51 @@ export default function SimpleModelViewer() {
   const [isExporting, setIsExporting] = useState(false);
   const [metallic, setMetallic] = useState(0.5);
   const [roughness, setRoughness] = useState(0.45);
-  const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const autoRotateRef = useRef(autoRotate);
   const autoRotateSpeedRef = useRef(autoRotateSpeed);
+
+  // Auto-offset 3D camera target so model isn't hidden behind panels
+  // Note: targetScreenOffset is in view-space units (same scale as world units, NOT pixels).
+  // Model is normalized to ~2.4 units tall, so use small values (0.2-0.5).
+  useEffect(() => {
+    const camera = cameraRef.current;
+    if (!camera) return;
+    const w = window.innerWidth;
+    const isMobile = w < 768;
+    if (isMobile) {
+      // On mobile, shift model UP slightly when bottom sheet is open (positive Y = up in view space)
+      camera.targetScreenOffset.x = 0;
+      camera.targetScreenOffset.y = mobilePanelOpen ? 0.2 : 0;
+    } else {
+      // On desktop, shift model right proportionally (more room → more shift)
+      // Panel+sidebar ≈ 340px; scale offset from 0.15 (768px) → 0.45 (1440px+)
+      const t = Math.min(1, Math.max(0, (w - 768) / (1440 - 768)));
+      camera.targetScreenOffset.x = activeSection ? 0.15 + t * 0.3 : 0;
+      camera.targetScreenOffset.y = 0;
+    }
+  }, [mobilePanelOpen, activeSection]);
+
+  // Update offset on window resize
+  useEffect(() => {
+    const handleResize = () => {
+      const camera = cameraRef.current;
+      if (!camera) return;
+      const w = window.innerWidth;
+      const isMobile = w < 768;
+      if (isMobile) {
+        camera.targetScreenOffset.x = 0;
+        camera.targetScreenOffset.y = mobilePanelOpen ? 0.2 : 0;
+      } else {
+        const t = Math.min(1, Math.max(0, (w - 768) / (1440 - 768)));
+        camera.targetScreenOffset.x = activeSection ? 0.15 + t * 0.3 : 0;
+        camera.targetScreenOffset.y = 0;
+      }
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [mobilePanelOpen, activeSection]);
   useEffect(() => {
     if (!selectedCategory) return;
     const alreadyValid = selectedCategory.models.some(
@@ -1277,7 +1318,7 @@ export default function SimpleModelViewer() {
 
         <div className="pointer-events-none absolute inset-0">
           {/* ── Desktop sidebar nav ── */}
-          <Card className="border-border/40 bg-card/95 pointer-events-auto absolute top-5 left-5 z-20 hidden w-[70px] flex-col gap-1 p-2 shadow-sm backdrop-blur-sm md:flex">
+          <Card className="border-border/40 bg-card/95 pointer-events-auto absolute top-3 left-3 z-20 hidden w-[56px] flex-col gap-0.5 rounded-2xl p-1.5 shadow-sm backdrop-blur-sm md:flex">
             {sectionItems.map((item) => {
               const Icon = item.icon;
               const active = activeSection === item.id;
@@ -1286,16 +1327,18 @@ export default function SimpleModelViewer() {
                   <TooltipTrigger asChild>
                     <Button
                       variant={active ? "secondary" : "ghost"}
-                      size="icon-lg"
+                      size="icon-sm"
                       onClick={() => setActiveSection(item.id)}
-                      className={`flex h-[52px] w-full flex-col gap-0.5 ${
+                      className={`flex h-[42px] w-full flex-col gap-0 rounded-xl ${
                         active
                           ? "bg-primary/10 text-primary"
                           : "text-muted-foreground"
                       }`}
                     >
-                      <Icon className="h-4 w-4" />
-                      <span className="text-[11px]">{item.label}</span>
+                      <Icon className="h-3.5 w-3.5" />
+                      <span className="text-[9px] leading-tight">
+                        {item.label}
+                      </span>
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="right">{item.label}</TooltipContent>
@@ -1306,60 +1349,67 @@ export default function SimpleModelViewer() {
 
           {/* ── Main panel (bottom sheet on mobile, side panel on desktop) ── */}
           <Card
-            className={`border-border/40 bg-card/95 pointer-events-auto absolute z-20 overflow-auto p-3 shadow-xl backdrop-blur-md transition-all duration-300 ease-out max-md:inset-x-0 max-md:bottom-[calc(env(safe-area-inset-bottom,0px)_+_72px)] max-md:z-[25] max-md:mx-2 max-md:max-h-[55svh] max-md:rounded-2xl md:top-5 md:left-[104px] md:max-h-[calc(100svh-40px)] md:w-[min(84vw,320px)] md:rounded-xl ${!mobilePanelOpen ? "max-md:pointer-events-none max-md:translate-y-[calc(100%+100px)] max-md:opacity-0" : "max-md:translate-y-0 max-md:opacity-100"}`}
+            className={`border-border/40 bg-card/95 pointer-events-auto absolute z-20 overflow-auto shadow-xl backdrop-blur-md transition-all duration-300 ease-out max-md:inset-x-0 max-md:bottom-[calc(env(safe-area-inset-bottom,0px)_+_64px)] max-md:z-[25] max-md:mx-2 max-md:max-h-[50svh] max-md:rounded-2xl max-md:p-2.5 md:top-3 md:left-[76px] md:max-h-[calc(100svh-24px)] md:w-[min(84vw,280px)] md:rounded-xl md:p-2.5 ${!mobilePanelOpen ? "max-md:pointer-events-none max-md:translate-y-[calc(100%+100px)] max-md:opacity-0" : "max-md:translate-y-0 max-md:opacity-100"}`}
           >
             <CardContent className="p-0">
               {/* Grab handle for mobile bottom sheet */}
-              <div className="mb-2 flex justify-center md:hidden">
+              <div className="mb-1.5 flex justify-center md:hidden">
                 <div className="bg-muted-foreground/30 h-1 w-8 rounded-full" />
               </div>
-              <div className="mb-3 flex items-center justify-between">
-                <p className="text-lg leading-none font-semibold">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-sm leading-none font-semibold">
                   {activeSectionItem?.label ?? "Models"}
                 </p>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   {activeSection === "models" ? (
-                    <Badge variant="secondary" className="text-xs font-normal">
-                      {categories.length} cat &middot; {totalModelCount} models
+                    <Badge
+                      variant="secondary"
+                      className="px-1.5 py-0 text-[10px] font-normal"
+                    >
+                      {totalModelCount}
                     </Badge>
                   ) : null}
                   <Button
                     variant="ghost"
                     size="icon-sm"
                     onClick={() => setMobilePanelOpen(false)}
-                    className="md:hidden"
+                    className="h-6 w-6 md:hidden"
                   >
-                    <X className="h-4 w-4" />
+                    <X className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               </div>
 
               {activeSection === "models" ? (
-                <div className="space-y-3">
-                  <div className="border-border bg-muted grid grid-cols-2 rounded-lg border p-1 text-sm">
-                    <Button variant="default" size="sm" className="rounded-md">
+                <div className="space-y-2">
+                  <div className="border-border bg-muted grid grid-cols-2 rounded-lg border p-0.5 text-xs">
+                    <Button
+                      variant="default"
+                      size="sm"
+                      className="h-7 rounded-md text-xs"
+                    >
                       Library
                     </Button>
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-muted-foreground rounded-md"
+                      className="text-muted-foreground h-7 rounded-md text-xs"
                     >
                       My
                     </Button>
                   </div>
 
                   <div className="relative">
-                    <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+                    <Search className="text-muted-foreground absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2" />
                     <Input
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
-                      placeholder="Try 4+ words to describe..."
-                      className="pl-9"
+                      placeholder="Search models..."
+                      className="h-8 pl-8 text-xs"
                     />
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1">
                     {quickCategories.map((category) => (
                       <Button
                         key={category.name}
@@ -1370,7 +1420,7 @@ export default function SimpleModelViewer() {
                         }
                         size="sm"
                         onClick={() => setCategoryName(category.name)}
-                        className="rounded-full text-xs"
+                        className="h-6 rounded-full px-2.5 text-[10px]"
                       >
                         {category.displayName}
                       </Button>
@@ -1381,7 +1431,7 @@ export default function SimpleModelViewer() {
                     value={selectedCategory?.name ?? ""}
                     onValueChange={(value) => setCategoryName(value)}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger className="h-8 w-full text-xs">
                       <SelectValue placeholder="Select category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1393,8 +1443,8 @@ export default function SimpleModelViewer() {
                     </SelectContent>
                   </Select>
 
-                  <ScrollArea className="max-h-[52svh] pr-1">
-                    <div className="grid grid-cols-3 gap-2">
+                  <ScrollArea className="max-h-[40svh] pr-1">
+                    <div className="grid grid-cols-3 gap-1.5">
                       {modelCards.map((model) => {
                         const active = selectedModel?.path === model.path;
                         return (
@@ -1402,14 +1452,14 @@ export default function SimpleModelViewer() {
                             key={model.path}
                             variant={active ? "secondary" : "outline"}
                             onClick={() => setSelectedPath(model.path)}
-                            className={`h-auto flex-col items-start rounded-xl p-1.5 ${
+                            className={`h-auto flex-col items-start rounded-lg p-1 ${
                               active ? "border-primary bg-primary/5" : ""
                             }`}
                           >
-                            <div className="bg-muted mb-1.5 grid h-16 w-full place-items-center rounded-lg">
-                              <Box className="text-muted-foreground h-4 w-4" />
+                            <div className="bg-muted mb-1 grid h-12 w-full place-items-center rounded-md">
+                              <Box className="text-muted-foreground h-3.5 w-3.5" />
                             </div>
-                            <p className="line-clamp-2 w-full text-left text-[10px] leading-tight font-normal">
+                            <p className="line-clamp-1 w-full text-left text-[9px] leading-tight font-normal">
                               {model.name}
                             </p>
                           </Button>
@@ -1421,16 +1471,13 @@ export default function SimpleModelViewer() {
               ) : null}
 
               {activeSection === "edit" ? (
-                <div className="space-y-4">
-                  <div className="border-primary/40 bg-primary/5 rounded-xl border-2 border-dashed p-5 text-center">
-                    <p className="text-primary mb-2 text-sm font-medium">
-                      Upload images
-                    </p>
-                    <Button size="sm">
-                      <Upload className="mr-1.5 h-4 w-4" />
-                      Upload
+                <div className="space-y-3">
+                  <div className="border-primary/40 bg-primary/5 rounded-lg border-2 border-dashed p-3 text-center">
+                    <Button size="sm" className="h-7 text-xs">
+                      <Upload className="mr-1 h-3.5 w-3.5" />
+                      Upload Image
                     </Button>
-                    <p className="text-primary/70 mt-2 text-xs">
+                    <p className="text-primary/70 mt-1.5 text-[10px]">
                       1020 × 265 px
                     </p>
                   </div>
@@ -1539,8 +1586,8 @@ export default function SimpleModelViewer() {
               ) : null}
 
               {activeSection === "layout" ? (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-4 gap-1">
                     {[
                       { name: "Front", alpha: Math.PI / 2, beta: Math.PI / 3 },
                       { name: "Back", alpha: -Math.PI / 2, beta: Math.PI / 3 },
@@ -1561,7 +1608,7 @@ export default function SimpleModelViewer() {
                         onClick={() =>
                           applyCameraPreset(preset.alpha, preset.beta)
                         }
-                        className="w-full"
+                        className="h-7 w-full text-[10px]"
                       >
                         {preset.name}
                       </Button>
@@ -1570,7 +1617,7 @@ export default function SimpleModelViewer() {
                       variant="default"
                       size="sm"
                       onClick={resetView}
-                      className="w-full"
+                      className="h-7 w-full text-[10px]"
                     >
                       Reset
                     </Button>
@@ -1579,7 +1626,7 @@ export default function SimpleModelViewer() {
               ) : null}
 
               {activeSection === "background" ? (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
                     Background Color
                   </Label>
@@ -1660,7 +1707,7 @@ export default function SimpleModelViewer() {
               ) : null}
 
               {activeSection === "videos" ? (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {/* Basic / Advanced toggle */}
                   <div className="bg-muted/60 flex rounded-lg p-0.5">
                     {(["basic", "advanced"] as const).map((tab) => (
@@ -1679,9 +1726,9 @@ export default function SimpleModelViewer() {
                   </div>
 
                   {videoTab === "basic" ? (
-                    <div className="space-y-3">
+                    <div className="space-y-2">
                       {/* Animation presets grid */}
-                      <div className="space-y-2">
+                      <div className="space-y-1.5">
                         {ANIMATION_PRESETS.map((preset) => {
                           const Icon = preset.icon;
                           const isSelected = selectedAnimation === preset.id;
@@ -1689,44 +1736,44 @@ export default function SimpleModelViewer() {
                             <div
                               key={preset.id}
                               onClick={() => setSelectedAnimation(preset.id)}
-                              className={`group relative cursor-pointer overflow-hidden rounded-xl border-2 transition-all ${
+                              className={`group relative cursor-pointer overflow-hidden rounded-lg border transition-all ${
                                 isSelected
-                                  ? "border-primary bg-primary/5 shadow-sm"
+                                  ? "border-primary bg-primary/5"
                                   : "border-border/50 hover:border-border hover:bg-muted/30"
                               }`}
                             >
-                              <div className="flex items-center gap-3 p-3">
+                              <div className="flex items-center gap-2 px-2 py-1.5">
                                 <div
-                                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+                                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${
                                     isSelected
                                       ? "bg-primary text-primary-foreground"
                                       : "bg-muted text-muted-foreground"
                                   }`}
                                 >
-                                  <Icon className="h-4.5 w-4.5" />
+                                  <Icon className="h-3.5 w-3.5" />
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-sm leading-none font-semibold">
+                                  <p className="text-xs leading-none font-medium">
                                     {preset.name}
                                   </p>
-                                  <p className="text-muted-foreground mt-0.5 text-[11px] leading-tight">
+                                  <p className="text-muted-foreground mt-0.5 text-[9px] leading-tight">
                                     {preset.description}
                                   </p>
                                 </div>
                                 <Badge
                                   variant="secondary"
-                                  className="shrink-0 text-[10px]"
+                                  className="shrink-0 px-1.5 py-0 text-[9px]"
                                 >
                                   {preset.duration}s
                                 </Badge>
                               </div>
                               {isSelected && (
-                                <div className="border-primary/20 bg-primary/5 border-t px-3 py-2">
-                                  <div className="flex items-center gap-2">
+                                <div className="border-primary/20 bg-primary/5 border-t px-2 py-1.5">
+                                  <div className="flex items-center gap-1.5">
                                     <Button
                                       variant="outline"
                                       size="sm"
-                                      className="h-7 flex-1 text-xs"
+                                      className="h-6 flex-1 text-[10px]"
                                       disabled={isRecording}
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -1779,7 +1826,7 @@ export default function SimpleModelViewer() {
                                     </Button>
                                     <Button
                                       size="sm"
-                                      className="h-7 flex-1 text-xs"
+                                      className="h-6 flex-1 text-[10px]"
                                       disabled={isRecording}
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -2045,13 +2092,13 @@ export default function SimpleModelViewer() {
               ) : null}
 
               {activeSection === "export" ? (
-                <div className="space-y-3">
-                  <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                <div className="space-y-2">
+                  <Label className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
                     Image Export
                   </Label>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Resolution</Label>
-                    <div className="grid grid-cols-3 gap-1.5">
+                  <div className="space-y-1.5">
+                    <Label className="text-[10px]">Resolution</Label>
+                    <div className="grid grid-cols-3 gap-1">
                       {[1, 2, 4].map((s) => (
                         <Button
                           key={s}
@@ -2064,9 +2111,9 @@ export default function SimpleModelViewer() {
                       ))}
                     </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label className="text-xs">Format</Label>
-                    <div className="grid grid-cols-3 gap-1.5">
+                  <div className="space-y-1.5">
+                    <Label className="text-[10px]">Format</Label>
+                    <div className="grid grid-cols-3 gap-1">
                       {(["png", "jpeg", "webp"] as const).map((f) => (
                         <Button
                           key={f}
@@ -2124,7 +2171,7 @@ export default function SimpleModelViewer() {
           </Card>
 
           {/* ── Right toolbar (desktop only) ── */}
-          <Card className="border-border/40 bg-card/95 pointer-events-auto absolute top-20 right-5 z-20 hidden w-10 flex-col gap-0.5 rounded-full p-1 shadow-md backdrop-blur-sm md:flex">
+          <Card className="border-border/40 bg-card/95 pointer-events-auto absolute top-3 right-3 z-20 hidden w-9 flex-col gap-0 rounded-2xl p-1 shadow-md backdrop-blur-sm md:flex">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -2188,8 +2235,8 @@ export default function SimpleModelViewer() {
           </Card>
 
           {/* ── Bottom zoom controls ── */}
-          <div className="pointer-events-auto absolute bottom-4 left-1/2 z-20 -translate-x-1/2 max-md:bottom-[calc(env(safe-area-inset-bottom,0px)_+_80px)] md:bottom-5">
-            <Card className="border-border/40 bg-card/95 flex !flex-row items-center gap-0.5 rounded-full px-1.5 py-1 shadow-md backdrop-blur-sm">
+          <div className="pointer-events-auto absolute bottom-4 left-1/2 z-20 -translate-x-1/2 max-md:bottom-[calc(env(safe-area-inset-bottom,0px)_+_68px)] md:bottom-3">
+            <Card className="border-border/40 bg-card/95 flex !flex-row items-center gap-0 rounded-full px-1 py-0.5 shadow-md backdrop-blur-sm">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -2251,8 +2298,8 @@ export default function SimpleModelViewer() {
           </div>
 
           {/* ── Mobile bottom nav (floating rounded pill) ── */}
-          <div className="pointer-events-auto absolute right-0 bottom-0 left-0 z-30 px-3 pb-[max(8px,env(safe-area-inset-bottom,0px))] md:hidden">
-            <Card className="border-border/30 bg-card/90 overflow-hidden rounded-[22px] shadow-2xl backdrop-blur-xl">
+          <div className="pointer-events-auto absolute right-0 bottom-0 left-0 z-30 px-2 pb-[max(6px,env(safe-area-inset-bottom,0px))] md:hidden">
+            <Card className="border-border/30 bg-card/92 overflow-hidden rounded-2xl shadow-2xl backdrop-blur-xl">
               <div className="flex items-stretch">
                 {sectionItems.map((item) => {
                   const Icon = item.icon;
@@ -2268,7 +2315,7 @@ export default function SimpleModelViewer() {
                           setMobilePanelOpen(true);
                         }
                       }}
-                      className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2.5 transition-all duration-200 ${
+                      className={`flex flex-1 flex-col items-center justify-center gap-0 py-2 transition-all duration-200 ${
                         active
                           ? "bg-primary text-primary-foreground"
                           : "text-muted-foreground active:bg-muted/60"
@@ -2276,10 +2323,10 @@ export default function SimpleModelViewer() {
                     >
                       <Icon
                         className={`transition-all duration-200 ${
-                          active ? "h-5 w-5" : "h-[18px] w-[18px]"
+                          active ? "h-[18px] w-[18px]" : "h-4 w-4"
                         }`}
                       />
-                      <span className="text-[10px] leading-tight font-medium">
+                      <span className="text-[9px] leading-tight font-medium">
                         {item.label}
                       </span>
                     </button>

@@ -1,0 +1,46 @@
+[     916ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <SelectProvider required={undefined} scope={undefined} trigger={null} ...>
+      <SelectCollectionProvider scope={undefined}>
+        <SelectCollectionProviderProvider scope={undefined} itemMap={Map} collectionRef={{current:null}}>
+          <SelectProvider scope={undefined} onNativeOptionAdd={function Select.useCallback} ...>
+            <_c className="h-8 w-full...">
+              <SelectTrigger ref={null} className={"border-i..."}>
+                <PopperAnchor asChild={true} __scopePopper={{Popper:[...]}}>
+                  <Primitive.div asChild={true} ref={function}>
+                    <Slot ref={function}>
+                      <SlotClone ref={function}>
+                        <Primitive.button type="button" role="combobox" aria-controls="radix-_R_4..." ...>
+                          <button
+                            type="button"
+                            role="combobox"
++                           aria-controls="radix-_R_46aatmlb_"
+-                           aria-controls="radix-_R_gpaatmlb_"
+                            aria-expanded={false}
+                            aria-required={undefined}
+                            aria-autocomplete="none"
+                            dir="ltr"
+                            data-state="closed"
+                            disabled={false}
+                            data-disabled={undefined}
+                            data-placeholder={undefined}
+                            className={"border-input ring-offset-background placeholder:text-muted-foreground focus:r..."}
+                            onClick={function handleEvent}
+                            onPointerDown={function handleEvent}
+                            onKeyDown={function handleEvent}
+                            ref={function}
+                          >
+            ...
+      ...
+ @ http://localhost:3000/_next/static/chunks/a4a6a_next_dist_8431e60b._.js:3117
