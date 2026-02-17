@@ -9,6 +9,9 @@ node_modules
 .vscode
 .venv
 
+*.zip
+Website 3D Models*
+
 tmp
 output
 reports

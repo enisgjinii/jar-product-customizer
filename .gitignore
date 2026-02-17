@@ -26,9 +26,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-Website 3D Models (1).zip
-Website 3D Models (2).zip
-Website 3D Models.zip
+*.zip
+Website 3D Models*
 Website 3D Models (2)/screen recording /record.mp4
 Website 3D Models (2)/screen recording /SAMP (1).mp4
 Website 3D Models (2)/screen recording /samp 2.mp4
