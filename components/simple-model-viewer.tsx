@@ -345,10 +345,10 @@ function normalizeModelScale(
 }
 
 export default function SimpleModelViewer() {
-  const [mounted, setMounted] = useState(false);
+  const [isComponentMounted, setIsComponentMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
+    setIsComponentMounted(true);
   }, []);
 
   const categories = useMemo(() => modelsData as ModelCategory[], []);
@@ -1308,7 +1308,7 @@ export default function SimpleModelViewer() {
   const quickCategories = categories.slice(0, 6);
   const modelCards = filteredModels.slice(0, 24);
 
-  if (!mounted) return null;
+  if (!isComponentMounted) return null;
 
   return (
     <TooltipProvider delayDuration={200}>
