@@ -345,6 +345,12 @@ function normalizeModelScale(
 }
 
 export default function SimpleModelViewer() {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const categories = useMemo(() => modelsData as ModelCategory[], []);
   const totalModelCount = useMemo(
     () => categories.reduce((sum, category) => sum + category.models.length, 0),
@@ -1301,6 +1307,8 @@ export default function SimpleModelViewer() {
     sectionItems.find((item) => item.id === activeSection) ?? sectionItems[0];
   const quickCategories = categories.slice(0, 6);
   const modelCards = filteredModels.slice(0, 24);
+
+  if (!mounted) return null;
 
   return (
     <TooltipProvider delayDuration={200}>

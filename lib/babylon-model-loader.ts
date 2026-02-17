@@ -113,6 +113,14 @@ async function loadWithRetry(
           }
         },
       );
+
+      // Force double-sided rendering for all models
+      result.meshes.forEach((mesh) => {
+        if (mesh.material) {
+          mesh.material.backFaceCulling = false;
+        }
+      });
+
       return result.meshes;
     } catch (error) {
       lastError = error as Error;

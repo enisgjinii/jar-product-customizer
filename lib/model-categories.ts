@@ -18,7 +18,22 @@ export interface ProductLineGroup {
  * If a category isn't listed here it gets auto-cleaned (remove "GLB"/"glb", fix "sprial"→"Spiral", title case).
  */
 export const CATEGORY_DISPLAY_NAMES: Record<string, string> = {
-  // DRAM
+  // New Categories
+  "13-dram": "13 Dram",
+  "19-dram": "19 Dram",
+  "30-dram": "30 Dram",
+  "60-dram": "60 Dram",
+  "90-dram": "90 Dram",
+  "6-dram": "6 Dram",
+  "pet-jars": "PET Jars",
+  "dome-jars": "Dome Jars",
+  "preroll-tubes": "Pre-Roll Tubes",
+  grinders: "Grinders",
+  "acrylic-boxes": "Acrylic Boxes",
+  "blunt-tubes": "Blunt Tubes",
+  "mylar-bags": "Mylar Bags",
+
+  // Legacy (DRAM)
   "6 DRAM GLB": "6 Dram",
   "13 DRAM GLB": "13 Dram",
   "19 DRAM GLB": "19 Dram",
@@ -87,6 +102,13 @@ export const PRODUCT_LINE_GROUPS: ProductLineGroup[] = [
     icon: "🫙",
     description: "Classic dram containers in 6–90 dram sizes",
     categories: [
+      "6-dram",
+      "13-dram",
+      "19-dram",
+      "30-dram",
+      "60-dram",
+      "90-dram",
+      // Legacy
       "6 DRAM GLB",
       "13 DRAM GLB",
       "19 DRAM GLB",
@@ -147,6 +169,10 @@ export const PRODUCT_LINE_GROUPS: ProductLineGroup[] = [
     icon: "🔬",
     description: "Glass jars, tubes & pre-roll containers",
     categories: [
+      "preroll-tubes",
+      "grinders",
+      "dome-jars",
+      // Legacy
       "GLASS PREROLL TUBES GLB",
       "GRINDER GLASS JARS",
       "SCREW TOP GLASS JARS",
@@ -159,6 +185,8 @@ export const PRODUCT_LINE_GROUPS: ProductLineGroup[] = [
     icon: "🧴",
     description: "PET, wide-mouth, grip jars & CR bottles",
     categories: [
+      "pet-jars",
+      // Legacy
       "CLEAR PET ROUND WIDE-MOUTH PLASTIC JARS",
       "PLASTIC GRIP JAR",
       "PLASTIC PET JARS",
@@ -172,6 +200,8 @@ export const PRODUCT_LINE_GROUPS: ProductLineGroup[] = [
     icon: "📦",
     description: "Pop-top, plastic & king-size tubes",
     categories: [
+      "blunt-tubes",
+      // Legacy
       "POP-TOP TUBES GLB",
       "PLASTIC PRE ROLL TUBES",
       "PRE-ROLL PET JAR GLB",
@@ -183,7 +213,14 @@ export const PRODUCT_LINE_GROUPS: ProductLineGroup[] = [
     label: "Specialty",
     icon: "🎁",
     description: "Mylar bags, pouches, hard boxes & more",
-    categories: ["MYLAR BAGS", "HARD PLASTIC BOXES", "pouch container glb"],
+    categories: [
+      "mylar-bags",
+      "acrylic-boxes",
+      // Legacy
+      "MYLAR BAGS",
+      "HARD PLASTIC BOXES",
+      "pouch container glb",
+    ],
   },
 ];
 

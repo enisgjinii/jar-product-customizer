@@ -9,6 +9,22 @@ const OUTPUT_FILE = path.join(process.cwd(), "lib/models-data.json");
  * Keeps paths intact while giving the UI clean labels.
  */
 const DISPLAY_NAME_MAP = {
+  // New Categories
+  "13-dram": "13 Dram",
+  "19-dram": "19 Dram",
+  "30-dram": "30 Dram",
+  "60-dram": "60 Dram",
+  "90-dram": "90 Dram",
+  "6-dram": "6 Dram",
+  "pet-jars": "PET Jars",
+  "dome-jars": "Dome Jars",
+  "preroll-tubes": "Pre-Roll Tubes",
+  grinders: "Grinders",
+  "acrylic-boxes": "Acrylic Boxes",
+  "blunt-tubes": "Blunt Tubes",
+  "mylar-bags": "Mylar Bags",
+
+  // Legacy mappings (may be removed if unused)
   "6 DRAM GLB": "6 Dram",
   "13 DRAM GLB": "13 Dram",
   "19 DRAM GLB": "19 Dram",
@@ -113,6 +129,49 @@ async function generateModelsJson() {
 
     for (const entry of entries) {
       if (entry.isDirectory()) {
+        // Special handling for 'drams' container directory
+        if (entry.name === "drams") {
+          const dramsDir = path.join(MODELS_DIR, "drams");
+          const dramEntries = await fs.promises.readdir(dramsDir, {
+            withFileTypes: true,
+          });
+
+          for (const dramEntry of dramEntries) {
+            if (dramEntry.isDirectory()) {
+              const categoryName = dramEntry.name;
+              const categoryPath = path.join(dramsDir, categoryName);
+
+              try {
+                const models = await collectModelsRecursive(
+                  categoryPath,
+                  MODELS_DIR,
+                );
+
+                // Fix paths to ensure they start with /models/
+                // collectModelsRecursive returns relative to rootDir (MODELS_DIR)
+                // so it should already be correct (e.g. "drams/13-dram/file.glb")
+                // which maps to /models/drams/13-dram/file.glb
+
+                if (models.length > 0) {
+                  categories.push({
+                    name: categoryName,
+                    displayName:
+                      DISPLAY_NAME_MAP[categoryName] ||
+                      autoCleanName(categoryName),
+                    models: models.sort((a, b) => a.name.localeCompare(b.name)),
+                  });
+                }
+              } catch (err) {
+                console.error(
+                  `Error reading nested category ${categoryName}:`,
+                  err,
+                );
+              }
+            }
+          }
+          continue;
+        }
+
         const categoryName = entry.name;
         const categoryPath = path.join(MODELS_DIR, categoryName);
 
