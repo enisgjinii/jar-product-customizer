@@ -109,6 +109,12 @@ export const LABEL_FINISH_MATTE_GROUP = [
   "Matte Lamination",
 ];
 
+// Extra finishes groups for exclusive selection
+export const EXTRA_FINISH_GROUPS: Record<string, string[]> = {
+  "3D Raised UV": ["3D Raised UV"],
+  "Spot Foil": ["Spot Foil"],
+};
+
 export const applyExclusiveFinishSelection = (
   currentFinishes: string[],
   finish: string,
@@ -131,6 +137,19 @@ export const applyExclusiveFinishSelection = (
   const toRemove = new Set([...conflictGroup, ...ownGroup]);
 
   return [...currentFinishes.filter((f) => !toRemove.has(f)), finish];
+};
+
+// New function for Extra Finishes exclusive selection
+export const applyExclusiveExtraFinishSelection = (
+  currentExtras: string[],
+  finish: string,
+  checked: boolean,
+) => {
+  if (!checked) return currentExtras.filter((f) => f !== finish);
+
+  // For extra finishes, only allow one at a time (radio-button behavior)
+  // Remove all other extra finishes when selecting a new one
+  return [finish];
 };
 
 export const STICKER_MATERIAL_PRESETS: Record<

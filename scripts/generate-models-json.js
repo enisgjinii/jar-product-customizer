@@ -9,13 +9,24 @@ const OUTPUT_FILE = path.join(process.cwd(), "lib/models-data.json");
  * Keeps paths intact while giving the UI clean labels.
  */
 const DISPLAY_NAME_MAP = {
-  // New Categories
+  // Dram sizes
+  "6-dram": "6 Dram",
   "13-dram": "13 Dram",
   "19-dram": "19 Dram",
   "30-dram": "30 Dram",
   "60-dram": "60 Dram",
   "90-dram": "90 Dram",
-  "6-dram": "6 Dram",
+  "6 DRAM GLB": "6 Dram",
+  "13 DRAM GLB": "13 Dram",
+  "13 dram glb": "13 Dram",
+  "19 DRAM GLB": "19 Dram",
+  "30 DRAM GLB": "30 Dram",
+  "60 DRAM GLB": "60 Dram",
+  "90 DRAM GLB": "90 Dram",
+  DRAM: "Dram (Assorted)",
+  dram: "Dram (Assorted)",
+
+  // Product categories
   "pet-jars": "PET Jars",
   "dome-jars": "Dome Jars",
   "preroll-tubes": "Pre-Roll Tubes",
@@ -24,31 +35,23 @@ const DISPLAY_NAME_MAP = {
   "blunt-tubes": "Blunt Tubes",
   "mylar-bags": "Mylar Bags",
 
-  // Legacy mappings (may be removed if unused)
-  "6 DRAM GLB": "6 Dram",
-  "13 DRAM GLB": "13 Dram",
-  "19 DRAM GLB": "19 Dram",
-  "30 DRAM GLB": "30 Dram",
-  "60 DRAM GLB": "60 Dram",
-  "90 DRAM GLB": "90 Dram",
-  dram: "Dram (Assorted)",
+  // Chubby Gorilla / Aviator
   "Aviator Base Bottles glb": "Aviator Base Bottles",
   "Aviator Bottle glb": "Aviator Bottles",
   "Aviator Cartridge Containers glb": "Aviator Cartridge Containers",
+  "Aviator Container glb": "Aviator Containers",
   "Aviator Container": "Aviator Containers",
-  "Aviator Container 1OZ": "Aviator Container 1oz",
-  "Aviator Container 2OZ": "Aviator Container 2oz",
-  "Aviator Container 3OZ": "Aviator Container 3oz",
-  "Aviator Container 4OZ": "Aviator Container 4oz",
-  "Aviator Container 50Z": "Aviator Container 5oz",
-  "Aviator Container 6OZ": "Aviator Container 6oz",
-  "Aviator Container 8OZ": "Aviator Container 8oz",
   "Aviator shot bottles": "Aviator Shot Bottles",
   "Aviator tubes": "Aviator Tubes (Small)",
   "Aviator Tubes glb": "Aviator Tubes",
+  "Aviator xl Container": "Aviator XL Containers",
   "Aviator xl container": "Aviator XL Containers",
+
+  // Unicorn
   "unicorn bottles glb": "Unicorn Bottles",
   "Unicorn Bottle Reducer glb": "Unicorn Bottle Reducers",
+
+  // Spiral
   "sprial bottles glb": "Spiral Bottles",
   "sprial cartridge containers glb": "Spiral Cartridge Containers",
   "sprial container glb": "Spiral Containers",
@@ -56,6 +59,8 @@ const DISPLAY_NAME_MAP = {
   "sprial tubes": "Spiral Tubes (Small)",
   "sprial tubes glb": "Spiral Tubes",
   "sprial xl containers glb": "Spiral XL Containers",
+
+  // Jars & Bottles
   "CLEAR PET ROUND WIDE-MOUTH PLASTIC JARS": "Clear PET Wide-Mouth Jars",
   "DOUBLE WALL DOME JARS": "Double Wall Dome Jars",
   "GLASS PREROLL TUBES GLB": "Glass Pre-Roll Tubes",
@@ -74,6 +79,23 @@ const DISPLAY_NAME_MAP = {
   "WIDE MOUTH PLASTIC JARS": "Wide Mouth Plastic Jars",
 };
 
+/**
+ * Folders that are just structural containers and should NOT become categories.
+ * We skip them and look at their children instead.
+ */
+const STRUCTURAL_FOLDERS = new Set([
+  "GLB",
+  "glb",
+  "DRAM",
+  "dram",
+  "modeled glbs",
+  "chubby gorilla glb",
+  "aviator glbs",
+  "sprial glbs",
+  "unicorn glb",
+  "uv correction",
+]);
+
 /** Auto-clean display name when not in DISPLAY_NAME_MAP */
 function autoCleanName(raw) {
   return raw
@@ -86,32 +108,96 @@ function autoCleanName(raw) {
 
 /**
  * Recursively collect all .glb/.gltf files from a directory tree.
- * Returns paths relative to the given root.
+ * Returns paths relative to MODELS_DIR.
  */
-async function collectModelsRecursive(dirPath, rootDir) {
+async function collectGlbFiles(dirPath) {
   const models = [];
-  const entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+  let entries;
+  try {
+    entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+  } catch {
+    return models;
+  }
 
   for (const entry of entries) {
     const fullPath = path.join(dirPath, entry.name);
-
     if (entry.isDirectory()) {
-      // Recurse into subdirectories (e.g. "POP-TOP TUBES GLB/78 MM/")
-      const nested = await collectModelsRecursive(fullPath, rootDir);
+      const nested = await collectGlbFiles(fullPath);
       models.push(...nested);
-    } else if (
-      entry.name.toLowerCase().endsWith(".glb") ||
-      entry.name.toLowerCase().endsWith(".gltf")
-    ) {
-      const relativePath = path.relative(rootDir, fullPath);
+    } else if (/\.(glb|gltf)$/i.test(entry.name)) {
+      const relativePath = path.relative(MODELS_DIR, fullPath);
       models.push({
         name: entry.name.replace(/\.(glb|gltf)$/i, "").trim(),
         path: `/models/${relativePath}`,
       });
     }
   }
-
   return models;
+}
+
+/**
+ * Normalize a category key so that duplicates from different source trees merge.
+ * E.g. "6 DRAM GLB" and "6-dram" both become "6-dram".
+ */
+function normalizeCategoryKey(folderName) {
+  let key = folderName.toLowerCase().trim();
+  // "6 DRAM GLB" → "6-dram"
+  const dramMatch = key.match(/^(\d+)\s*dram/);
+  if (dramMatch) return `${dramMatch[1]}-dram`;
+  // strip trailing "glb"
+  key = key.replace(/\s*glb$/i, "").trim();
+  return key;
+}
+
+/**
+ * Walk a directory tree. When we hit a "leaf" folder (one that contains .glb
+ * files or only contains sub-folders named with sizes like "1OZ", "78 MM"),
+ * treat it as a category. When we hit a "structural" folder, descend into it
+ * and treat its children as potential categories.
+ */
+async function discoverCategories(dirPath) {
+  const results = []; // { folderName, dirPath }
+  let entries;
+  try {
+    entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+  } catch {
+    return results;
+  }
+
+  // Check if this directory directly contains .glb files
+  const hasGlbFiles = entries.some(
+    (e) => !e.isDirectory() && /\.(glb|gltf)$/i.test(e.name),
+  );
+
+  if (hasGlbFiles) {
+    // This directory IS a leaf category
+    results.push({ folderName: path.basename(dirPath), dirPath });
+    return results;
+  }
+
+  // No direct GLB files — look at subdirectories
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const childPath = path.join(dirPath, entry.name);
+
+    if (STRUCTURAL_FOLDERS.has(entry.name)) {
+      // Structural folder — descend transparently
+      const nested = await discoverCategories(childPath);
+      results.push(...nested);
+    } else {
+      // This subfolder is potentially a category
+      const models = await collectGlbFiles(childPath);
+      if (models.length > 0) {
+        results.push({ folderName: entry.name, dirPath: childPath });
+      } else {
+        // Could be another structural layer — try deeper
+        const nested = await discoverCategories(childPath);
+        results.push(...nested);
+      }
+    }
+  }
+
+  return results;
 }
 
 async function generateModelsJson() {
@@ -122,79 +208,116 @@ async function generateModelsJson() {
       return;
     }
 
-    const entries = await fs.promises.readdir(MODELS_DIR, {
-      withFileTypes: true,
-    });
-    const categories = [];
+    // Map from normalized key → { displayName, models[] }
+    const categoryMap = new Map();
 
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        // Special handling for 'drams' container directory
-        if (entry.name === "drams") {
-          const dramsDir = path.join(MODELS_DIR, "drams");
-          const dramEntries = await fs.promises.readdir(dramsDir, {
-            withFileTypes: true,
-          });
+    const addToCategory = (folderName, models) => {
+      if (models.length === 0) return;
+      const key = normalizeCategoryKey(folderName);
+      const display = DISPLAY_NAME_MAP[folderName] || autoCleanName(folderName);
 
-          for (const dramEntry of dramEntries) {
-            if (dramEntry.isDirectory()) {
-              const categoryName = dramEntry.name;
-              const categoryPath = path.join(dramsDir, categoryName);
-
-              try {
-                const models = await collectModelsRecursive(
-                  categoryPath,
-                  MODELS_DIR,
-                );
-
-                // Fix paths to ensure they start with /models/
-                // collectModelsRecursive returns relative to rootDir (MODELS_DIR)
-                // so it should already be correct (e.g. "drams/13-dram/file.glb")
-                // which maps to /models/drams/13-dram/file.glb
-
-                if (models.length > 0) {
-                  categories.push({
-                    name: categoryName,
-                    displayName:
-                      DISPLAY_NAME_MAP[categoryName] ||
-                      autoCleanName(categoryName),
-                    models: models.sort((a, b) => a.name.localeCompare(b.name)),
-                  });
-                }
-              } catch (err) {
-                console.error(
-                  `Error reading nested category ${categoryName}:`,
-                  err,
-                );
-              }
+      if (categoryMap.has(key)) {
+        const existing = categoryMap.get(key);
+        // Merge models, avoiding duplicate names (keep the shorter path)
+        const existingNames = new Map(
+          existing.models.map((m) => [m.name.toLowerCase(), m]),
+        );
+        for (const model of models) {
+          const lowerName = model.name.toLowerCase();
+          if (existingNames.has(lowerName)) {
+            // Keep the one with the shorter path
+            const prev = existingNames.get(lowerName);
+            if (model.path.length < prev.path.length) {
+              const idx = existing.models.indexOf(prev);
+              if (idx !== -1) existing.models[idx] = model;
+              existingNames.set(lowerName, model);
             }
+          } else {
+            existing.models.push(model);
+            existingNames.set(lowerName, model);
           }
-          continue;
         }
-
-        const categoryName = entry.name;
-        const categoryPath = path.join(MODELS_DIR, categoryName);
-
-        try {
-          // Recursively collect all models (handles nested subdirectories)
-          const models = await collectModelsRecursive(categoryPath, MODELS_DIR);
-
-          if (models.length > 0) {
-            categories.push({
-              name: categoryName,
-              displayName:
-                DISPLAY_NAME_MAP[categoryName] || autoCleanName(categoryName),
-              models: models.sort((a, b) => a.name.localeCompare(b.name)),
-            });
+      } else {
+        // Deduplicate within the initial batch too
+        const seen = new Map();
+        const deduped = [];
+        for (const model of models) {
+          const lowerName = model.name.toLowerCase();
+          if (seen.has(lowerName)) {
+            const prev = seen.get(lowerName);
+            if (model.path.length < prev.path.length) {
+              const idx = deduped.indexOf(prev);
+              if (idx !== -1) deduped[idx] = model;
+              seen.set(lowerName, model);
+            }
+          } else {
+            deduped.push(model);
+            seen.set(lowerName, model);
           }
-        } catch (err) {
-          console.error(`Error reading category ${categoryName}:`, err);
+        }
+        categoryMap.set(key, {
+          name: key,
+          displayName: display,
+          models: deduped,
+        });
+      }
+    };
+
+    // 1. Process "drams" container (organized subcategories)
+    const dramsDir = path.join(MODELS_DIR, "drams");
+    if (fs.existsSync(dramsDir)) {
+      const dramEntries = await fs.promises.readdir(dramsDir, {
+        withFileTypes: true,
+      });
+      for (const dramEntry of dramEntries) {
+        if (!dramEntry.isDirectory()) continue;
+        const models = await collectGlbFiles(
+          path.join(dramsDir, dramEntry.name),
+        );
+        if (models.length > 0) {
+          addToCategory(dramEntry.name, models);
         }
       }
     }
 
-    // Sort categories by display name
-    categories.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    // 2. Process simple top-level category folders (pet-jars, dome-jars, etc.)
+    const topEntries = await fs.promises.readdir(MODELS_DIR, {
+      withFileTypes: true,
+    });
+    const skipTopLevel = new Set([
+      "drams",
+      "Website 3D Models",
+      "Website 3D Models (1)",
+    ]);
+
+    for (const entry of topEntries) {
+      if (!entry.isDirectory()) continue;
+      if (skipTopLevel.has(entry.name)) continue;
+      const models = await collectGlbFiles(path.join(MODELS_DIR, entry.name));
+      if (models.length > 0) {
+        addToCategory(entry.name, models);
+      }
+    }
+
+    // 3. Process "Website 3D Models" and "Website 3D Models (1)" — deep discovery
+    for (const websiteDir of ["Website 3D Models", "Website 3D Models (1)"]) {
+      const websitePath = path.join(MODELS_DIR, websiteDir);
+      if (!fs.existsSync(websitePath)) continue;
+
+      const discovered = await discoverCategories(websitePath);
+      for (const { folderName, dirPath: catDir } of discovered) {
+        const models = await collectGlbFiles(catDir);
+        addToCategory(folderName, models);
+      }
+    }
+
+    // Convert map to sorted array
+    const categories = Array.from(categoryMap.values())
+      .map((cat) => ({
+        ...cat,
+        models: cat.models.sort((a, b) => a.name.localeCompare(b.name)),
+      }))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
     // Ensure lib directory exists
     const libDir = path.dirname(OUTPUT_FILE);
@@ -203,39 +326,16 @@ async function generateModelsJson() {
     }
 
     fs.writeFileSync(OUTPUT_FILE, JSON.stringify(categories, null, 2));
+    const totalModels = categories.reduce((sum, c) => sum + c.models.length, 0);
     console.log(`Successfully generated models manifest at ${OUTPUT_FILE}`);
     console.log(
-      `Found ${categories.length} categories with ${categories.reduce((sum, c) => sum + c.models.length, 0)} total models.`,
+      `Found ${categories.length} categories with ${totalModels} total models.`,
     );
 
-    // Print summary by group
-    console.log("\nOrganized by product line:");
-    const groups = {
-      "Dram Jars": (n) => n.includes("DRAM") || n === "dram",
-      Aviator: (n) => n.toLowerCase().includes("aviator"),
-      Unicorn: (n) => n.toLowerCase().includes("unicorn"),
-      Spiral: (n) => n.toLowerCase().includes("sprial"),
-      "Glass Jars/Tubes": (n) =>
-        n.includes("GLASS") || n.includes("DOME") || n.includes("SCREW TOP"),
-      "Plastic Jars/Bottles": (n) =>
-        n.includes("PLASTIC") ||
-        n.includes("PET") ||
-        n.includes("WIDE MOUTH") ||
-        n.includes("PUSH"),
-      "Tubes & Pre-Rolls": (n) =>
-        n.includes("TUBE") ||
-        n.includes("PRE-ROLL") ||
-        n.includes("BLUNT") ||
-        n.includes("POP-TOP"),
-      Specialty: (n) =>
-        n.includes("MYLAR") ||
-        n.includes("HARD PLASTIC") ||
-        n.includes("pouch"),
-    };
-    for (const [group, test] of Object.entries(groups)) {
-      const cats = categories.filter((c) => test(c.name));
-      const total = cats.reduce((s, c) => s + c.models.length, 0);
-      console.log(`  ${group}: ${cats.length} categories, ${total} models`);
+    // Print summary
+    console.log("\nCategories:");
+    for (const cat of categories) {
+      console.log(`  ${cat.displayName} (${cat.models.length} models)`);
     }
   } catch (error) {
     console.error("Error generating models JSON:", error);

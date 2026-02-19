@@ -140,13 +140,30 @@ function toVec3(v: Vector3): Vec3 {
 }
 
 function isCapMesh(name?: string): boolean {
-  const n = (name ?? "").toLowerCase().trim();
+  if (!name) return false;
+
+  const n = name.toLowerCase().trim();
+
+  // Common cap mesh naming patterns
   return (
     n === "circle001" ||
     n === "circle.001" ||
     n === "circle 001" ||
+    n === "cap" ||
+    n === "cap-top" ||
+    n === "cap_top" ||
+    n === "captop" ||
+    n === "top cap" ||
+    n === "topcap" ||
+    n === "lid" ||
+    n === "lid-top" ||
+    n === "cover" ||
+    n === "top" ||
+    n === "top-mesh" ||
+    n === "top_mesh" ||
+    // More flexible pattern matching
     n.includes("cap") ||
-    n.includes("top")
+    (n.includes("top") && !n.includes("body") && !n.includes("bottle"))
   );
 }
 

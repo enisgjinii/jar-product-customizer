@@ -112,6 +112,7 @@ import { getCurrencyData } from "@/lib/currency";
 import { applyDielineOverlay } from "@/lib/dieline";
 import {
   LABEL_FINISH_OPTIONS,
+  applyExclusiveExtraFinishSelection,
   applyExclusiveFinishSelection,
   getLabelFinishMaterialProps,
 } from "@/lib/label-finish";
@@ -673,11 +674,13 @@ export default function ProductCustomizer() {
     return () => media.removeEventListener("change", update);
   }, []);
 
-  useEffect(() => {
-    if (isMobileViewport && showDielinePreview3D) {
-      setShowDielinePreview3D(false);
-    }
-  }, [isMobileViewport, showDielinePreview3D]);
+  // Removed automatic hiding of 3D preview on mobile
+  // The 3D preview should remain visible at all times after placing design
+  // useEffect(() => {
+  //   if (isMobileViewport && showDielinePreview3D) {
+  //     setShowDielinePreview3D(false);
+  //   }
+  // }, [isMobileViewport, showDielinePreview3D]);
 
   useEffect(() => {
     if (stepIndex !== 0) return;
@@ -2181,6 +2184,9 @@ export default function ProductCustomizer() {
                   ...layer,
                   imageAspect: aspect,
                   scale,
+                  // Keep the layer centered in the UV area after scaling
+                  x: defaultLayerCenter.x,
+                  y: defaultLayerCenter.y,
                 })
               : layer,
           ),
@@ -3765,14 +3771,12 @@ export default function ProductCustomizer() {
                               finish,
                             )}
                             onChange={(e) => {
-                              const newExtras = e.target.checked
-                                ? [
-                                    ...customization.labelFinish.extraFinishes,
-                                    finish,
-                                  ]
-                                : customization.labelFinish.extraFinishes.filter(
-                                    (f) => f !== finish,
-                                  );
+                              const newExtras =
+                                applyExclusiveExtraFinishSelection(
+                                  customization.labelFinish.extraFinishes,
+                                  finish,
+                                  e.target.checked,
+                                );
                               updateCustomization(
                                 {
                                   labelFinish: {
@@ -5494,11 +5498,11 @@ export default function ProductCustomizer() {
               <div className="hidden w-[88px] sm:block" />
             </div>
             {/* ─── Body: sidebar + canvas ─── */}
-            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-1.5 sm:gap-3 sm:p-3 md:flex-row lg:p-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-1 sm:gap-2 sm:p-2 md:flex-row md:gap-3 md:p-3 lg:p-4">
               {/* ─── Editor Left Sidebar ─── */}
-              <div className="flex h-auto max-h-[48vh] min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] md:h-full md:max-h-full md:w-[clamp(236px,24vw,320px)] md:flex-row">
+              <div className="flex h-auto max-h-[45vh] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm md:h-full md:max-h-full md:w-[clamp(220px,22vw,300px)] md:flex-row md:rounded-2xl md:shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
                 {/* Icon rail */}
-                <div className="flex w-full shrink-0 flex-row items-center gap-1 border-b border-slate-200 bg-white p-1.5 md:w-[58px] md:flex-col md:items-center md:border-r md:border-b-0 md:p-0 md:pt-2">
+                <div className="flex w-full shrink-0 flex-row items-center gap-0.5 border-b border-slate-200 bg-white p-1 md:w-[54px] md:flex-col md:items-center md:border-r md:border-b-0 md:p-0 md:pt-2">
                   {[
                     { id: "uploads" as const, icon: Upload, label: "Uploads" },
                     { id: "elements" as const, icon: Type, label: "Elements" },
@@ -5511,20 +5515,20 @@ export default function ProductCustomizer() {
                     <button
                       key={tab.id}
                       onClick={() => setEditorSidebarTab(tab.id)}
-                      className={`flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors md:w-[50px] md:flex-none md:flex-col md:gap-0.5 md:px-1 ${
+                      className={`flex flex-1 items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-medium transition-colors md:w-[48px] md:flex-none md:flex-col md:gap-0.5 md:px-1 md:py-1.5 md:text-[11px] ${
                         editorSidebarTab === tab.id
                           ? "bg-slate-900 text-white"
                           : "text-slate-400 hover:bg-slate-50 hover:text-slate-700"
                       }`}
                     >
-                      <tab.icon className="h-4 w-4 md:h-[18px] md:w-[18px]" />
-                      {tab.label}
+                      <tab.icon className="h-3.5 w-3.5 md:h-4 md:w-4 lg:h-[18px] lg:w-[18px]" />
+                      <span className="hidden md:inline">{tab.label}</span>
                     </button>
                   ))}
                 </div>
 
                 {/* Content panel */}
-                <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-white md:w-[clamp(184px,20vw,262px)] md:flex-none">
+                <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-white md:w-[clamp(170px,18vw,240px)] md:flex-none">
                   {/* ── Uploads Tab ── */}
                   {editorSidebarTab === "uploads" && (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -6055,78 +6059,77 @@ export default function ProductCustomizer() {
                   </button>
                 </div>
 
-                {/* ─── Right Panel: 3D Preview + Package Color ─── */}
+                {/* Right Panel: 3D Preview + Package Color */}
                 <div className="absolute top-2 right-2 z-40 flex max-w-[min(250px,80vw)] flex-col gap-2 sm:top-3 sm:right-3 lg:top-4 lg:right-4">
-                  {!isMobileViewport && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setShowDielinePreview3D((prev) => !prev)}
-                        className="self-end rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-md backdrop-blur-sm transition-colors hover:bg-white"
-                      >
-                        {showDielinePreview3D
-                          ? "Hide 3D Preview"
-                          : "Show 3D Preview"}
-                      </button>
-                      {/* 3D Preview Panel */}
-                      {showDielinePreview3D && (
-                        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-sm">
-                          <div className="flex items-center justify-between border-b border-slate-200 px-3 py-1.5">
-                            <span className="text-[11px] font-semibold text-slate-700">
-                              3D Preview
-                            </span>
-                            <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-semibold text-emerald-600">
-                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                              Live
-                            </span>
-                          </div>
-                          <div className="relative aspect-[4/3] w-[min(210px,72vw)] sm:w-[min(232px,calc(100vw-7rem))]">
-                            <BabylonViewer
-                              className="absolute inset-0"
-                              modelUrl={modelUrl}
-                              printAreaMeshName={activePrintAreaMeshName}
-                              disableCap={isCapDisabled}
-                              customization={customization}
-                              textureCanvas={textureCanvas}
-                              capTextureCanvas={capTextureCanvas}
-                              onCapPresenceChange={() => {}}
-                              onCapTargetFound={() => {}}
-                              onTargetFound={() => {}}
-                              requestUvOverlay={false}
-                              meshColorOverrides={meshColorOverrides}
-                              onMeshSelect={() => {}}
-                              onMeshesReady={() => {}}
-                              currentCategory={currentCategory}
-                              autoRotate={false}
-                              layers={layers}
-                              selectedLayerId={null}
-                              onLayerUpdate={() => {}}
-                              onLayerDelete={() => {}}
-                              onLayerDuplicate={() => {}}
-                              onLayerSelect={() => {}}
-                              onLayerRotate={() => {}}
-                              globalMaterialOverride={
-                                isGlobalMaterialOverrideActive
-                              }
-                              activeTool="select"
-                              activeAnimation="none"
-                              isRecording={false}
-                              zoomAction={null}
-                              cameraViewAction={null}
-                              onCameraPoseChange={undefined}
-                              capRotationAngle={capRotationAngle}
-                              renderQuality="preview"
-                              lowPerformanceMode={useReducedEffects}
-                              backgroundSettings={backgroundSettings}
-                              deviceTier={deviceTier}
-                              dpr={pipPreviewDpr}
-                              viewerRole="pip"
-                            />
-                          </div>
+                  {/* 3D Preview Toggle - visible on all devices */}
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowDielinePreview3D((prev) => !prev)}
+                      className="self-end rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-md backdrop-blur-sm transition-colors hover:bg-white"
+                    >
+                      {showDielinePreview3D
+                        ? "Hide 3D Preview"
+                        : "Show 3D Preview"}
+                    </button>
+                    {/* 3D Preview Panel */}
+                    {showDielinePreview3D && (
+                      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-sm">
+                        <div className="flex items-center justify-between border-b border-slate-200 px-3 py-1.5">
+                          <span className="text-[11px] font-semibold text-slate-700">
+                            3D Preview
+                          </span>
+                          <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-semibold text-emerald-600">
+                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                            Live
+                          </span>
                         </div>
-                      )}
-                    </>
-                  )}
+                        <div className="relative aspect-[4/3] w-[min(210px,72vw)] sm:w-[min(232px,calc(100vw-7rem))]">
+                          <BabylonViewer
+                            className="absolute inset-0"
+                            modelUrl={modelUrl}
+                            printAreaMeshName={activePrintAreaMeshName}
+                            disableCap={isCapDisabled}
+                            customization={customization}
+                            textureCanvas={textureCanvas}
+                            capTextureCanvas={capTextureCanvas}
+                            onCapPresenceChange={() => {}}
+                            onCapTargetFound={() => {}}
+                            onTargetFound={() => {}}
+                            requestUvOverlay={false}
+                            meshColorOverrides={meshColorOverrides}
+                            onMeshSelect={() => {}}
+                            onMeshesReady={() => {}}
+                            currentCategory={currentCategory}
+                            autoRotate={false}
+                            layers={layers}
+                            selectedLayerId={null}
+                            onLayerUpdate={() => {}}
+                            onLayerDelete={() => {}}
+                            onLayerDuplicate={() => {}}
+                            onLayerSelect={() => {}}
+                            onLayerRotate={() => {}}
+                            globalMaterialOverride={
+                              isGlobalMaterialOverrideActive
+                            }
+                            activeTool="select"
+                            activeAnimation="none"
+                            isRecording={false}
+                            zoomAction={null}
+                            cameraViewAction={null}
+                            onCameraPoseChange={undefined}
+                            capRotationAngle={capRotationAngle}
+                            renderQuality="preview"
+                            lowPerformanceMode={useReducedEffects}
+                            backgroundSettings={backgroundSettings}
+                            deviceTier={deviceTier}
+                            dpr={pipPreviewDpr}
+                            viewerRole="pip"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </>
 
                   {/* Package Color Selector */}
                   <div className="overflow-hidden rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur-sm">
