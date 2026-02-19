@@ -8,6 +8,7 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Material } from "@babylonjs/core/Materials/material";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -20,13 +21,18 @@ import "@babylonjs/loaders/glTF";
 import {
   Box,
   Circle,
+  Copy,
   Download,
+  Eye,
+  EyeOff,
   Hand,
+  Image as ImageIcon,
   Layers,
   type LucideIcon,
   Minus,
   MousePointer2,
   MoveVertical,
+  Paintbrush,
   Play,
   Plus,
   Redo2,
@@ -34,6 +40,8 @@ import {
   RotateCw,
   Search,
   Square,
+  Trash2,
+  Type,
   Undo2,
   Upload,
   Video,
@@ -67,6 +75,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+import { TextureEditor } from "@/components/texture-editor";
+
 import { cachedDeviceProfile } from "@/lib/device-profile";
 import modelsData from "@/lib/models-data.json";
 
@@ -80,6 +90,26 @@ type ModelCategory = {
   displayName: string;
   models: ModelEntry[];
 };
+
+type DesignLayer = {
+  id: string;
+  type: "text" | "image";
+  content: string;
+  x: number;
+  y: number;
+  rotation: number;
+  scale: number;
+  imageAspect?: number;
+  color?: string;
+  fontSize?: number;
+  fontFamily?: string;
+  visible?: boolean;
+  opacity?: number;
+  locked?: boolean;
+  name?: string;
+};
+
+const TEXTURE_SIZE = 1024;
 
 type ModelBounds = {
   min: Vector3;
@@ -406,6 +436,22 @@ export default function SimpleModelViewer() {
   const autoRotateRef = useRef(autoRotate);
   const autoRotateSpeedRef = useRef(autoRotateSpeed);
 
+  // ── Texture Editor state ──
+  const [layers, setLayers] = useState<DesignLayer[]>([]);
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(
+    null,
+  );
+  const [showWatermarkOverlay, setShowWatermarkOverlay] = useState(true);
+  const textureEditorRef = useRef<{
+    getCanvas: () => HTMLCanvasElement | null;
+  }>(null);
+  const dynamicTextureRef = useRef<DynamicTexture | null>(null);
+  const labelShellRef = useRef<Mesh | null>(null);
+  const labelShellMatRef = useRef<StandardMaterial | null>(null);
+  const visibleMeshesRef = useRef<Mesh[]>([]);
+  const [editTab, setEditTab] = useState<"layers" | "material">("layers");
+
   // Auto-offset 3D camera target so model isn't hidden behind panels
   // Note: targetScreenOffset is in view-space units (same scale as world units, NOT pixels).
   // Model is normalized to ~2.4 units tall, so use small values (0.2-0.5).
@@ -506,6 +552,226 @@ export default function SimpleModelViewer() {
   useEffect(() => {
     autoRotateSpeedRef.current = autoRotateSpeed;
   }, [autoRotateSpeed]);
+
+  // ── Auto-hide watermark when layers exist ──
+  useEffect(() => {
+    setShowWatermarkOverlay(layers.length === 0);
+  }, [layers.length]);
+
+  // ── Layer CRUD operations ──
+  const handleTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
+    setTextureCanvas(canvas);
+  }, []);
+
+  const addTextLayer = useCallback(() => {
+    const id = `text-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newLayer: DesignLayer = {
+      id,
+      type: "text",
+      content: "Your Text",
+      x: TEXTURE_SIZE / 2,
+      y: TEXTURE_SIZE / 2,
+      scale: 1,
+      rotation: 0,
+      fontSize: 64,
+      color: "#000000",
+      fontFamily: "Poppins, sans-serif",
+      visible: true,
+      name: `Text ${layers.length + 1}`,
+    };
+    setLayers((prev) => [...prev, newLayer]);
+    setSelectedLayerId(id);
+  }, [layers.length]);
+
+  const addImageLayer = useCallback(
+    (url: string, aspect = 1) => {
+      const id = `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const newLayer: DesignLayer = {
+        id,
+        type: "image",
+        content: url,
+        x: TEXTURE_SIZE / 2,
+        y: TEXTURE_SIZE / 2,
+        scale: 0.5,
+        rotation: 0,
+        imageAspect: aspect,
+        visible: true,
+        name: `Image ${layers.length + 1}`,
+      };
+      setLayers((prev) => [...prev, newLayer]);
+      setSelectedLayerId(id);
+    },
+    [layers.length],
+  );
+
+  const handleLayerUpdate = useCallback(
+    (id: string, updates: Partial<DesignLayer>) => {
+      setLayers((prev) =>
+        prev.map((layer) =>
+          layer.id === id ? { ...layer, ...updates } : layer,
+        ),
+      );
+    },
+    [],
+  );
+
+  const removeLayer = useCallback(
+    (id: string) => {
+      setLayers((prev) => prev.filter((l) => l.id !== id));
+      if (selectedLayerId === id) setSelectedLayerId(null);
+    },
+    [selectedLayerId],
+  );
+
+  const duplicateLayer = useCallback((id: string) => {
+    setLayers((prev) => {
+      const source = prev.find((l) => l.id === id);
+      if (!source) return prev;
+      const newId = `${source.type}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const dup: DesignLayer = {
+        ...source,
+        id: newId,
+        x: source.x + 30,
+        y: source.y + 30,
+        name: `${source.name ?? source.type} copy`,
+      };
+      return [...prev, dup];
+    });
+  }, []);
+
+  const handleImageUpload = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const url = ev.target?.result as string;
+        const img = new window.Image();
+        img.onload = () => {
+          addImageLayer(url, img.width / img.height);
+        };
+        img.src = url;
+      };
+      reader.readAsDataURL(file);
+      e.target.value = "";
+    },
+    [addImageLayer],
+  );
+
+  // ── Apply texture canvas to 3D model ──
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || scene.isDisposed || !textureCanvas) return;
+    if (textureCanvas.width < 2 || textureCanvas.height < 2) return;
+
+    // Don't apply texture when there are no layers — hide the shell
+    if (layers.length === 0) {
+      if (labelShellRef.current && !labelShellRef.current.isDisposed()) {
+        labelShellRef.current.isVisible = false;
+      }
+      return;
+    }
+
+    const meshes = visibleMeshesRef.current;
+    if (meshes.length === 0) return;
+
+    // Find best target mesh (largest surface area)
+    let targetMesh: Mesh | null = null;
+    let maxArea = 0;
+    for (const mesh of meshes) {
+      if (mesh.isDisposed()) continue;
+      const bbox = mesh.getBoundingInfo().boundingBox;
+      const size = bbox.extendSize;
+      const surfaceEstimate =
+        size.x * size.y + size.y * size.z + size.x * size.z;
+      if (surfaceEstimate > maxArea) {
+        maxArea = surfaceEstimate;
+        targetMesh = mesh;
+      }
+    }
+    if (!targetMesh) return;
+
+    // Create or update DynamicTexture
+    let tex = dynamicTextureRef.current;
+    const texSize = tex?.getSize();
+    const sizeMismatch =
+      !texSize ||
+      texSize.width !== textureCanvas.width ||
+      texSize.height !== textureCanvas.height;
+
+    const texDisposed =
+      !tex ||
+      (() => {
+        try {
+          tex!.getSize();
+          return false;
+        } catch {
+          return true;
+        }
+      })();
+    if (texDisposed || sizeMismatch) {
+      try {
+        tex?.dispose();
+      } catch {
+        /* already gone */
+      }
+      tex = new DynamicTexture(
+        "labelTex",
+        { width: textureCanvas.width, height: textureCanvas.height },
+        scene,
+        false,
+      );
+      dynamicTextureRef.current = tex;
+    }
+
+    if (!tex) return;
+    const ctx = tex.getContext();
+    ctx.clearRect(0, 0, textureCanvas.width, textureCanvas.height);
+    ctx.drawImage(textureCanvas, 0, 0);
+    tex.update(false);
+
+    // Create or reuse label shell (clone of target mesh, slightly scaled up)
+    let shell = labelShellRef.current;
+    if (!shell || shell.isDisposed()) {
+      shell = targetMesh.clone("DecalShell", targetMesh.parent, true) as Mesh;
+      if (shell) {
+        shell.scaling = new Vector3(1.002, 1.002, 1.002);
+        shell.renderingGroupId = 1;
+        shell.isPickable = false;
+        labelShellRef.current = shell;
+      }
+    }
+
+    if (shell) {
+      let mat = labelShellMatRef.current;
+      const matDisposed =
+        !mat ||
+        (() => {
+          try {
+            return !mat!.getScene();
+          } catch {
+            return true;
+          }
+        })();
+      if (matDisposed) {
+        mat = new StandardMaterial("shellMat", scene);
+        mat.useAlphaFromDiffuseTexture = true;
+        mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+        mat.backFaceCulling = false;
+        mat.zOffset = -1;
+        mat.specularColor = new Color3(0.15, 0.15, 0.15);
+        mat.specularPower = 64;
+        labelShellMatRef.current = mat;
+      }
+      if (!mat) return;
+      mat.diffuseTexture = tex;
+      if (mat.diffuseTexture) {
+        mat.diffuseTexture.hasAlpha = true;
+      }
+      shell.material = mat;
+      shell.isVisible = true;
+    }
+  }, [textureCanvas, layers.length]);
 
   const clearSceneModel = useCallback(() => {
     const scene = sceneRef.current;
@@ -909,6 +1175,24 @@ export default function SimpleModelViewer() {
       resizeObserver.disconnect();
       window.removeEventListener("resize", onResize);
       engine.stopRenderLoop();
+      // Dispose texture resources
+      if (labelShellRef.current && !labelShellRef.current.isDisposed()) {
+        labelShellRef.current.dispose(false, true);
+        labelShellRef.current = null;
+      }
+      try {
+        labelShellMatRef.current?.dispose(true, true);
+      } catch {
+        /* ok */
+      }
+      labelShellMatRef.current = null;
+      try {
+        dynamicTextureRef.current?.dispose();
+      } catch {
+        /* ok */
+      }
+      dynamicTextureRef.current = null;
+      visibleMeshesRef.current = [];
       scene.dispose();
       engine.dispose();
       rootRef.current = null;
@@ -1168,6 +1452,27 @@ export default function SimpleModelViewer() {
           abstractMesh.alwaysSelectAsActiveMesh = true;
           visibleMeshes.push(abstractMesh);
         }
+
+        // Store visible meshes for texture application
+        visibleMeshesRef.current = visibleMeshes;
+
+        // Dispose old label shell when model changes
+        if (labelShellRef.current && !labelShellRef.current.isDisposed()) {
+          labelShellRef.current.dispose(false, true);
+          labelShellRef.current = null;
+        }
+        try {
+          labelShellMatRef.current?.dispose(true, true);
+        } catch {
+          /* ok */
+        }
+        labelShellMatRef.current = null;
+        try {
+          dynamicTextureRef.current?.dispose();
+        } catch {
+          /* ok */
+        }
+        dynamicTextureRef.current = null;
 
         if (!preserveSourceMaterials && process.env.NODE_ENV === "production") {
           for (const sourceMaterial of sourceMaterials) {
@@ -1480,116 +1785,426 @@ export default function SimpleModelViewer() {
 
               {activeSection === "edit" ? (
                 <div className="space-y-3">
-                  <div className="border-primary/40 bg-primary/5 rounded-lg border-2 border-dashed p-3 text-center">
-                    <Button size="sm" className="h-7 text-xs">
-                      <Upload className="mr-1 h-3.5 w-3.5" />
-                      Upload Image
-                    </Button>
-                    <p className="text-primary/70 mt-1.5 text-[10px]">
-                      1020 × 265 px
-                    </p>
-                  </div>
-
-                  <div className="space-y-3">
-                    <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                      Material
-                    </Label>
-                    <div className="space-y-3">
-                      <div>
-                        <div className="mb-1.5 flex items-center justify-between">
-                          <Label className="text-xs">Metallic</Label>
-                          <span className="text-muted-foreground text-xs">
-                            {metallic.toFixed(2)}
-                          </span>
-                        </div>
-                        <Slider
-                          min={0}
-                          max={1}
-                          step={0.01}
-                          value={[metallic]}
-                          onValueChange={([v]) => setMetallic(v)}
-                        />
-                      </div>
-                      <div>
-                        <div className="mb-1.5 flex items-center justify-between">
-                          <Label className="text-xs">Roughness</Label>
-                          <span className="text-muted-foreground text-xs">
-                            {roughness.toFixed(2)}
-                          </span>
-                        </div>
-                        <Slider
-                          min={0}
-                          max={1}
-                          step={0.01}
-                          value={[roughness]}
-                          onValueChange={([v]) => setRoughness(v)}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <Separator />
-
-                  <div className="space-y-2">
-                    <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                      Auto Rotate
-                    </Label>
-                    <div className="flex items-center justify-between">
-                      <Label className="text-sm">Enable rotation</Label>
-                      <Switch
-                        checked={autoRotate}
-                        onCheckedChange={setAutoRotate}
-                      />
-                    </div>
-                    {autoRotate ? (
-                      <div>
-                        <div className="mb-1.5 flex items-center justify-between">
-                          <Label className="text-xs">Speed</Label>
-                          <span className="text-muted-foreground text-xs">
-                            {autoRotateSpeed.toFixed(3)}
-                          </span>
-                        </div>
-                        <Slider
-                          min={0.001}
-                          max={0.02}
-                          step={0.001}
-                          value={[autoRotateSpeed]}
-                          onValueChange={([v]) => setAutoRotateSpeed(v)}
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <Separator />
-
-                  <div className="space-y-2">
-                    <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                      Quality
-                    </Label>
-                    <Select
-                      value={qualityMode}
-                      onValueChange={(v) =>
-                        setQualityMode(v as "auto" | "performance" | "quality")
-                      }
+                  {/* Layers / Material toggle */}
+                  <div className="border-border bg-muted grid grid-cols-2 rounded-lg border p-0.5 text-xs">
+                    <Button
+                      variant={editTab === "layers" ? "default" : "ghost"}
+                      size="sm"
+                      className="h-7 rounded-md text-xs"
+                      onClick={() => setEditTab("layers")}
                     >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="auto">Auto Quality</SelectItem>
-                        <SelectItem value="performance">Performance</SelectItem>
-                        <SelectItem value="quality">High Quality</SelectItem>
-                      </SelectContent>
-                    </Select>
+                      <Layers className="mr-1 h-3 w-3" />
+                      Layers
+                    </Button>
+                    <Button
+                      variant={editTab === "material" ? "default" : "ghost"}
+                      size="sm"
+                      className="h-7 rounded-md text-xs"
+                      onClick={() => setEditTab("material")}
+                    >
+                      <Paintbrush className="mr-1 h-3 w-3" />
+                      Material
+                    </Button>
                   </div>
 
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    onClick={() => setDebugVisible((prev) => !prev)}
-                  >
-                    {debugVisible ? "Hide debug" : "Show debug"}
-                  </Button>
+                  {editTab === "layers" ? (
+                    <div className="space-y-3">
+                      {/* Add layer buttons */}
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs"
+                          onClick={addTextLayer}
+                        >
+                          <Type className="mr-1 h-3.5 w-3.5" />
+                          Add Text
+                        </Button>
+                        <Button
+                          asChild
+                          size="sm"
+                          variant="outline"
+                          className="h-8 cursor-pointer text-xs"
+                        >
+                          <label>
+                            <ImageIcon className="mr-1 h-3.5 w-3.5" />
+                            Add Image
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={handleImageUpload}
+                            />
+                          </label>
+                        </Button>
+                      </div>
+
+                      {/* Layer list */}
+                      {layers.length === 0 ? (
+                        <div className="border-border/50 rounded-lg border border-dashed p-4 text-center">
+                          <Layers className="text-muted-foreground mx-auto mb-2 h-6 w-6" />
+                          <p className="text-muted-foreground text-xs">
+                            No layers yet. Add text or upload an image to
+                            customize your model.
+                          </p>
+                        </div>
+                      ) : (
+                        <ScrollArea className="max-h-[35svh]">
+                          <div className="space-y-1">
+                            {layers.map((layer) => {
+                              const selected = layer.id === selectedLayerId;
+                              return (
+                                <div
+                                  key={layer.id}
+                                  onClick={() => setSelectedLayerId(layer.id)}
+                                  className={`group flex cursor-pointer items-center gap-2 rounded-lg border p-1.5 transition-all ${
+                                    selected
+                                      ? "border-primary bg-primary/5"
+                                      : "border-border/50 hover:border-border hover:bg-muted/30"
+                                  }`}
+                                >
+                                  <div
+                                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${
+                                      selected
+                                        ? "bg-primary text-primary-foreground"
+                                        : "bg-muted text-muted-foreground"
+                                    }`}
+                                  >
+                                    {layer.type === "text" ? (
+                                      <Type className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <ImageIcon className="h-3.5 w-3.5" />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-xs font-medium">
+                                      {layer.name ??
+                                        (layer.type === "text"
+                                          ? layer.content.slice(0, 20)
+                                          : "Image")}
+                                    </p>
+                                    <p className="text-muted-foreground text-[9px]">
+                                      {layer.type === "text"
+                                        ? `${layer.fontSize ?? 64}px`
+                                        : "image"}
+                                    </p>
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      className="h-5 w-5"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleLayerUpdate(layer.id, {
+                                          visible: !(layer.visible ?? true),
+                                        });
+                                      }}
+                                    >
+                                      {layer.visible !== false ? (
+                                        <Eye className="h-3 w-3" />
+                                      ) : (
+                                        <EyeOff className="h-3 w-3" />
+                                      )}
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      className="h-5 w-5"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        duplicateLayer(layer.id);
+                                      }}
+                                    >
+                                      <Copy className="h-3 w-3" />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      className="text-destructive h-5 w-5"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        removeLayer(layer.id);
+                                      }}
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </ScrollArea>
+                      )}
+
+                      {/* Selected layer properties */}
+                      {selectedLayerId &&
+                        (() => {
+                          const layer = layers.find(
+                            (l) => l.id === selectedLayerId,
+                          );
+                          if (!layer) return null;
+                          return (
+                            <div className="space-y-2">
+                              <Separator />
+                              <Label className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
+                                Layer Properties
+                              </Label>
+
+                              {layer.type === "text" ? (
+                                <>
+                                  <div>
+                                    <Label className="mb-1 text-xs">Text</Label>
+                                    <Input
+                                      value={layer.content}
+                                      onChange={(e) =>
+                                        handleLayerUpdate(layer.id, {
+                                          content: e.target.value,
+                                        })
+                                      }
+                                      className="h-8 text-xs"
+                                    />
+                                  </div>
+                                  <div>
+                                    <Label className="mb-1 text-xs">
+                                      Color
+                                    </Label>
+                                    <AdvancedColorPicker
+                                      value={layer.color ?? "#000000"}
+                                      onChange={(c) =>
+                                        handleLayerUpdate(layer.id, {
+                                          color: c,
+                                        })
+                                      }
+                                      label="Text Color"
+                                    />
+                                  </div>
+                                  <div>
+                                    <div className="mb-1 flex items-center justify-between">
+                                      <Label className="text-xs">
+                                        Font Size
+                                      </Label>
+                                      <span className="text-muted-foreground text-xs">
+                                        {layer.fontSize ?? 64}px
+                                      </span>
+                                    </div>
+                                    <Slider
+                                      min={12}
+                                      max={200}
+                                      step={1}
+                                      value={[layer.fontSize ?? 64]}
+                                      onValueChange={([v]) =>
+                                        handleLayerUpdate(layer.id, {
+                                          fontSize: v,
+                                        })
+                                      }
+                                    />
+                                  </div>
+                                  <div>
+                                    <Label className="mb-1 text-xs">Font</Label>
+                                    <Select
+                                      value={
+                                        layer.fontFamily ??
+                                        "Poppins, sans-serif"
+                                      }
+                                      onValueChange={(v) =>
+                                        handleLayerUpdate(layer.id, {
+                                          fontFamily: v,
+                                        })
+                                      }
+                                    >
+                                      <SelectTrigger className="h-8 w-full text-xs">
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {[
+                                          "Poppins, sans-serif",
+                                          "Inter, sans-serif",
+                                          "Roboto, sans-serif",
+                                          "Outfit, sans-serif",
+                                          "Playfair Display, serif",
+                                          "Montserrat, sans-serif",
+                                        ].map((font) => (
+                                          <SelectItem key={font} value={font}>
+                                            <span style={{ fontFamily: font }}>
+                                              {font.split(",")[0]}
+                                            </span>
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                </>
+                              ) : null}
+
+                              <div>
+                                <div className="mb-1 flex items-center justify-between">
+                                  <Label className="text-xs">Scale</Label>
+                                  <span className="text-muted-foreground text-xs">
+                                    {(layer.scale ?? 1).toFixed(2)}
+                                  </span>
+                                </div>
+                                <Slider
+                                  min={0.1}
+                                  max={3}
+                                  step={0.01}
+                                  value={[layer.scale ?? 1]}
+                                  onValueChange={([v]) =>
+                                    handleLayerUpdate(layer.id, { scale: v })
+                                  }
+                                />
+                              </div>
+
+                              <div>
+                                <div className="mb-1 flex items-center justify-between">
+                                  <Label className="text-xs">Rotation</Label>
+                                  <span className="text-muted-foreground text-xs">
+                                    {Math.round(layer.rotation ?? 0)}°
+                                  </span>
+                                </div>
+                                <Slider
+                                  min={-180}
+                                  max={180}
+                                  step={1}
+                                  value={[layer.rotation ?? 0]}
+                                  onValueChange={([v]) =>
+                                    handleLayerUpdate(layer.id, { rotation: v })
+                                  }
+                                />
+                              </div>
+
+                              <div>
+                                <div className="mb-1 flex items-center justify-between">
+                                  <Label className="text-xs">Opacity</Label>
+                                  <span className="text-muted-foreground text-xs">
+                                    {Math.round((layer.opacity ?? 1) * 100)}%
+                                  </span>
+                                </div>
+                                <Slider
+                                  min={0}
+                                  max={1}
+                                  step={0.01}
+                                  value={[layer.opacity ?? 1]}
+                                  onValueChange={([v]) =>
+                                    handleLayerUpdate(layer.id, { opacity: v })
+                                  }
+                                />
+                              </div>
+                            </div>
+                          );
+                        })()}
+                    </div>
+                  ) : (
+                    /* Material tab */
+                    <div className="space-y-3">
+                      <div className="space-y-3">
+                        <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                          Material
+                        </Label>
+                        <div className="space-y-3">
+                          <div>
+                            <div className="mb-1.5 flex items-center justify-between">
+                              <Label className="text-xs">Metallic</Label>
+                              <span className="text-muted-foreground text-xs">
+                                {metallic.toFixed(2)}
+                              </span>
+                            </div>
+                            <Slider
+                              min={0}
+                              max={1}
+                              step={0.01}
+                              value={[metallic]}
+                              onValueChange={([v]) => setMetallic(v)}
+                            />
+                          </div>
+                          <div>
+                            <div className="mb-1.5 flex items-center justify-between">
+                              <Label className="text-xs">Roughness</Label>
+                              <span className="text-muted-foreground text-xs">
+                                {roughness.toFixed(2)}
+                              </span>
+                            </div>
+                            <Slider
+                              min={0}
+                              max={1}
+                              step={0.01}
+                              value={[roughness]}
+                              onValueChange={([v]) => setRoughness(v)}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <Separator />
+
+                      <div className="space-y-2">
+                        <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                          Auto Rotate
+                        </Label>
+                        <div className="flex items-center justify-between">
+                          <Label className="text-sm">Enable rotation</Label>
+                          <Switch
+                            checked={autoRotate}
+                            onCheckedChange={setAutoRotate}
+                          />
+                        </div>
+                        {autoRotate ? (
+                          <div>
+                            <div className="mb-1.5 flex items-center justify-between">
+                              <Label className="text-xs">Speed</Label>
+                              <span className="text-muted-foreground text-xs">
+                                {autoRotateSpeed.toFixed(3)}
+                              </span>
+                            </div>
+                            <Slider
+                              min={0.001}
+                              max={0.02}
+                              step={0.001}
+                              value={[autoRotateSpeed]}
+                              onValueChange={([v]) => setAutoRotateSpeed(v)}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <Separator />
+
+                      <div className="space-y-2">
+                        <Label className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+                          Quality
+                        </Label>
+                        <Select
+                          value={qualityMode}
+                          onValueChange={(v) =>
+                            setQualityMode(
+                              v as "auto" | "performance" | "quality",
+                            )
+                          }
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="auto">Auto Quality</SelectItem>
+                            <SelectItem value="performance">
+                              Performance
+                            </SelectItem>
+                            <SelectItem value="quality">
+                              High Quality
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <Button
+                        variant="outline"
+                        className="w-full"
+                        onClick={() => setDebugVisible((prev) => !prev)}
+                      >
+                        {debugVisible ? "Hide debug" : "Show debug"}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               ) : null}
 
@@ -2402,6 +3017,24 @@ export default function SimpleModelViewer() {
               </CardContent>
             </Card>
           ) : null}
+        </div>
+
+        {/* ── Hidden TextureEditor for texture generation ── */}
+        <div className="pointer-events-none absolute top-0 left-0 h-0 w-0 overflow-hidden opacity-0">
+          <TextureEditor
+            ref={textureEditorRef}
+            width={TEXTURE_SIZE}
+            height={TEXTURE_SIZE}
+            layers={layers}
+            selectedLayerId={null}
+            onLayerSelect={() => {}}
+            onLayerUpdate={handleLayerUpdate}
+            onLayerDelete={removeLayer}
+            onLayerDuplicate={duplicateLayer}
+            onTextureUpdate={handleTextureUpdate}
+            showWatermarkOverlay={false}
+            interactive={false}
+          />
         </div>
       </main>
     </TooltipProvider>
