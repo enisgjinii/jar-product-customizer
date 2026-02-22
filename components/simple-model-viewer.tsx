@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { TargetFoundData, UvBounds } from "@/types/customizer";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -561,16 +562,18 @@ export default function SimpleModelViewer() {
   }, [layers.length]);
 
   // ── UV Bounds ──
-  const uvBounds: UvBounds | null = useMemo(() => null, []);
+  const uvBounds = useMemo<UvBounds | null>(() => null, []);
 
   const defaultLayerCenter = useMemo(() => {
+    if (!uvBounds) {
+      return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 };
+    }
+    const [minX, minY] = uvBounds.min;
+    const [maxX, maxY] = uvBounds.max;
+
     return {
-      x: uvBounds
-        ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE
-        : TEXTURE_SIZE / 2,
-      y: uvBounds
-        ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE
-        : TEXTURE_SIZE / 2,
+      x: ((minX + maxX) / 2) * TEXTURE_SIZE,
+      y: ((minY + maxY) / 2) * TEXTURE_SIZE,
     };
   }, [uvBounds]);
 
@@ -599,30 +602,22 @@ export default function SimpleModelViewer() {
       const halfExtent = Math.max(width, height) / 4;
       const padding = TEXTURE_SIZE * 0.1;
 
-      const bounds = uvBounds
-        ? {
-            minX: Math.max(0, uvBounds.min[0] * TEXTURE_SIZE - padding),
-            maxX: Math.min(
-              TEXTURE_SIZE,
-              uvBounds.max[0] * TEXTURE_SIZE + padding,
-            ),
-            minY: Math.max(0, uvBounds.min[1] * TEXTURE_SIZE - padding),
-            maxY: Math.min(
-              TEXTURE_SIZE,
-              uvBounds.max[1] * TEXTURE_SIZE + padding,
-            ),
-          }
-        : {
-            minX: halfExtent,
-            maxX: TEXTURE_SIZE - halfExtent,
-            minY: halfExtent,
-            maxY: TEXTURE_SIZE - halfExtent,
-          };
+      let minX, maxX, minY, maxY;
 
-      const minX = Math.min(bounds.minX, bounds.maxX);
-      const maxX = Math.max(bounds.minX, bounds.maxX);
-      const minY = Math.min(bounds.minY, bounds.maxY);
-      const maxY = Math.max(bounds.minY, bounds.maxY);
+      if (uvBounds) {
+        const [uMinX, uMinY] = uvBounds.min;
+        const [uMaxX, uMaxY] = uvBounds.max;
+
+        minX = Math.max(0, uMinX * TEXTURE_SIZE - padding);
+        maxX = Math.min(TEXTURE_SIZE, uMaxX * TEXTURE_SIZE + padding);
+        minY = Math.max(0, uMinY * TEXTURE_SIZE - padding);
+        maxY = Math.min(TEXTURE_SIZE, uMaxY * TEXTURE_SIZE + padding);
+      } else {
+        minX = halfExtent;
+        maxX = TEXTURE_SIZE - halfExtent;
+        minY = halfExtent;
+        maxY = TEXTURE_SIZE - halfExtent;
+      }
 
       return {
         ...layer,
@@ -647,12 +642,15 @@ export default function SimpleModelViewer() {
     const id = `text-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
     // Auto-size font: fit within ~40% of label height, max 60% of width
-    const availableWidth = uvBounds
-      ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
-      : TEXTURE_SIZE * 0.8;
-    const availableHeight = uvBounds
-      ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
-      : TEXTURE_SIZE * 0.3;
+    let availableWidth = TEXTURE_SIZE * 0.8;
+    let availableHeight = TEXTURE_SIZE * 0.3;
+
+    if (uvBounds) {
+      const [minX, minY] = uvBounds.min;
+      const [maxX, maxY] = uvBounds.max;
+      availableWidth = (maxX - minX) * TEXTURE_SIZE;
+      availableHeight = (maxY - minY) * TEXTURE_SIZE;
+    }
 
     const defaultText = "Your Text";
     const charWidth = 0.6;
@@ -685,12 +683,15 @@ export default function SimpleModelViewer() {
     (url: string, aspect = 1) => {
       const id = `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-      const uvW = uvBounds
-        ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
-        : TEXTURE_SIZE;
-      const uvH = uvBounds
-        ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
-        : TEXTURE_SIZE;
+      let uvW = TEXTURE_SIZE;
+      let uvH = TEXTURE_SIZE;
+
+      if (uvBounds) {
+        const [minX, minY] = uvBounds.min;
+        const [maxX, maxY] = uvBounds.max;
+        uvW = (maxX - minX) * TEXTURE_SIZE;
+        uvH = (maxY - minY) * TEXTURE_SIZE;
+      }
 
       const coverScale =
         Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02;
@@ -1114,8 +1115,9 @@ export default function SimpleModelViewer() {
       Vector3.Zero(),
       scene,
     );
+    // Unlocked vertical rotation so user can view top and bottom
     camera.lowerBetaLimit = 0.1;
-    camera.upperBetaLimit = Math.PI / 2.02;
+    camera.upperBetaLimit = Math.PI - 0.1;
     camera.wheelPrecision = 45;
     camera.pinchPrecision = 70;
     camera.panningSensibility = 0;

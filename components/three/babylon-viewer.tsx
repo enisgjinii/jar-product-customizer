@@ -383,6 +383,11 @@ export const BabylonViewer = memo(
         camera.fov = (40 * Math.PI) / 180;
         camera.lowerRadiusLimit = 0.01;
         camera.upperRadiusLimit = 500;
+
+        // Enable massive vertical rotation around the model (so you can view the top and bottom easily)
+        camera.lowerBetaLimit = 0.1; // Almost directly above
+        camera.upperBetaLimit = Math.PI - 0.1; // Almost directly below
+
         camera.panningSensibility = p.activeTool === "hand" ? 50 : 0;
         camera.wheelPrecision = 50;
         camera.pinchPrecision = 50;
