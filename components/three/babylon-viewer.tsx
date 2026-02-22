@@ -280,6 +280,43 @@ function colorSaturation(c: Color3): number {
   return (max - min) / max;
 }
 
+function color3ToCssRgb(color?: Color3 | null) {
+  if (!color) return "rgb(255,255,255)";
+  const r = Math.round(Math.max(0, Math.min(1, color.r)) * 255);
+  const g = Math.round(Math.max(0, Math.min(1, color.g)) * 255);
+  const b = Math.round(Math.max(0, Math.min(1, color.b)) * 255);
+  return `rgb(${r},${g},${b})`;
+}
+
+function isLikelyDedicatedPrintSurfaceMesh(mesh: Mesh): boolean {
+  const n = (mesh.name ?? "").toLowerCase();
+  if (
+    n.includes("label") ||
+    n.includes("decal") ||
+    n.includes("print") ||
+    n.includes("target") ||
+    n.includes("uv") ||
+    n.includes("plane")
+  ) {
+    return true;
+  }
+
+  const bi = mesh.getBoundingInfo?.();
+  if (!bi) return false;
+  const size = bi.boundingBox.maximumWorld.subtract(
+    bi.boundingBox.minimumWorld,
+  );
+  const dims = [Math.abs(size.x), Math.abs(size.y), Math.abs(size.z)].sort(
+    (a, b) => a - b,
+  );
+  const minDim = dims[0] ?? 0;
+  const maxDim = dims[2] ?? 1;
+  if (maxDim <= 0) return false;
+
+  // Very thin meshes are usually label planes/shells and should preserve alpha.
+  return minDim / maxDim < 0.08;
+}
+
 function isLikelyGuideMesh(mesh: Mesh): boolean {
   const n = (mesh.name ?? "").toLowerCase();
   const strongHint =
@@ -320,6 +357,21 @@ function isLikelyGuideMesh(mesh: Mesh): boolean {
 
   if (strongHint) return semiTransparent || vivid;
   return semiTransparent && vivid;
+}
+
+function getTierLightBudget(
+  tier: BabylonViewerProps["deviceTier"],
+  viewerRole: BabylonViewerProps["viewerRole"],
+) {
+  if (viewerRole === "pip") {
+    if (tier === "high") return 3;
+    if (tier === "mid") return 2;
+    return 1;
+  }
+  if (tier === "high") return 4;
+  if (tier === "mid") return 3;
+  if (tier === "low") return 2;
+  return 1;
 }
 
 const RENDER_BASE_MODEL_ONLY = true;
@@ -400,6 +452,7 @@ export const BabylonViewer = memo(
       const canvasVisibleRef = useRef(true);
       const lastLabelTextureSignatureRef = useRef<string | null>(null);
       const lastCapTextureSignatureRef = useRef<string | null>(null);
+      const recentInteractionUntilRef = useRef(0);
 
       // Latest props — avoids re-creating closures
       const propsRef = useRef(props);
@@ -422,6 +475,8 @@ export const BabylonViewer = memo(
         const canvas = canvasRef.current;
         if (!canvas) return;
         const p = propsRef.current;
+        const lightBudget = getTierLightBudget(p.deviceTier, p.viewerRole);
+        const ultraLowTier = p.deviceTier === "ultra-low";
 
         // --- Engine ---
         const pipHighQualityMode =
@@ -487,11 +542,19 @@ export const BabylonViewer = memo(
         scene.imageProcessingConfiguration.isEnabled = true;
         scene.imageProcessingConfiguration.applyByPostProcess = false;
         scene.imageProcessingConfiguration.toneMappingEnabled =
-          p.viewerRole !== "pip" || p.renderQuality === "full";
-        scene.imageProcessingConfiguration.exposure =
-          p.viewerRole === "pip" ? 1.04 : 1.08;
-        scene.imageProcessingConfiguration.contrast =
-          p.viewerRole === "pip" ? 1.06 : 1.12;
+          !p.lowPerformanceMode &&
+          !ultraLowTier &&
+          (p.viewerRole !== "pip" || p.renderQuality === "full");
+        scene.imageProcessingConfiguration.exposure = ultraLowTier
+          ? 1.0
+          : p.viewerRole === "pip"
+            ? 1.04
+            : 1.08;
+        scene.imageProcessingConfiguration.contrast = ultraLowTier
+          ? 1.0
+          : p.viewerRole === "pip"
+            ? 1.06
+            : 1.12;
         sceneRef.current = scene;
 
         // --- Camera ---
@@ -518,6 +581,14 @@ export const BabylonViewer = memo(
         camera.panningSensibility = p.activeTool === "hand" ? 50 : 0;
         camera.wheelPrecision = 50;
         camera.pinchPrecision = 50;
+        if (p.deviceTier === "ultra-low") {
+          camera.panningSensibility = p.activeTool === "hand" ? 120 : 0;
+          camera.wheelPrecision = 80;
+          camera.pinchPrecision = 80;
+          camera.inertia = 0.75;
+        } else if (p.deviceTier === "low") {
+          camera.inertia = 0.82;
+        }
         camera.attachControl(canvas, true);
         cameraRef.current = camera;
 
@@ -539,7 +610,11 @@ export const BabylonViewer = memo(
         dir.specular = new Color3(1, 1, 1);
 
         // Shadows (high tier only)
-        if (p.enableShadows && p.deviceTier !== "ultra-low") {
+        if (
+          p.enableShadows &&
+          p.viewerRole !== "pip" &&
+          (p.deviceTier === "mid" || p.deviceTier === "high")
+        ) {
           const sg = new ShadowGenerator(
             p.deviceTier === "high" ? 1536 : p.deviceTier === "mid" ? 512 : 256,
             dir,
@@ -552,7 +627,7 @@ export const BabylonViewer = memo(
         }
 
         // Rim / edge separation light
-        if (cachedDeviceProfile.maxLights >= 3) {
+        if (lightBudget >= 3) {
           const rim = new DirectionalLight(
             "rim",
             new Vector3(2.6, -1.5, 4),
@@ -563,7 +638,7 @@ export const BabylonViewer = memo(
         }
 
         // Fill light
-        if (cachedDeviceProfile.maxLights >= 4) {
+        if (lightBudget >= 4) {
           const fill = new DirectionalLight(
             "fill",
             new Vector3(4, -2, 3),
@@ -575,7 +650,12 @@ export const BabylonViewer = memo(
 
         // Reflections/IBL for more realistic plastics and glossy labels.
         // Uses a bundled local env map, so no network dependency.
-        if (p.deviceTier !== "ultra-low") {
+        const allowEnvironmentMap =
+          !p.lowPerformanceMode &&
+          !ultraLowTier &&
+          !(p.viewerRole === "pip" && p.renderQuality !== "full") &&
+          !cachedDeviceProfile.disableEnvironmentMap;
+        if (allowEnvironmentMap) {
           try {
             scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(
               "/environments/environment.env",
@@ -601,17 +681,28 @@ export const BabylonViewer = memo(
         rootNodeRef.current = rootNode;
 
         // --- Render loop (fps capped by tier) ---
-        const targetFps =
+        const baseTargetFps =
           p.viewerRole === "pip"
-            ? 18
+            ? p.renderQuality === "full"
+              ? 16
+              : 12
             : p.deviceTier === "ultra-low"
-              ? 20
+              ? 16
               : p.deviceTier === "low"
-                ? 26
+                ? 22
                 : p.deviceTier === "mid"
-                  ? 40
-                  : 55;
-        const frameBudget = 1000 / targetFps;
+                  ? 38
+                  : 52;
+        const idleTargetFps =
+          p.viewerRole === "pip"
+            ? 8
+            : p.deviceTier === "ultra-low"
+              ? 8
+              : p.deviceTier === "low"
+                ? 10
+                : p.deviceTier === "mid"
+                  ? 16
+                  : 22;
         let lastFrame = 0;
         let sampledFrames = 0;
         let lowFpsWindows = 0;
@@ -629,6 +720,15 @@ export const BabylonViewer = memo(
           if (!canvasVisibleRef.current) return;
           if (canvas.clientWidth <= 1 || canvas.clientHeight <= 1) return;
           const now = performance.now();
+          const live = propsRef.current;
+          const needsContinuousRender =
+            live.autoRotate ||
+            live.isRecording ||
+            live.activeAnimation !== "none";
+          const boosted = now < recentInteractionUntilRef.current;
+          const activeTargetFps =
+            needsContinuousRender || boosted ? baseTargetFps : idleTargetFps;
+          const frameBudget = 1000 / Math.max(1, activeTargetFps);
           if (now - lastFrame < frameBudget) return;
           if (document.hidden) return;
           lastFrame = now;
@@ -642,13 +742,25 @@ export const BabylonViewer = memo(
           sampledFrames = 0;
 
           const fps = engine.getFps();
-          const lowFpsThreshold = targetFps * 0.8;
-          const highFpsThreshold = targetFps * 0.96;
+          const lowFpsThreshold = activeTargetFps * 0.8;
+          const highFpsThreshold = activeTargetFps * 0.96;
           if (fps < lowFpsThreshold) {
             lowFpsWindows++;
             highFpsWindows = 0;
             if (lowFpsWindows >= 2 && activeDpr > minAdaptiveDpr + 0.01) {
               applyDpr(activeDpr - 0.08);
+              lowFpsWindows = 0;
+            } else if (lowFpsWindows >= 3 && shadowGenRef.current) {
+              shadowGenRef.current.dispose();
+              shadowGenRef.current = null;
+              loadedMeshesRef.current.forEach((mesh) => {
+                if (mesh instanceof Mesh) mesh.receiveShadows = false;
+              });
+              lowFpsWindows = 0;
+            } else if (lowFpsWindows >= 4 && scene.environmentTexture) {
+              scene.environmentTexture = null;
+              scene.environmentIntensity = 0;
+              scene.imageProcessingConfiguration.toneMappingEnabled = false;
               lowFpsWindows = 0;
             }
             return;
@@ -674,6 +786,24 @@ export const BabylonViewer = memo(
         const ro = new ResizeObserver(() => engine.resize());
         if (canvas.parentElement) ro.observe(canvas.parentElement);
 
+        const markInteractionActive = () => {
+          recentInteractionUntilRef.current =
+            performance.now() + (p.viewerRole === "pip" ? 350 : 700);
+        };
+        recentInteractionUntilRef.current = performance.now() + 1200;
+        const cameraMatrixObs = camera.onViewMatrixChangedObservable.add(
+          markInteractionActive,
+        );
+        canvas.addEventListener("pointerdown", markInteractionActive, {
+          passive: true,
+        });
+        canvas.addEventListener("wheel", markInteractionActive, {
+          passive: true,
+        });
+        canvas.addEventListener("touchstart", markInteractionActive, {
+          passive: true,
+        });
+
         let io: IntersectionObserver | null = null;
         if (typeof IntersectionObserver !== "undefined") {
           io = new IntersectionObserver(
@@ -697,6 +827,10 @@ export const BabylonViewer = memo(
         return () => {
           window.removeEventListener("resize", onResize);
           window.clearTimeout(qualityUpgradeTimer);
+          camera.onViewMatrixChangedObservable.remove(cameraMatrixObs);
+          canvas.removeEventListener("pointerdown", markInteractionActive);
+          canvas.removeEventListener("wheel", markInteractionActive);
+          canvas.removeEventListener("touchstart", markInteractionActive);
           io?.disconnect();
           canvas.removeEventListener("webglcontextlost", onContextLost);
           ro.disconnect();
@@ -1151,6 +1285,7 @@ export const BabylonViewer = memo(
           props.meshColorOverrides,
           props.globalMaterialOverride,
         );
+        recentInteractionUntilRef.current = performance.now() + 250;
       }, [
         props.customization,
         props.meshColorOverrides,
@@ -1193,13 +1328,8 @@ export const BabylonViewer = memo(
             labelTextureRef.current = tex;
             lastLabelTextureSignatureRef.current = null;
           }
-          const ctx = tex.getContext();
+          const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(canvas, 0, 0);
-          tex.update(false);
-          lastLabelTextureSignatureRef.current = canvasSignature ?? null;
-          shellMeshRef.current = target;
-
           // Create unique material for target mesh instead of a shell
           let mat = target.material as PBRMaterial;
           if (!mat || mat.name !== "customLabelMat") {
@@ -1222,9 +1352,26 @@ export const BabylonViewer = memo(
             shellMatRef.current = mat;
           }
 
+          const useOpaqueComposite = !isLikelyDedicatedPrintSurfaceMesh(target);
+          // Body-mesh fallback targets need an opaque composite to prevent cutout
+          // artifacts. Dedicated label meshes should preserve alpha.
+          if (useOpaqueComposite) {
+            ctx.globalCompositeOperation = "source-over";
+            ctx.fillStyle = color3ToCssRgb(mat.albedoColor);
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+          ctx.drawImage(canvas, 0, 0);
+          tex.update(false);
+          lastLabelTextureSignatureRef.current = canvasSignature ?? null;
+          shellMeshRef.current = target;
+
           mat.albedoTexture = tex;
-          mat.albedoTexture.hasAlpha = true;
-          mat.useAlphaFromAlbedoTexture = true;
+          mat.albedoTexture.hasAlpha = !useOpaqueComposite;
+          mat.useAlphaFromAlbedoTexture = !useOpaqueComposite;
+          mat.alpha = 1;
+          mat.transparencyMode = useOpaqueComposite
+            ? PBRMaterial.MATERIAL_OPAQUE
+            : PBRMaterial.PBRMATERIAL_ALPHABLEND;
         },
         [],
       );
@@ -1275,6 +1422,7 @@ export const BabylonViewer = memo(
             scene,
             analysis.signature,
           );
+          recentInteractionUntilRef.current = performance.now() + 250;
         }
       }, [props.textureCanvas, props.printAreaMeshName, applyLabelTexture]);
 
@@ -1313,13 +1461,8 @@ export const BabylonViewer = memo(
             capTextureRef.current = tex;
             lastCapTextureSignatureRef.current = null;
           }
-          const ctx = tex.getContext();
+          const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(canvas, 0, 0);
-          tex.update(false);
-          lastCapTextureSignatureRef.current = canvasSignature ?? null;
-          capShellMeshRef.current = capMesh;
-
           // Apply cap directly to the cap's material instead of a shell clone
           let mat = capMesh.material as PBRMaterial;
           if (!mat || mat.name !== "customCapMat") {
@@ -1338,9 +1481,20 @@ export const BabylonViewer = memo(
             capShellMatRef.current = mat;
           }
 
+          // Keep cap geometry fully solid and blend design over the cap color.
+          ctx.globalCompositeOperation = "source-over";
+          ctx.fillStyle = color3ToCssRgb(mat.albedoColor);
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(canvas, 0, 0);
+          tex.update(false);
+          lastCapTextureSignatureRef.current = canvasSignature ?? null;
+          capShellMeshRef.current = capMesh;
+
           mat.albedoTexture = tex;
-          mat.albedoTexture.hasAlpha = true;
-          mat.useAlphaFromAlbedoTexture = true;
+          mat.albedoTexture.hasAlpha = false;
+          mat.useAlphaFromAlbedoTexture = false;
+          mat.alpha = 1;
+          mat.transparencyMode = PBRMaterial.MATERIAL_OPAQUE;
         },
         [],
       );
@@ -1376,6 +1530,7 @@ export const BabylonViewer = memo(
             scene,
             analysis.signature,
           );
+          recentInteractionUntilRef.current = performance.now() + 250;
         }
       }, [props.capTextureCanvas, props.disableCap, applyCapTexture]);
 
@@ -1389,7 +1544,9 @@ export const BabylonViewer = memo(
           camera.useAutoRotationBehavior = true;
           if (camera.autoRotationBehavior) {
             camera.autoRotationBehavior.idleRotationSpeed =
-              cachedDeviceProfile.tier === "ultra-low" ? 0.05 : 0.1;
+              props.deviceTier === "ultra-low" || props.deviceTier === "low"
+                ? 0.05
+                : 0.1;
             camera.autoRotationBehavior.idleRotationWaitTime = 0;
             camera.autoRotationBehavior.idleRotationSpinupTime = 0;
           }
@@ -1484,9 +1641,16 @@ export const BabylonViewer = memo(
       /* ============================================================ */
       useEffect(() => {
         const camera = cameraRef.current;
-        if (camera)
-          camera.panningSensibility = props.activeTool === "hand" ? 50 : 0;
-      }, [props.activeTool]);
+        if (!camera) return;
+        const panSensibility =
+          props.deviceTier === "ultra-low"
+            ? 120
+            : props.deviceTier === "low"
+              ? 80
+              : 50;
+        camera.panningSensibility =
+          props.activeTool === "hand" ? panSensibility : 0;
+      }, [props.activeTool, props.deviceTier]);
 
       /* ============================================================ */
       /*  BACKGROUND                                                   */

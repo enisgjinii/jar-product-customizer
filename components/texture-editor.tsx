@@ -63,6 +63,7 @@ interface TextureEditorProps {
   showWatermarkOverlay?: boolean;
   placeholderTextColor?: string;
   surfaceColorHint?: string;
+  forceLightWatermarkTheme?: boolean;
   stickerMaterial?: string;
   labelFinishes?: string[];
   extraFinishes?: string[];
@@ -191,6 +192,7 @@ export const TextureEditor = forwardRef<
       showWatermarkOverlay = false,
       placeholderTextColor,
       surfaceColorHint,
+      forceLightWatermarkTheme = false,
       stickerMaterial,
       labelFinishes = [],
       extraFinishes = [],
@@ -219,6 +221,7 @@ export const TextureEditor = forwardRef<
       // Apply auto-contrast guide colors only for the hidden non-interactive
       // texture renderer used by the 3D model preview.
       if (interactive) return false;
+      if (forceLightWatermarkTheme) return true;
       return (
         isDarkColor(surfaceColorHint) ||
         isLightColor(placeholderTextColor) ||
@@ -226,6 +229,7 @@ export const TextureEditor = forwardRef<
       );
     }, [
       interactive,
+      forceLightWatermarkTheme,
       surfaceColorHint,
       placeholderTextColor,
       hasVisibleDarkTextLayer,
@@ -781,6 +785,7 @@ export const TextureEditor = forwardRef<
       placeholderSizeText,
       placeholderTextColor,
       surfaceColorHint,
+      forceLightWatermarkTheme,
       watermarkOpacity,
       resolvedWatermarkUrl,
       useLightWatermarkTheme,
@@ -900,20 +905,9 @@ export const TextureEditor = forwardRef<
     const guideLogoOpacity = useLightWatermarkTheme
       ? Math.max(0.36, Math.min(0.85, watermarkOpacity * 2.2))
       : Math.max(0.24, Math.min(0.7, watermarkOpacity * 1.8));
-    const placeholderGuideColor = useLightWatermarkTheme
-      ? "#ffffff"
-      : (placeholderTextColor ?? "#000000");
-    const placeholderMainOpacity = useLightWatermarkTheme ? 0.58 : 0.42;
-    const placeholderSubOpacity = useLightWatermarkTheme ? 0.48 : 0.34;
-    const placeholderStrokeColor = useLightWatermarkTheme
-      ? "rgba(15,23,42,0.72)"
-      : "rgba(255,255,255,0.6)";
-    const placeholderSubStrokeColor = useLightWatermarkTheme
-      ? "rgba(15,23,42,0.62)"
-      : "rgba(255,255,255,0.5)";
-    const placeholderShadowColor = useLightWatermarkTheme
-      ? "rgba(0,0,0,0.55)"
-      : "rgba(255,255,255,0.4)";
+    const placeholderGuideColor = "#000000";
+    const placeholderMainOpacity = 1;
+    const placeholderSubOpacity = 0.92;
     const layerViewportProps = {
       x: viewportOffsetX,
       y: viewportOffsetY,
@@ -1732,149 +1726,134 @@ export const TextureEditor = forwardRef<
             })()}
 
           {/* Watermark Overlay (exported into texture) */}
-          {showWatermarkOverlay &&
-            showEnhancedEffects &&
-            !hasVisibleDesignContent && (
-              <Layer
-                ref={watermarkLayerRef}
-                listening={false}
-                {...layerViewportProps}
+          {showWatermarkOverlay && showEnhancedEffects && (
+            <Layer
+              ref={watermarkLayerRef}
+              listening={false}
+              {...layerViewportProps}
+            >
+              {/* Diamond Cross-Hatch Lines (Pacdora-style visible guide pattern) */}
+              <KonvaGroup
+                opacity={1}
+                clipFunc={(ctx: any) => {
+                  // Outer boundary + reserved holes for logos and placeholder text
+                  // so guide lines don't collide with the visual marks/content.
+                  ctx.moveTo(0, 0);
+                  ctx.lineTo(width, 0);
+                  ctx.lineTo(width, height);
+                  ctx.lineTo(0, height);
+                  ctx.closePath();
+
+                  const wmSize = Math.round(width * 0.055);
+                  const ratio = watermarkImage
+                    ? watermarkImage.height / watermarkImage.width
+                    : 0.5;
+                  const wmH = Math.round(wmSize * ratio);
+                  const logoPad = Math.round(wmSize * 0.12);
+                  for (const pos of watermarkItems) {
+                    const lx = pos.x - wmSize / 2 - logoPad;
+                    const ly = pos.y - wmH / 2 - logoPad;
+                    const lw = wmSize + logoPad * 2;
+                    const lh = wmH + logoPad * 2;
+                    // Counter-clockwise rect = exclusion hole
+                    ctx.moveTo(lx, ly);
+                    ctx.lineTo(lx, ly + lh);
+                    ctx.lineTo(lx + lw, ly + lh);
+                    ctx.lineTo(lx + lw, ly);
+                    ctx.closePath();
+                  }
+
+                  const textHoleW = Math.min(
+                    Math.max(textLayout.width * 0.78, 220),
+                    width * 0.92,
+                  );
+                  const textHoleH = Math.max(
+                    textLayout.fontSizeMain * 2.9,
+                    textLayout.fontSizeSub * 3.6,
+                    80,
+                  );
+                  const tx = textLayout.x - textHoleW / 2;
+                  const ty = textLayout.y - textHoleH / 2;
+                  ctx.moveTo(tx, ty);
+                  ctx.lineTo(tx, ty + textHoleH);
+                  ctx.lineTo(tx + textHoleW, ty + textHoleH);
+                  ctx.lineTo(tx + textHoleW, ty);
+                  ctx.closePath();
+                }}
               >
-                {/* Diamond Cross-Hatch Lines (Pacdora-style visible guide pattern) */}
-                <KonvaGroup
-                  opacity={1}
-                  clipFunc={(ctx: any) => {
-                    // Outer boundary + reserved holes for logos and placeholder text
-                    // so guide lines don't collide with the visual marks/content.
-                    ctx.moveTo(0, 0);
-                    ctx.lineTo(width, 0);
-                    ctx.lineTo(width, height);
-                    ctx.lineTo(0, height);
-                    ctx.closePath();
+                {crossHatchLines.map((line, idx) => (
+                  <KonvaLine
+                    key={`xh-${idx}`}
+                    points={line.points}
+                    stroke={guideLineColor}
+                    strokeWidth={Math.max(2.5, Math.round(width * 0.0016))}
+                    lineCap="butt"
+                    opacity={guideLineOpacity}
+                  />
+                ))}
+              </KonvaGroup>
 
+              {/* Repeating Logo Pattern (on top of lines) */}
+              {watermarkImage && (
+                <KonvaGroup opacity={1}>
+                  {watermarkItems.map((pos, idx) => {
                     const wmSize = Math.round(width * 0.055);
-                    const ratio = watermarkImage
-                      ? watermarkImage.height / watermarkImage.width
-                      : 0.5;
-                    const wmH = Math.round(wmSize * ratio);
-                    const logoPad = Math.round(wmSize * 0.12);
-                    for (const pos of watermarkItems) {
-                      const lx = pos.x - wmSize / 2 - logoPad;
-                      const ly = pos.y - wmH / 2 - logoPad;
-                      const lw = wmSize + logoPad * 2;
-                      const lh = wmH + logoPad * 2;
-                      // Counter-clockwise rect = exclusion hole
-                      ctx.moveTo(lx, ly);
-                      ctx.lineTo(lx, ly + lh);
-                      ctx.lineTo(lx + lw, ly + lh);
-                      ctx.lineTo(lx + lw, ly);
-                      ctx.closePath();
-                    }
-
-                    const textHoleW = Math.min(
-                      Math.max(textLayout.width * 0.78, 220),
-                      width * 0.92,
+                    const wmH =
+                      wmSize * (watermarkImage.height / watermarkImage.width);
+                    return (
+                      <KonvaImage
+                        key={`wm-${idx}`}
+                        image={watermarkImage}
+                        x={
+                          pos.flipped ? pos.x + wmSize / 2 : pos.x - wmSize / 2
+                        }
+                        y={pos.y - wmH / 2}
+                        width={wmSize}
+                        height={wmH}
+                        rotation={0}
+                        scaleX={pos.flipped ? -1 : 1}
+                        opacity={guideLogoOpacity}
+                      />
                     );
-                    const textHoleH = Math.max(
-                      textLayout.fontSizeMain * 2.9,
-                      textLayout.fontSizeSub * 3.6,
-                      80,
-                    );
-                    const tx = textLayout.x - textHoleW / 2;
-                    const ty = textLayout.y - textHoleH / 2;
-                    ctx.moveTo(tx, ty);
-                    ctx.lineTo(tx, ty + textHoleH);
-                    ctx.lineTo(tx + textHoleW, ty + textHoleH);
-                    ctx.lineTo(tx + textHoleW, ty);
-                    ctx.closePath();
-                  }}
-                >
-                  {crossHatchLines.map((line, idx) => (
-                    <KonvaLine
-                      key={`xh-${idx}`}
-                      points={line.points}
-                      stroke={guideLineColor}
-                      strokeWidth={Math.max(2.5, Math.round(width * 0.0016))}
-                      lineCap="butt"
-                      opacity={guideLineOpacity}
-                    />
-                  ))}
+                  })}
                 </KonvaGroup>
+              )}
 
-                {/* Repeating Logo Pattern (on top of lines) */}
-                {watermarkImage && (
-                  <KonvaGroup opacity={1}>
-                    {watermarkItems.map((pos, idx) => {
-                      const wmSize = Math.round(width * 0.055);
-                      const wmH =
-                        wmSize * (watermarkImage.height / watermarkImage.width);
-                      return (
-                        <KonvaImage
-                          key={`wm-${idx}`}
-                          image={watermarkImage}
-                          x={
-                            pos.flipped
-                              ? pos.x + wmSize / 2
-                              : pos.x - wmSize / 2
-                          }
-                          y={pos.y - wmH / 2}
-                          width={wmSize}
-                          height={wmH}
-                          rotation={0}
-                          scaleX={pos.flipped ? -1 : 1}
-                          opacity={guideLogoOpacity}
-                        />
-                      );
-                    })}
-                  </KonvaGroup>
-                )}
-
-                {/* Central Placeholder Text */}
-                <KonvaGroup>
-                  <KonvaText
-                    text="Upload your images"
-                    x={textLayout.x}
-                    y={textLayout.y - textLayout.fontSizeMain * 0.6}
-                    offsetX={textLayout.width / 2}
-                    width={textLayout.width}
-                    fontFamily="Poppins, sans-serif"
-                    fontSize={textLayout.fontSizeMain}
-                    fontStyle="bold"
-                    align="center"
-                    fill={placeholderGuideColor}
-                    opacity={placeholderMainOpacity}
-                    stroke={placeholderStrokeColor}
-                    strokeWidth={Math.max(
-                      1,
-                      Math.round(textLayout.fontSizeMain * 0.03),
-                    )}
-                    shadowColor={placeholderShadowColor}
-                    shadowBlur={Math.max(
-                      6,
-                      Math.round(textLayout.fontSizeMain * 0.12),
-                    )}
-                  />
-                  <KonvaText
-                    text={placeholderSizeText}
-                    x={textLayout.x}
-                    y={textLayout.y + textLayout.fontSizeMain * 0.6}
-                    offsetX={textLayout.width / 2}
-                    width={textLayout.width}
-                    fontFamily="Poppins, sans-serif"
-                    fontSize={textLayout.fontSizeSub}
-                    fontStyle="bold"
-                    align="center"
-                    fill={placeholderGuideColor}
-                    opacity={placeholderSubOpacity}
-                    stroke={placeholderSubStrokeColor}
-                    strokeWidth={Math.max(
-                      1,
-                      Math.round(textLayout.fontSizeSub * 0.035),
-                    )}
-                  />
-                </KonvaGroup>
-              </Layer>
-            )}
+              {/* Central Placeholder Text */}
+              <KonvaGroup>
+                <KonvaText
+                  text="Upload your images"
+                  x={textLayout.x}
+                  y={textLayout.y - textLayout.fontSizeMain * 0.6}
+                  offsetX={textLayout.width / 2}
+                  width={textLayout.width}
+                  fontFamily="Poppins, sans-serif"
+                  fontSize={textLayout.fontSizeMain}
+                  fontStyle="bold"
+                  align="center"
+                  fill={placeholderGuideColor}
+                  opacity={placeholderMainOpacity}
+                  strokeEnabled={false}
+                  shadowOpacity={0}
+                />
+                <KonvaText
+                  text={placeholderSizeText}
+                  x={textLayout.x}
+                  y={textLayout.y + textLayout.fontSizeMain * 0.6}
+                  offsetX={textLayout.width / 2}
+                  width={textLayout.width}
+                  fontFamily="Poppins, sans-serif"
+                  fontSize={textLayout.fontSizeSub}
+                  fontStyle="bold"
+                  align="center"
+                  fill={placeholderGuideColor}
+                  opacity={placeholderSubOpacity}
+                  strokeEnabled={false}
+                  shadowOpacity={0}
+                />
+              </KonvaGroup>
+            </Layer>
+          )}
 
           {/* Transformer Layer - NOT exported to texture */}
           {interactive && (

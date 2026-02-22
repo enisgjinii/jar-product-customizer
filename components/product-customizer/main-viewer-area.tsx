@@ -88,6 +88,15 @@ export function ProductCustomizerMainViewerArea(props: any) {
     return size ? { x: size.x, y: size.y, z: size.z } : null;
   }, [modelDims, targetDims]);
 
+  const forceLightWatermarkTheme = useMemo(() => {
+    const lowerModelUrl = String(modelUrl || "").toLowerCase();
+    const modelLooksBlack = lowerModelUrl.includes("black");
+    const textContrastIsLight =
+      String(mainAutoTextColor || "").toLowerCase() === "#ffffff" ||
+      String(mainAutoTextColor || "").toLowerCase() === "white";
+    return modelLooksBlack || textContrastIsLight;
+  }, [modelUrl, mainAutoTextColor]);
+
   return (
     <>
       <div className="relative h-full w-full">
@@ -140,7 +149,12 @@ export function ProductCustomizerMainViewerArea(props: any) {
             renderQuality="full"
             lowPerformanceMode={useReducedEffects}
             backgroundSettings={backgroundSettings}
-            enableShadows={enableShadows || isRecording}
+            enableShadows={
+              enableShadows ||
+              (isRecording &&
+                (deviceTier === "mid" || deviceTier === "high") &&
+                !useReducedEffects)
+            }
             deviceTier={deviceTier}
             dpr={renderDpr}
             preserveDrawingBuffer={false}
@@ -345,6 +359,7 @@ export function ProductCustomizerMainViewerArea(props: any) {
           watermarkOpacity={0.36}
           placeholderTextColor={mainAutoTextColor}
           surfaceColorHint={customization.color}
+          forceLightWatermarkTheme={forceLightWatermarkTheme}
           watermarkUrl={mainWatermarkLogo}
           uvBounds={uvBounds}
           targetSize={hiddenEditorTargetSize}
