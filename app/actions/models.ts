@@ -203,6 +203,7 @@ export async function getModels(): Promise<ModelCategory[]> {
   if (cachedNormalizedCatalog) return cachedNormalizedCatalog;
 
   const index = buildModelIndex();
+  const canVerifyAgainstFilesystem = index.all.length > 0;
   let dropped = 0;
   let repaired = 0;
   let deduped = 0;
@@ -211,6 +212,15 @@ export async function getModels(): Promise<ModelCategory[]> {
     .map((category) => {
       const resolvedModels = category.models
         .map((model) => {
+          if (!canVerifyAgainstFilesystem) {
+            const normalizedPath = normalizeModelUrl(model.path) ?? model.path;
+            if (normalizedPath !== model.path) repaired++;
+            return {
+              ...model,
+              path: normalizedPath,
+            };
+          }
+
           const { resolvedPath, repaired: wasRepaired } =
             resolveModelPathAgainstIndex(model.path, category.name, index);
           if (!resolvedPath) {
@@ -257,6 +267,7 @@ export async function getModels(): Promise<ModelCategory[]> {
     repaired,
     dropped,
     deduped,
+    filesystemVerified: canVerifyAgainstFilesystem,
   });
 
   cachedNormalizedCatalog = normalizedCatalog;
