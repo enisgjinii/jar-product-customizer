@@ -337,7 +337,7 @@
   },
   {
     "name": "aviator bottle",
-    "displayName": "Aviator Bottles",
+    "displayName": "Aviator Bottle",
     "models": [
       {
         "name": "100ML AVIATOR CR BOTTLE BLACK WITH BLACK",
@@ -513,7 +513,7 @@
   },
   {
     "name": "aviator container",
-    "displayName": "Aviator Containers",
+    "displayName": "Aviator Container",
     "models": [
       {
         "name": "SKU_ CGAC1-1OZ black with black lid",
@@ -612,80 +612,8 @@
         "path": "/models/aviator container/SKU_ CGAC1-4OZ white with white lid.glb"
       },
       {
-        "name": "SKU_ CGAC1-5OZ black with black lid",
-        "path": "/models/Website 3D Models (1)/uv correction/uv correction/Aviator Container/5oz/SKU_ CGAC1-5OZ black with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-5OZ clear amber with black lid",
-        "path": "/models/Website 3D Models (1)/uv correction/uv correction/Aviator Container/5oz/SKU_ CGAC1-5OZ clear amber with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-5OZ clear black with black lid",
-        "path": "/models/Website 3D Models (1)/uv correction/uv correction/Aviator Container/5oz/SKU_ CGAC1-5OZ clear black with black lid.glb"
-      },
-      {
         "name": "SKU_ CGAC1-5OZ clear gold with black lid",
         "path": "/models/aviator container/SKU_ CGAC1-5OZ clear gold with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-5OZ clear with black lid",
-        "path": "/models/Website 3D Models (1)/uv correction/uv correction/Aviator Container/5oz/SKU_ CGAC1-5OZ clear with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-5OZ clear with white lid",
-        "path": "/models/Website 3D Models (1)/uv correction/uv correction/Aviator Container/5oz/SKU_ CGAC1-5OZ clear with white lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-5OZ white with white lid",
-        "path": "/models/Website 3D Models (1)/uv correction/uv correction/Aviator Container/5oz/SKU_ CGAC1-5OZ white with white lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-6OZ black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/6OZ/SKU_ CGAC1-6OZ black with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-6OZ clear black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/6OZ/SKU_ CGAC1-6OZ clear black with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-6OZ clear gold with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/6OZ/SKU_ CGAC1-6OZ clear gold with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-6OZ clear with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/6OZ/SKU_ CGAC1-6OZ clear with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-6OZ clear with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/6OZ/SKU_ CGAC1-6OZ clear with white lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-6OZ white with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/6OZ/SKU_ CGAC1-6OZ white with white lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-8OZ black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/8OZ/SKU_ CGAC1-8OZ black with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-8OZ clear black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/8OZ/SKU_ CGAC1-8OZ clear black with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-8OZ clear gold with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/8OZ/SKU_ CGAC1-8OZ clear gold with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-8OZ clear with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/8OZ/SKU_ CGAC1-8OZ clear with black lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-8OZ clear with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/8OZ/SKU_ CGAC1-8OZ clear with white lid.glb"
-      },
-      {
-        "name": "SKU_ CGAC1-8OZ white with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/aviator glbs/Aviator Container glb/8OZ/SKU_ CGAC1-8OZ white with white lid.glb"
       }
     ]
   },
@@ -855,7 +783,7 @@
   },
   {
     "name": "aviator xl container",
-    "displayName": "Aviator XL Containers",
+    "displayName": "Aviator Xl Container",
     "models": [
       {
         "name": "10OZ (550CC) AVIATOR CR XL CONTAINER black with black",
@@ -1147,7 +1075,7 @@
   },
   {
     "name": "pouch container",
-    "displayName": "Pouch Containers",
+    "displayName": "Pouch Container",
     "models": [
       {
         "name": "40G CHUBBY GORILLA® DUAL COMPARTMENT POUCH CONTAINER black with black",
@@ -1169,7 +1097,7 @@
   },
   {
     "name": "pre-roll pet jar",
-    "displayName": "Pre-Roll PET Jars",
+    "displayName": "Pre-Roll Pet Jar",
     "models": [
       {
         "name": "PRE-ROLL PET JAR-120 MM BLACK WITH BLACK LID",
@@ -1244,52 +1172,16 @@
         "path": "/models/sprial bottles/100ML SPIRAL CR BOTTLE black with black.glb"
       },
       {
-        "name": "100ML SPIRAL CR BOTTLE clear with black",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/100ML SPIRAL CR BOTTLE clear with black.glb"
-      },
-      {
-        "name": "100ML SPIRAL CR BOTTLE clear with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/100ML SPIRAL CR BOTTLE clear with white.glb"
-      },
-      {
         "name": "100ML SPIRAL CR BOTTLE white with white",
         "path": "/models/sprial bottles/100ML SPIRAL CR BOTTLE white with white.glb"
-      },
-      {
-        "name": "10ML SPIRAL CR BOTTLE black with black",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/10ML SPIRAL CR BOTTLE black with black.glb"
       },
       {
         "name": "10ML SPIRAL CR BOTTLE clear with black",
         "path": "/models/sprial bottles/10ML SPIRAL CR BOTTLE clear with black.glb"
       },
       {
-        "name": "10ML SPIRAL CR BOTTLE clear with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/10ML SPIRAL CR BOTTLE clear with white.glb"
-      },
-      {
-        "name": "10ML SPIRAL CR BOTTLE white with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/10ML SPIRAL CR BOTTLE white with white.glb"
-      },
-      {
-        "name": "120ML SPIRAL CR BOTTLE black with black",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/120ML SPIRAL CR BOTTLE black with black.glb"
-      },
-      {
         "name": "120ML SPIRAL CR BOTTLE clear with black",
         "path": "/models/sprial bottles/120ML SPIRAL CR BOTTLE clear with black.glb"
-      },
-      {
-        "name": "120ML SPIRAL CR BOTTLE clear with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/120ML SPIRAL CR BOTTLE clear with white.glb"
-      },
-      {
-        "name": "120ML SPIRAL CR BOTTLE white with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/120ML SPIRAL CR BOTTLE white with white.glb"
-      },
-      {
-        "name": "16.5ML SPIRAL CR BOTTLE black with black",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/16.5ML SPIRAL CR BOTTLE black with black.glb"
       },
       {
         "name": "16.5ML SPIRAL CR BOTTLE clear with black",
@@ -1300,10 +1192,6 @@
         "path": "/models/sprial bottles/16.5ML SPIRAL CR BOTTLE clear with white.glb"
       },
       {
-        "name": "16.5ML SPIRAL CR BOTTLE white with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/16.5ML SPIRAL CR BOTTLE white with white.glb"
-      },
-      {
         "name": "20ML SPIRAL CR BOTTLE black with black",
         "path": "/models/sprial bottles/20ML SPIRAL CR BOTTLE black with black.glb"
       },
@@ -1312,60 +1200,8 @@
         "path": "/models/sprial bottles/20ML SPIRAL CR BOTTLE clear with black.glb"
       },
       {
-        "name": "20ML SPIRAL CR BOTTLE clear with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/20ML SPIRAL CR BOTTLE clear with white.glb"
-      },
-      {
-        "name": "20ML SPIRAL CR BOTTLE white with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/20ML SPIRAL CR BOTTLE white with white.glb"
-      },
-      {
-        "name": "30ML SPIRAL CR BOTTLE black with black",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/30ML SPIRAL CR BOTTLE black with black.glb"
-      },
-      {
-        "name": "30ML SPIRAL CR BOTTLE clear with black",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/30ML SPIRAL CR BOTTLE clear with black.glb"
-      },
-      {
-        "name": "30ML SPIRAL CR BOTTLE clear with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/30ML SPIRAL CR BOTTLE clear with white.glb"
-      },
-      {
-        "name": "30ML SPIRAL CR BOTTLE white with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/30ML SPIRAL CR BOTTLE white with white.glb"
-      },
-      {
-        "name": "30MLS SPIRAL CR BOTTLE black with black",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/30MLS SPIRAL CR BOTTLE black with black.glb"
-      },
-      {
         "name": "30MLS SPIRAL CR BOTTLE clear with black",
         "path": "/models/sprial bottles/30MLS SPIRAL CR BOTTLE clear with black.glb"
-      },
-      {
-        "name": "30MLS SPIRAL CR BOTTLE clear with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/30MLS SPIRAL CR BOTTLE clear with white.glb"
-      },
-      {
-        "name": "30MLS SPIRAL CR BOTTLE white with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/30MLS SPIRAL CR BOTTLE white with white.glb"
-      },
-      {
-        "name": "50ML SPIRAL CR BOTTLE black with black",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/50ML SPIRAL CR BOTTLE black with black.glb"
-      },
-      {
-        "name": "50ML SPIRAL CR BOTTLE clear with black",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/50ML SPIRAL CR BOTTLE clear with black.glb"
-      },
-      {
-        "name": "50ML SPIRAL CR BOTTLE clear with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/50ML SPIRAL CR BOTTLE clear with white.glb"
-      },
-      {
-        "name": "50ML SPIRAL CR BOTTLE white with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/50ML SPIRAL CR BOTTLE white with white.glb"
       },
       {
         "name": "60ML SPIRAL CR BOTTLE black with black",
@@ -1374,10 +1210,6 @@
       {
         "name": "60ML SPIRAL CR BOTTLE clear with black",
         "path": "/models/sprial bottles/60ML SPIRAL CR BOTTLE clear with black.glb"
-      },
-      {
-        "name": "60ML SPIRAL CR BOTTLE clear with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial bottles glb/60ML SPIRAL CR BOTTLE clear with white.glb"
       },
       {
         "name": "60ML SPIRAL CR BOTTLE white with white",
@@ -1421,39 +1253,11 @@
   },
   {
     "name": "sprial container",
-    "displayName": "Spiral Containers",
+    "displayName": "Spiral Container",
     "models": [
-      {
-        "name": "10OZ (60CC)  SPIRAL CR CONTAINER clear with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/10OZ (60CC)  SPIRAL CR CONTAINER clear with white.glb"
-      },
-      {
-        "name": "10OZ (60CC) SPIRAL CR CONTAINER black with black",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/10OZ (60CC) SPIRAL CR CONTAINER black with black.glb"
-      },
-      {
-        "name": "10OZ (60CC) SPIRAL CR CONTAINER clear with black",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/10OZ (60CC) SPIRAL CR CONTAINER clear with black.glb"
-      },
-      {
-        "name": "10OZ (60CC) SPIRAL CR CONTAINER white with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/10OZ (60CC) SPIRAL CR CONTAINER white with white.glb"
-      },
-      {
-        "name": "2Oz (60Cc) Spiral Cr Container black with black",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/2Oz (60Cc) Spiral Cr Container black with black.glb"
-      },
       {
         "name": "2Oz (60Cc) Spiral Cr Container clear with black",
         "path": "/models/sprial container/2Oz (60Cc) Spiral Cr Container clear with black.glb"
-      },
-      {
-        "name": "2Oz (60Cc) Spiral Cr Container clear with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/2Oz (60Cc) Spiral Cr Container clear with white.glb"
-      },
-      {
-        "name": "2Oz (60Cc) Spiral Cr Container white with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/2Oz (60Cc) Spiral Cr Container white with white.glb"
       },
       {
         "name": "3Oz (90Cc) Spiral Cr Container black with black",
@@ -1464,28 +1268,8 @@
         "path": "/models/sprial container/3Oz (90Cc) Spiral Cr Container clear with black.glb"
       },
       {
-        "name": "3Oz (90Cc) Spiral Cr Container clear with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/3Oz (90Cc) Spiral Cr Container clear with white.glb"
-      },
-      {
-        "name": "3Oz (90Cc) Spiral Cr Container white with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/3Oz (90Cc) Spiral Cr Container white with white.glb"
-      },
-      {
         "name": "4Oz (120Cc) Spiral Cr Container black with black",
         "path": "/models/sprial container/4Oz (120Cc) Spiral Cr Container black with black.glb"
-      },
-      {
-        "name": "4Oz (120Cc) Spiral Cr Container clear with black",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/4Oz (120Cc) Spiral Cr Container clear with black.glb"
-      },
-      {
-        "name": "4Oz (120Cc) Spiral Cr Container clear with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/4Oz (120Cc) Spiral Cr Container clear with white.glb"
-      },
-      {
-        "name": "4Oz (120Cc) Spiral Cr Container white with white",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/4Oz (120Cc) Spiral Cr Container white with white.glb"
       },
       {
         "name": "5Oz (150Cc) Spiral Cr Container black with black",
@@ -1508,10 +1292,6 @@
         "path": "/models/sprial container/60ml Spiral Cr Container black with black.glb"
       },
       {
-        "name": "60ml Spiral Cr Container clear with black",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/60ml Spiral Cr Container clear with black.glb"
-      },
-      {
         "name": "60ml Spiral Cr Container clear with white",
         "path": "/models/sprial container/60ml Spiral Cr Container clear with white.glb"
       },
@@ -1522,10 +1302,6 @@
       {
         "name": "6OZ (180CC) SPIRAL CR CONTAINER black with black",
         "path": "/models/sprial container/6OZ (180CC) SPIRAL CR CONTAINER black with black.glb"
-      },
-      {
-        "name": "6OZ (180CC) SPIRAL CR CONTAINER clear with black",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/sprial glbs/sprial container glb/6OZ (180CC) SPIRAL CR CONTAINER clear with black.glb"
       },
       {
         "name": "6OZ (180CC) SPIRAL CR CONTAINER clear with white",
@@ -1554,46 +1330,8 @@
     ]
   },
   {
-    "name": "sprial thick wall containers",
-    "displayName": "Spiral Thick Wall Containers",
-    "models": [
-      {
-        "name": "2oz (60CC) MINI SPIRAL THICK-WALL CONTAINER black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial thick wall containers glb/2oz (60CC) MINI SPIRAL THICK-WALL CONTAINER black with black lid.glb"
-      },
-      {
-        "name": "2oz (60CC) MINI SPIRAL THICK-WALL CONTAINER clear with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial thick wall containers glb/2oz (60CC) MINI SPIRAL THICK-WALL CONTAINER clear with black lid.glb"
-      },
-      {
-        "name": "2oz (60CC) MINI SPIRAL THICK-WALL CONTAINER clear with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial thick wall containers glb/2oz (60CC) MINI SPIRAL THICK-WALL CONTAINER clear with white lid.glb"
-      },
-      {
-        "name": "2oz (60CC) MINI SPIRAL THICK-WALL CONTAINER white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial thick wall containers glb/2oz (60CC) MINI SPIRAL THICK-WALL CONTAINER white with white lid.glb"
-      },
-      {
-        "name": "30ML (30CC) MINI SPIRAL THICK-WALL CONTAINER black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial thick wall containers glb/30ML (30CC) MINI SPIRAL THICK-WALL CONTAINER black with black lid.glb"
-      },
-      {
-        "name": "30ML (30CC) MINI SPIRAL THICK-WALL CONTAINER clear with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial thick wall containers glb/30ML (30CC) MINI SPIRAL THICK-WALL CONTAINER clear with black lid.glb"
-      },
-      {
-        "name": "30ML (30CC) MINI SPIRAL THICK-WALL CONTAINER clear with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial thick wall containers glb/30ML (30CC) MINI SPIRAL THICK-WALL CONTAINER clear with white lid.glb"
-      },
-      {
-        "name": "30ML (30CC) MINI SPIRAL THICK-WALL CONTAINER white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial thick wall containers glb/30ML (30CC) MINI SPIRAL THICK-WALL CONTAINER white with white lid.glb"
-      }
-    ]
-  },
-  {
     "name": "sprial tubes",
-    "displayName": "Spiral Tubes",
+    "displayName": "Spiral Tubes (Small)",
     "models": [
       {
         "name": "115MM SPIRAL CR TUBE black with black lid",
@@ -1647,7 +1385,7 @@
   },
   {
     "name": "sprial xl containers",
-    "displayName": "Spiral XL Containers",
+    "displayName": "Spiral Xl Containers",
     "models": [
       {
         "name": "10OZ (220CC) SPIRAL CR XL CONTAINER black with black lid",
@@ -1662,24 +1400,8 @@
         "path": "/models/sprial xl containers/10OZ (220CC) SPIRAL CR XL CONTAINER clear with white lid.glb"
       },
       {
-        "name": "10OZ (220CC) SPIRAL CR XL CONTAINER white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial xl containers glb/10OZ (220CC) SPIRAL CR XL CONTAINER white with white lid.glb"
-      },
-      {
-        "name": "18.5OZ (220CC) SPIRAL CR XL CONTAINER black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial xl containers glb/18.5OZ (220CC) SPIRAL CR XL CONTAINER black with black lid.glb"
-      },
-      {
         "name": "18.5OZ (220CC) SPIRAL CR XL CONTAINER clear with black lid",
         "path": "/models/sprial xl containers/18.5OZ (220CC) SPIRAL CR XL CONTAINER clear with black lid.glb"
-      },
-      {
-        "name": "18.5OZ (220CC) SPIRAL CR XL CONTAINER clear with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial xl containers glb/18.5OZ (220CC) SPIRAL CR XL CONTAINER clear with white lid.glb"
-      },
-      {
-        "name": "18.5OZ (220CC) SPIRAL CR XL CONTAINER white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial xl containers glb/18.5OZ (220CC) SPIRAL CR XL CONTAINER white with white lid.glb"
       },
       {
         "name": "21.5OZ (220CC) SPIRAL CR XL CONTAINER black with black lid",
@@ -1690,16 +1412,8 @@
         "path": "/models/sprial xl containers/21.5OZ (220CC) SPIRAL CR XL CONTAINER clear with black lid.glb"
       },
       {
-        "name": "21.5OZ (220CC) SPIRAL CR XL CONTAINER clear with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial xl containers glb/21.5OZ (220CC) SPIRAL CR XL CONTAINER clear with white lid.glb"
-      },
-      {
         "name": "21.5OZ (220CC) SPIRAL CR XL CONTAINER white with white lid",
         "path": "/models/sprial xl containers/21.5OZ (220CC) SPIRAL CR XL CONTAINER white with white lid.glb"
-      },
-      {
-        "name": "7.5OZ (220CC) SPIRAL CR XL CONTAINER black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/sprial glbs/sprial xl containers glb/7.5OZ (220CC) SPIRAL CR XL CONTAINER black with black lid.glb"
       },
       {
         "name": "7.5OZ (220CC) SPIRAL CR XL CONTAINER clear with black lid",
@@ -1717,103 +1431,19 @@
   },
   {
     "name": "unicorn bottle reducer",
-    "displayName": "Unicorn Bottle Reducers",
+    "displayName": "Unicorn Bottle Reducer",
     "models": [
-      {
-        "name": "10ML PET REDUCER UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/10ML PET REDUCER UNICORN BOTTLE black with black lid.glb"
-      },
-      {
-        "name": "10ML PET REDUCER UNICORN BOTTLE clear black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/10ML PET REDUCER UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "10ML PET REDUCER UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/10ML PET REDUCER UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "10ML PET REDUCER UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/10ML PET REDUCER UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "10ML PET REDUCER UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/10ML PET REDUCER UNICORN BOTTLE clear with white lid.glb"
-      },
-      {
-        "name": "10ML PET REDUCER UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/10ML PET REDUCER UNICORN BOTTLE white with white lid.glb"
-      },
-      {
-        "name": "15ML PET REDUCER UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/15ML PET REDUCER UNICORN BOTTLE black with black lid.glb"
-      },
-      {
-        "name": "15ML PET REDUCER UNICORN BOTTLE clear black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/15ML PET REDUCER UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "15ML PET REDUCER UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/15ML PET REDUCER UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "15ML PET REDUCER UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/15ML PET REDUCER UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "15ML PET REDUCER UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/15ML PET REDUCER UNICORN BOTTLE clear with white lid.glb"
-      },
-      {
-        "name": "15ML PET REDUCER UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/15ML PET REDUCER UNICORN BOTTLE white with white lid.glb"
-      },
       {
         "name": "20ML PET REDUCER UNICORN BOTTLE black with black lid",
         "path": "/models/unicorn bottle reducer/20ML PET REDUCER UNICORN BOTTLE black with black lid.glb"
-      },
-      {
-        "name": "20ML PET REDUCER UNICORN BOTTLE clear black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/20ML PET REDUCER UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "20ML PET REDUCER UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/20ML PET REDUCER UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "20ML PET REDUCER UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/20ML PET REDUCER UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "20ML PET REDUCER UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/20ML PET REDUCER UNICORN BOTTLE clear with white lid.glb"
-      },
-      {
-        "name": "20ML PET REDUCER UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/20ML PET REDUCER UNICORN BOTTLE white with white lid.glb"
-      },
-      {
-        "name": "30ML PET REDUCER UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/30ML PET REDUCER UNICORN BOTTLE black with black lid.glb"
       },
       {
         "name": "30ML PET REDUCER UNICORN BOTTLE clear black with black lid",
         "path": "/models/unicorn bottle reducer/30ML PET REDUCER UNICORN BOTTLE clear black with black lid.glb"
       },
       {
-        "name": "30ML PET REDUCER UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/30ML PET REDUCER UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
         "name": "30ML PET REDUCER UNICORN BOTTLE clear with clear lid",
         "path": "/models/unicorn bottle reducer/30ML PET REDUCER UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "30ML PET REDUCER UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/30ML PET REDUCER UNICORN BOTTLE clear with white lid.glb"
-      },
-      {
-        "name": "30ML PET REDUCER UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/Unicorn Bottle Reducer glb/30ML PET REDUCER UNICORN BOTTLE white with white lid.glb"
       }
     ]
   },
@@ -1822,68 +1452,24 @@
     "displayName": "Unicorn Bottles",
     "models": [
       {
-        "name": "100MLV3 PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/100MLV3 PET UNICORN BOTTLE black with black lid.glb"
-      },
-      {
         "name": "100MLV3 PET UNICORN BOTTLE clear black with black lid",
         "path": "/models/unicorn bottles/100MLV3 PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "100MLV3 PET UNICORN BOTTLE clear gold with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/100MLV3 PET UNICORN BOTTLE clear gold with black lid.glb"
-      },
-      {
-        "name": "100MLV3 PET UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/100MLV3 PET UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "100MLV3 PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/100MLV3 PET UNICORN BOTTLE clear with clear lid.glb"
       },
       {
         "name": "100MLV3 PET UNICORN BOTTLE clear with white lid",
         "path": "/models/unicorn bottles/100MLV3 PET UNICORN BOTTLE clear with white lid.glb"
       },
       {
-        "name": "100MLV3 PET UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/100MLV3 PET UNICORN BOTTLE white with white lid.glb"
-      },
-      {
-        "name": "120MLV3 PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/120MLV3 PET UNICORN BOTTLE black with black lid.glb"
-      },
-      {
         "name": "120MLV3 PET UNICORN BOTTLE clear black with black lid",
         "path": "/models/unicorn bottles/120MLV3 PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "120MLV3 PET UNICORN BOTTLE clear gold with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/120MLV3 PET UNICORN BOTTLE clear gold with black lid.glb"
       },
       {
         "name": "120MLV3 PET UNICORN BOTTLE clear with black lid",
         "path": "/models/unicorn bottles/120MLV3 PET UNICORN BOTTLE clear with black lid.glb"
       },
       {
-        "name": "120MLV3 PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/120MLV3 PET UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "120MLV3 PET UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/120MLV3 PET UNICORN BOTTLE clear with white lid.glb"
-      },
-      {
         "name": "120MLV3 PET UNICORN BOTTLE white with white lid",
         "path": "/models/unicorn bottles/120MLV3 PET UNICORN BOTTLE white with white lid.glb"
-      },
-      {
-        "name": "16.5ML V3 PET UNICORN BOTTLE black with black",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/16.5ML V3 PET UNICORN BOTTLE black with black .glb"
-      },
-      {
-        "name": "16.5ML V3 PET UNICORN BOTTLE clear black with black",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/16.5ML V3 PET UNICORN BOTTLE clear black with black .glb"
       },
       {
         "name": "16.5ML V3 PET UNICORN BOTTLE clear gold with black",
@@ -1894,28 +1480,8 @@
         "path": "/models/unicorn bottles/16.5ML V3 PET UNICORN BOTTLE clear with black .glb"
       },
       {
-        "name": "16.5ML V3 PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/16.5ML V3 PET UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
         "name": "16.5ML V3 PET UNICORN BOTTLE clear with white",
         "path": "/models/unicorn bottles/16.5ML V3 PET UNICORN BOTTLE clear with white .glb"
-      },
-      {
-        "name": "16.5ML V3 PET UNICORN BOTTLE white with white",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/16.5ML V3 PET UNICORN BOTTLE white with white .glb"
-      },
-      {
-        "name": "20ML V3 PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/20ML V3 PET UNICORN BOTTLE black with black lid.glb"
-      },
-      {
-        "name": "20ML V3 PET UNICORN BOTTLE clear black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/20ML V3 PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "20ML V3 PET UNICORN BOTTLE clear gold with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/20ML V3 PET UNICORN BOTTLE clear gold with black lid.glb"
       },
       {
         "name": "20ML V3 PET UNICORN BOTTLE clear with black lid",
@@ -1934,34 +1500,6 @@
         "path": "/models/unicorn bottles/20ML V3 PET UNICORN BOTTLE white with white lid.glb"
       },
       {
-        "name": "20MLSC V3 PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/20MLSC V3 PET UNICORN BOTTLE black with black lid.glb"
-      },
-      {
-        "name": "20MLSC V3 PET UNICORN BOTTLE clear black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/20MLSC V3 PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "20MLSC V3 PET UNICORN BOTTLE clear gold with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/20MLSC V3 PET UNICORN BOTTLE clear gold with black lid.glb"
-      },
-      {
-        "name": "20MLSC V3 PET UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/20MLSC V3 PET UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "20MLSC V3 PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/20MLSC V3 PET UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "20MLSC V3 PET UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/20MLSC V3 PET UNICORN BOTTLE clear with white lid.glb"
-      },
-      {
-        "name": "20MLSC V3 PET UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/20MLSC V3 PET UNICORN BOTTLE white with white lid.glb"
-      },
-      {
         "name": "30ML PET UNICORN BOTTLE black with black lid",
         "path": "/models/unicorn bottles/30ML PET UNICORN BOTTLE black with black lid.glb"
       },
@@ -1978,22 +1516,6 @@
         "path": "/models/unicorn bottles/30ML PET UNICORN BOTTLE clear with black lid.glb"
       },
       {
-        "name": "30ML PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/30ML PET UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "30ML PET UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/30ML PET UNICORN BOTTLE clear with white lid.glb"
-      },
-      {
-        "name": "30ML PET UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/30ML PET UNICORN BOTTLE white with white lid.glb"
-      },
-      {
-        "name": "30MLV3 PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/30MLV3 PET UNICORN BOTTLE black with black lid.glb"
-      },
-      {
         "name": "30MLV3 PET UNICORN BOTTLE clear black with black lid",
         "path": "/models/unicorn bottles/30MLV3 PET UNICORN BOTTLE clear black with black lid.glb"
       },
@@ -2002,24 +1524,8 @@
         "path": "/models/unicorn bottles/30MLV3 PET UNICORN BOTTLE clear gold with black lid.glb"
       },
       {
-        "name": "30MLV3 PET UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/30MLV3 PET UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "30MLV3 PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/30MLV3 PET UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "30MLV3 PET UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/30MLV3 PET UNICORN BOTTLE clear with white lid.glb"
-      },
-      {
         "name": "30MLV3 PET UNICORN BOTTLE white with white lid",
         "path": "/models/unicorn bottles/30MLV3 PET UNICORN BOTTLE white with white lid.glb"
-      },
-      {
-        "name": "50MLV3 PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/50MLV3 PET UNICORN BOTTLE black with black lid.glb"
       },
       {
         "name": "50MLV3 PET UNICORN BOTTLE clear black with black lid",
@@ -2030,14 +1536,6 @@
         "path": "/models/unicorn bottles/50MLV3 PET UNICORN BOTTLE clear gold with black lid.glb"
       },
       {
-        "name": "50MLV3 PET UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/50MLV3 PET UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "50MLV3 PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/50MLV3 PET UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
         "name": "50MLV3 PET UNICORN BOTTLE clear with white lid",
         "path": "/models/unicorn bottles/50MLV3 PET UNICORN BOTTLE clear with white lid.glb"
       },
@@ -2046,56 +1544,8 @@
         "path": "/models/unicorn bottles/50MLV3 PET UNICORN BOTTLE white with white lid.glb"
       },
       {
-        "name": "60MLM PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLM PET UNICORN BOTTLE black with black lid.glb"
-      },
-      {
-        "name": "60MLM PET UNICORN BOTTLE clear black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLM PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "60MLM PET UNICORN BOTTLE clear gold with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLM PET UNICORN BOTTLE clear gold with black lid.glb"
-      },
-      {
-        "name": "60MLM PET UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLM PET UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "60MLM PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLM PET UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "60MLM PET UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLM PET UNICORN BOTTLE clear with white lid.glb"
-      },
-      {
-        "name": "60MLM PET UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLM PET UNICORN BOTTLE white with white lid.glb"
-      },
-      {
-        "name": "60MLSC PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLSC PET UNICORN BOTTLE black with black lid.glb"
-      },
-      {
-        "name": "60MLSC PET UNICORN BOTTLE clear black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLSC PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
         "name": "60MLSC PET UNICORN BOTTLE clear gold with black lid",
         "path": "/models/unicorn bottles/60MLSC PET UNICORN BOTTLE clear gold with black lid.glb"
-      },
-      {
-        "name": "60MLSC PET UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLSC PET UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "60MLSC PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLSC PET UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "60MLSC PET UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLSC PET UNICORN BOTTLE clear with white lid.glb"
       },
       {
         "name": "60MLSC PET UNICORN BOTTLE white with white lid",
@@ -2126,54 +1576,6 @@
         "path": "/models/unicorn bottles/60MLV3 PET UNICORN BOTTLE clear with white lid.glb"
       },
       {
-        "name": "60MLV3 PET UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/60MLV3 PET UNICORN BOTTLE white with white lid.glb"
-      },
-      {
-        "name": "75MLM PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLM PET UNICORN BOTTLE black with black lid.glb"
-      },
-      {
-        "name": "75MLM PET UNICORN BOTTLE clear  with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLM PET UNICORN BOTTLE clear  with white lid.glb"
-      },
-      {
-        "name": "75MLM PET UNICORN BOTTLE clear black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLM PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "75MLM PET UNICORN BOTTLE clear gold with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLM PET UNICORN BOTTLE clear gold with black lid.glb"
-      },
-      {
-        "name": "75MLM PET UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLM PET UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "75MLM PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLM PET UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "75MLM PET UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLM PET UNICORN BOTTLE white with white lid.glb"
-      },
-      {
-        "name": "75MLSC PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLSC PET UNICORN BOTTLE black with black lid.glb"
-      },
-      {
-        "name": "75MLSC PET UNICORN BOTTLE clear black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLSC PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "75MLSC PET UNICORN BOTTLE clear gold with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLSC PET UNICORN BOTTLE clear gold with black lid.glb"
-      },
-      {
-        "name": "75MLSC PET UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLSC PET UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
         "name": "75MLSC PET UNICORN BOTTLE clear with clear lid",
         "path": "/models/unicorn bottles/75MLSC PET UNICORN BOTTLE clear with clear lid.glb"
       },
@@ -2184,34 +1586,6 @@
       {
         "name": "75MLSC PET UNICORN BOTTLE white with white lid",
         "path": "/models/unicorn bottles/75MLSC PET UNICORN BOTTLE white with white lid.glb"
-      },
-      {
-        "name": "75MLV3 PET UNICORN BOTTLE black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLV3 PET UNICORN BOTTLE black with black lid.glb"
-      },
-      {
-        "name": "75MLV3 PET UNICORN BOTTLE clear black with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLV3 PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "75MLV3 PET UNICORN BOTTLE clear gold with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLV3 PET UNICORN BOTTLE clear gold with black lid.glb"
-      },
-      {
-        "name": "75MLV3 PET UNICORN BOTTLE clear with black lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLV3 PET UNICORN BOTTLE clear with black lid.glb"
-      },
-      {
-        "name": "75MLV3 PET UNICORN BOTTLE clear with clear lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLV3 PET UNICORN BOTTLE clear with clear lid.glb"
-      },
-      {
-        "name": "75MLV3 PET UNICORN BOTTLE clear with white lid",
-        "path": "/models/Website 3D Models/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLV3 PET UNICORN BOTTLE clear with white lid.glb"
-      },
-      {
-        "name": "75MLV3 PET UNICORN BOTTLE white with white lid",
-        "path": "/models/Website 3D Models (1)/chubby gorilla glb/modeled glbs/unicorn glb/unicorn bottles glb/75MLV3 PET UNICORN BOTTLE white with white lid.glb"
       }
     ]
   }
