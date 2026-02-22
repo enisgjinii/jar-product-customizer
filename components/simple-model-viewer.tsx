@@ -560,6 +560,84 @@ export default function SimpleModelViewer() {
     setShowWatermarkOverlay(layers.length === 0);
   }, [layers.length]);
 
+  // ── UV Bounds ──
+  const uvBounds: UvBounds | null = useMemo(() => null, []);
+
+  const defaultLayerCenter = useMemo(() => {
+    return {
+      x: uvBounds
+        ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE
+        : TEXTURE_SIZE / 2,
+      y: uvBounds
+        ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE
+        : TEXTURE_SIZE / 2,
+    };
+  }, [uvBounds]);
+
+  const IMAGE_BASE_SIZE = TEXTURE_SIZE;
+
+  const getLayerSize = useCallback(
+    (layer: DesignLayer) => {
+      if (layer.type === "image") {
+        const aspect = layer.imageAspect ?? 1;
+        const base = IMAGE_BASE_SIZE * layer.scale;
+        const width = aspect >= 1 ? base : base * aspect;
+        const height = aspect >= 1 ? base / aspect : base;
+        return { width, height };
+      }
+      const width =
+        (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale;
+      const height = (layer.fontSize || 48) * layer.scale;
+      return { width, height };
+    },
+    [IMAGE_BASE_SIZE],
+  );
+
+  const clampLayerPosition = useCallback(
+    (layer: DesignLayer) => {
+      const { width, height } = getLayerSize(layer);
+      const halfExtent = Math.max(width, height) / 4;
+      const padding = TEXTURE_SIZE * 0.1;
+
+      const bounds = uvBounds
+        ? {
+            minX: Math.max(0, uvBounds.min[0] * TEXTURE_SIZE - padding),
+            maxX: Math.min(
+              TEXTURE_SIZE,
+              uvBounds.max[0] * TEXTURE_SIZE + padding,
+            ),
+            minY: Math.max(0, uvBounds.min[1] * TEXTURE_SIZE - padding),
+            maxY: Math.min(
+              TEXTURE_SIZE,
+              uvBounds.max[1] * TEXTURE_SIZE + padding,
+            ),
+          }
+        : {
+            minX: halfExtent,
+            maxX: TEXTURE_SIZE - halfExtent,
+            minY: halfExtent,
+            maxY: TEXTURE_SIZE - halfExtent,
+          };
+
+      const minX = Math.min(bounds.minX, bounds.maxX);
+      const maxX = Math.max(bounds.minX, bounds.maxX);
+      const minY = Math.min(bounds.minY, bounds.maxY);
+      const maxY = Math.max(bounds.minY, bounds.maxY);
+
+      return {
+        ...layer,
+        x: Math.min(Math.max(layer.x, minX), maxX),
+        y: Math.min(Math.max(layer.y, minY), maxY),
+      };
+    },
+    [getLayerSize, uvBounds],
+  );
+
+  // Re-clamp all layers if UV bounds change
+  useEffect(() => {
+    setLayers((prev) => prev.map((layer) => clampLayerPosition(layer)));
+  }, [clampLayerPosition]);
+
   // ── Layer CRUD operations ──
   const handleTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
     setTextureCanvas(canvas);
@@ -567,43 +645,79 @@ export default function SimpleModelViewer() {
 
   const addTextLayer = useCallback(() => {
     const id = `text-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const newLayer: DesignLayer = {
+
+    // Auto-size font: fit within ~40% of label height, max 60% of width
+    const availableWidth = uvBounds
+      ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
+      : TEXTURE_SIZE * 0.8;
+    const availableHeight = uvBounds
+      ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
+      : TEXTURE_SIZE * 0.3;
+
+    const defaultText = "Your Text";
+    const charWidth = 0.6;
+    const targetWidth = availableWidth * 0.5;
+    const maxFromWidth = Math.round(
+      targetWidth / (defaultText.length * charWidth),
+    );
+    const maxFromHeight = Math.round(availableHeight * 0.35);
+    const autoFontSize = Math.min(maxFromWidth, maxFromHeight, 120);
+
+    const newLayer: DesignLayer = clampLayerPosition({
       id,
       type: "text",
-      content: "Your Text",
-      x: TEXTURE_SIZE / 2,
-      y: TEXTURE_SIZE / 2,
+      content: defaultText,
+      x: defaultLayerCenter.x,
+      y: defaultLayerCenter.y,
       scale: 1,
       rotation: 0,
-      fontSize: 64,
+      fontSize: Math.max(40, autoFontSize),
       color: "#000000",
       fontFamily: "Poppins, sans-serif",
       visible: true,
       name: `Text ${layers.length + 1}`,
-    };
+    });
     setLayers((prev) => [...prev, newLayer]);
     setSelectedLayerId(id);
-  }, [layers.length]);
+  }, [layers.length, uvBounds, defaultLayerCenter, clampLayerPosition]);
 
   const addImageLayer = useCallback(
     (url: string, aspect = 1) => {
       const id = `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const newLayer: DesignLayer = {
+
+      const uvW = uvBounds
+        ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
+        : TEXTURE_SIZE;
+      const uvH = uvBounds
+        ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
+        : TEXTURE_SIZE;
+
+      const coverScale =
+        Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02;
+      const autoScale = Math.max(0.5, Math.min(4, coverScale));
+
+      const newLayer: DesignLayer = clampLayerPosition({
         id,
         type: "image",
         content: url,
-        x: TEXTURE_SIZE / 2,
-        y: TEXTURE_SIZE / 2,
-        scale: 0.5,
+        x: defaultLayerCenter.x,
+        y: defaultLayerCenter.y,
+        scale: autoScale,
         rotation: 0,
         imageAspect: aspect,
         visible: true,
         name: `Image ${layers.length + 1}`,
-      };
+      });
       setLayers((prev) => [...prev, newLayer]);
       setSelectedLayerId(id);
     },
-    [layers.length],
+    [
+      layers.length,
+      uvBounds,
+      IMAGE_BASE_SIZE,
+      defaultLayerCenter,
+      clampLayerPosition,
+    ],
   );
 
   const handleLayerUpdate = useCallback(
@@ -677,18 +791,41 @@ export default function SimpleModelViewer() {
     const meshes = visibleMeshesRef.current;
     if (meshes.length === 0) return;
 
-    // Find best target mesh (largest surface area)
+    // Find best target mesh (label area detection)
     let targetMesh: Mesh | null = null;
-    let maxArea = 0;
+    let largestVol = 0;
     for (const mesh of meshes) {
       if (mesh.isDisposed()) continue;
-      const bbox = mesh.getBoundingInfo().boundingBox;
-      const size = bbox.extendSize;
-      const surfaceEstimate =
-        size.x * size.y + size.y * size.z + size.x * size.z;
-      if (surfaceEstimate > maxArea) {
-        maxArea = surfaceEstimate;
-        targetMesh = mesh;
+
+      const nm = (mesh.name || "").toLowerCase();
+      // Skip common cap names if you don't want to accidentally map to the cap
+      if (
+        nm.includes("cap") ||
+        nm === "circle001" ||
+        nm === "circle.001" ||
+        nm === "lid" ||
+        nm === "cover"
+      )
+        continue;
+
+      const bi = mesh.getBoundingInfo();
+      if (bi) {
+        const sz = bi.boundingBox.maximumWorld.subtract(
+          bi.boundingBox.minimumWorld,
+        );
+        const vol = Math.abs(sz.x * sz.y * sz.z);
+
+        if (
+          (nm === "plane001" ||
+            nm.includes("plane") ||
+            nm.includes("cylinder")) &&
+          !targetMesh
+        ) {
+          targetMesh = mesh;
+        } else if (vol > largestVol && !targetMesh) {
+          largestVol = vol;
+          targetMesh = mesh;
+        }
       }
     }
     if (!targetMesh) return;
@@ -2986,6 +3123,7 @@ export default function SimpleModelViewer() {
             onTextureUpdate={handleTextureUpdate}
             showWatermarkOverlay={false}
             interactive={false}
+            uvBounds={uvBounds}
           />
         </div>
       </main>
