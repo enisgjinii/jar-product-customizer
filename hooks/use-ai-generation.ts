@@ -4,40 +4,68 @@ import { useCallback, useEffect, useState } from "react";
 
 import { toast } from "@/lib/texture-utils";
 
-export function useAiGeneration(addImageLayer: (url: string) => void) {
+export interface SavedAiImage {
+  id: string;
+  prompt: string;
+  imageData: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+interface UseAiGenerationOptions {
+  addImageLayer: (url: string) => void;
+  optimizeImageSource?: (
+    source: string,
+    options: { maxDimension: number; quality: number },
+  ) => Promise<string>;
+  maxLayerImageDimension?: number;
+  maxSavedImages?: number;
+  maxSavedImageDataUrlLength?: number;
+  storageKey?: string;
+}
+
+export function useAiGeneration({
+  addImageLayer,
+  optimizeImageSource,
+  maxLayerImageDimension = 2048,
+  maxSavedImages = 20,
+  maxSavedImageDataUrlLength = Number.POSITIVE_INFINITY,
+  storageKey = "ai_generated_images",
+}: UseAiGenerationOptions) {
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiGeneratedImage, setAiGeneratedImage] = useState<string | null>(null);
   const [isAiGenerating, setIsAiGenerating] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const [savedAiImages, setSavedAiImages] = useState<
-    Array<{
-      id: string;
-      prompt: string;
-      imageData: string;
-      createdAt: number;
-      expiresAt: number;
-    }>
-  >([]);
+  const [savedAiImages, setSavedAiImages] = useState<SavedAiImage[]>([]);
+
+  const isValidStoredImage = useCallback(
+    (img: SavedAiImage, now: number) =>
+      img.expiresAt > now &&
+      typeof img.imageData === "string" &&
+      img.imageData.length > 0 &&
+      img.imageData.length <= maxSavedImageDataUrlLength,
+    [maxSavedImageDataUrlLength],
+  );
 
   const loadSavedAiImages = useCallback(() => {
     if (typeof window === "undefined") return;
     try {
-      const stored = localStorage.getItem("ai_generated_images");
+      const stored = localStorage.getItem(storageKey);
       if (stored) {
-        const images = JSON.parse(stored);
+        const images = JSON.parse(stored) as SavedAiImage[];
         const now = Date.now();
-        const valid = images.filter(
-          (img: { expiresAt: number }) => img.expiresAt > now,
-        );
+        const valid = images
+          .filter((img) => isValidStoredImage(img, now))
+          .slice(0, maxSavedImages);
         if (valid.length !== images.length) {
-          localStorage.setItem("ai_generated_images", JSON.stringify(valid));
+          localStorage.setItem(storageKey, JSON.stringify(valid));
         }
         setSavedAiImages(valid);
       }
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [isValidStoredImage, maxSavedImages, storageKey]);
 
   useEffect(() => {
     loadSavedAiImages();
@@ -70,33 +98,69 @@ export function useAiGeneration(addImageLayer: (url: string) => void) {
     }
   };
 
-  const handleApplyAiImage = () => {
+  const handleApplyAiImage = async () => {
     if (!aiGeneratedImage) return;
-    addImageLayer(aiGeneratedImage);
-    toast.success("AI image applied to design!");
+
+    try {
+      const normalized = optimizeImageSource
+        ? await optimizeImageSource(aiGeneratedImage, {
+            maxDimension: maxLayerImageDimension,
+            quality: 0.9,
+          })
+        : aiGeneratedImage;
+      addImageLayer(normalized);
+      toast.success("AI image applied to design!");
+    } catch (error) {
+      console.error("[AI] Failed to apply generated image:", error);
+      toast.error("Could not apply generated image.");
+    }
   };
 
-  const handleSaveAiImage = () => {
+  const handleSaveAiImage = async () => {
     if (!aiGeneratedImage) return;
 
+    let optimizedImageData = aiGeneratedImage;
+    if (optimizeImageSource) {
+      try {
+        optimizedImageData = await optimizeImageSource(aiGeneratedImage, {
+          maxDimension: maxLayerImageDimension,
+          quality: 0.86,
+        });
+      } catch (error) {
+        console.warn(
+          "[AI] Saving original image because optimization failed:",
+          error,
+        );
+      }
+    }
+
+    if (optimizedImageData.length > maxSavedImageDataUrlLength) {
+      toast.error(
+        "Image is too large to save. Try generating a simpler design.",
+      );
+      return;
+    }
+
     const now = Date.now();
-    const newImage = {
+    const newImage: SavedAiImage = {
       id: `ai-${now}-${Math.random().toString(36).slice(2, 9)}`,
       prompt: aiPrompt,
-      imageData: aiGeneratedImage,
+      imageData: optimizedImageData,
       createdAt: now,
       expiresAt: now + 3 * 24 * 60 * 60 * 1000,
     };
 
-    const updated = [newImage, ...savedAiImages].slice(0, 20);
-    localStorage.setItem("ai_generated_images", JSON.stringify(updated));
+    const updated = [newImage, ...savedAiImages]
+      .filter((img) => isValidStoredImage(img, now))
+      .slice(0, maxSavedImages);
+    localStorage.setItem(storageKey, JSON.stringify(updated));
     setSavedAiImages(updated);
     toast.success("Image saved! Expires in 3 days.");
   };
 
   const handleDeleteSavedAiImage = (id: string) => {
     const filtered = savedAiImages.filter((img) => img.id !== id);
-    localStorage.setItem("ai_generated_images", JSON.stringify(filtered));
+    localStorage.setItem(storageKey, JSON.stringify(filtered));
     setSavedAiImages(filtered);
     toast.success("Image deleted");
   };
@@ -123,5 +187,6 @@ export function useAiGeneration(addImageLayer: (url: string) => void) {
     handleSaveAiImage,
     handleDeleteSavedAiImage,
     handleDownloadAiImage,
+    loadSavedAiImages,
   };
 }

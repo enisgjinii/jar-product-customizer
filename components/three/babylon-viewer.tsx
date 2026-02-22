@@ -56,10 +56,6 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import "@babylonjs/core/PostProcesses/postProcess";
-import "@babylonjs/core/PostProcesses/postProcessManagerSceneComponent";
-import "@babylonjs/core/Shaders/pass.fragment";
-import "@babylonjs/core/Shaders/postprocess.vertex";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 
@@ -289,6 +285,7 @@ export const BabylonViewer = memo(
       const rootNodeRef = useRef<TransformNode | null>(null);
       const loadedMeshesRef = useRef<AbstractMesh[]>([]);
       const prevModelUrlRef = useRef("");
+      const modelLoadTokenRef = useRef(0);
       const shellMeshRef = useRef<Mesh | null>(null);
       const capShellMeshRef = useRef<Mesh | null>(null);
       const labelTextureRef = useRef<DynamicTexture | null>(null);
@@ -609,19 +606,30 @@ export const BabylonViewer = memo(
         rootNode.rotation = Vector3.Zero();
 
         // --- Load GLB ---
+        const loadToken = modelLoadTokenRef.current + 1;
+        modelLoadTokenRef.current = loadToken;
+
         const slash = props.modelUrl.lastIndexOf("/");
         const rootUrl = props.modelUrl.substring(0, slash + 1);
         const fileName = props.modelUrl.substring(slash + 1);
         let cancelled = false;
 
-        SceneLoader.ImportMeshAsync("", rootUrl, fileName, scene)
-          .then((result) => {
-            if (cancelled || scene.isDisposed) return;
+        SceneLoader.LoadAssetContainerAsync(rootUrl, fileName, scene)
+          .then((container) => {
+            if (
+              cancelled ||
+              scene.isDisposed ||
+              loadToken !== modelLoadTokenRef.current
+            ) {
+              container.dispose();
+              return;
+            }
 
-            const allMeshes = result.meshes;
+            container.addAllToScene();
+            const allMeshes = container.meshes;
 
             // Parent all top-level nodes to rootNode
-            [...allMeshes, ...(result.transformNodes ?? [])].forEach((n) => {
+            [...allMeshes, ...(container.transformNodes ?? [])].forEach((n) => {
               if (!n.parent) n.parent = rootNode;
             });
 
@@ -927,38 +935,28 @@ export const BabylonViewer = memo(
           ctx.drawImage(canvas, 0, 0);
           tex.update(false);
 
-          // Create or reuse shell clone
-          let shell = shellMeshRef.current;
-          if (!shell) {
-            shell = target.clone("DecalShell", target.parent, true) as Mesh;
-            if (shell) {
-              shell.scaling = new Vector3(1.001, 1.001, 1.001);
-              shell.renderingGroupId = 1;
-              shellMeshRef.current = shell;
-            }
+          // Create unique material for target mesh instead of a shell
+          let mat = target.material as PBRMaterial;
+          if (!mat || mat.name !== "customLabelMat") {
+            const oldColor =
+              mat instanceof PBRMaterial
+                ? mat.albedoColor
+                : new Color3(1, 1, 1);
+            mat = new PBRMaterial("customLabelMat", scene);
+            mat.albedoColor = oldColor;
+            mat.roughness = DEFAULT_LABEL_FINISH_MATERIAL.roughness;
+            mat.metallic = DEFAULT_LABEL_FINISH_MATERIAL.metalness;
+            mat.clearCoat.isEnabled = true;
+            mat.clearCoat.intensity = DEFAULT_LABEL_FINISH_MATERIAL.clearcoat;
+            mat.clearCoat.roughness =
+              DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness;
+            mat.backFaceCulling = false;
+            target.material = mat;
           }
 
-          if (shell) {
-            let mat = shellMatRef.current;
-            if (safeDisposed(mat)) {
-              mat = new PBRMaterial("shellMat", scene);
-              mat.useAlphaFromAlbedoTexture = true;
-              mat.transparencyMode = PBRMaterial.MATERIAL_ALPHABLEND;
-              mat.roughness = DEFAULT_LABEL_FINISH_MATERIAL.roughness;
-              mat.metallic = DEFAULT_LABEL_FINISH_MATERIAL.metalness;
-              mat.clearCoat.isEnabled = true;
-              mat.clearCoat.intensity = DEFAULT_LABEL_FINISH_MATERIAL.clearcoat;
-              mat.clearCoat.roughness =
-                DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness;
-              mat.backFaceCulling = false;
-              mat.zOffset = -1;
-              shellMatRef.current = mat;
-            }
-            if (!mat) return;
-            mat.albedoTexture = tex;
-            mat.albedoTexture.hasAlpha = true;
-            shell.material = mat;
-          }
+          mat.albedoTexture = tex;
+          mat.albedoTexture.hasAlpha = true;
+          mat.useAlphaFromAlbedoTexture = true;
         },
         [],
       );
@@ -1039,33 +1037,24 @@ export const BabylonViewer = memo(
           ctx.drawImage(canvas, 0, 0);
           tex.update(false);
 
-          let shell = capShellMeshRef.current;
-          if (!shell) {
-            shell = capMesh.clone("CapShell", capMesh.parent, true) as Mesh;
-            if (shell) {
-              shell.scaling = new Vector3(1.001, 1.001, 1.001);
-              shell.renderingGroupId = 1;
-              capShellMeshRef.current = shell;
-            }
+          // Apply cap directly to the cap's material instead of a shell clone
+          let mat = capMesh.material as PBRMaterial;
+          if (!mat || mat.name !== "customCapMat") {
+            const oldColor =
+              mat instanceof PBRMaterial
+                ? mat.albedoColor
+                : new Color3(1, 1, 1);
+            mat = new PBRMaterial("customCapMat", scene);
+            mat.albedoColor = oldColor;
+            mat.roughness = 0.4;
+            mat.metallic = 0;
+            mat.backFaceCulling = false;
+            capMesh.material = mat;
           }
 
-          if (shell) {
-            let mat = capShellMatRef.current;
-            if (safeDisposed(mat)) {
-              mat = new PBRMaterial("capShellMat", scene);
-              mat.useAlphaFromAlbedoTexture = true;
-              mat.transparencyMode = PBRMaterial.MATERIAL_ALPHABLEND;
-              mat.roughness = 0.4;
-              mat.metallic = 0;
-              mat.backFaceCulling = false;
-              mat.zOffset = -1;
-              capShellMatRef.current = mat;
-            }
-            if (!mat) return;
-            mat.albedoTexture = tex;
-            mat.albedoTexture.hasAlpha = true;
-            shell.material = mat;
-          }
+          mat.albedoTexture = tex;
+          mat.albedoTexture.hasAlpha = true;
+          mat.useAlphaFromAlbedoTexture = true;
         },
         [],
       );

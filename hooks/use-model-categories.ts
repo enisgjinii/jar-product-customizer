@@ -10,6 +10,20 @@ import {
   groupCategories,
 } from "@/lib/model-categories";
 
+function dedupeModelsByPath<T extends { path: string }>(models: T[]) {
+  const seen = new Set<string>();
+  const deduped: T[] = [];
+
+  for (const model of models) {
+    const key = model.path.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(model);
+  }
+
+  return deduped;
+}
+
 interface UseModelCategoriesOptions {
   modelUrl: string;
   setModelUrl: (url: string) => void;
@@ -29,6 +43,7 @@ export function useModelCategories({
   shopifyTitle,
   shopifyHandle,
 }: UseModelCategoriesOptions) {
+  const ALL_CATEGORIES_FILTER = "__all__";
   const [modelCategories, setModelCategories] = useState<ModelCategory[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [modelCategoryFilter, setModelCategoryFilter] = useState("13 DRAM GLB");
@@ -71,12 +86,17 @@ export function useModelCategories({
   );
 
   const displayModels = useMemo(() => {
+    let baseModels = allModelsWithCategory;
+
     // When searching, show results across ALL matching categories
-    if (searchQuery.trim()) return allModelsWithCategory;
-    // Otherwise, filter to the selected category
-    return allModelsWithCategory.filter(
-      (model) => model.categoryName === modelCategoryFilter,
-    );
+    if (!searchQuery.trim() && modelCategoryFilter !== ALL_CATEGORIES_FILTER) {
+      // Otherwise, filter to the selected category
+      baseModels = allModelsWithCategory.filter(
+        (model) => model.categoryName === modelCategoryFilter,
+      );
+    }
+
+    return dedupeModelsByPath(baseModels);
   }, [allModelsWithCategory, modelCategoryFilter, searchQuery]);
 
   const activeModelConfig = useMemo(
@@ -96,6 +116,7 @@ export function useModelCategories({
   useEffect(() => {
     if (
       availableCategoryFilters.length > 0 &&
+      modelCategoryFilter !== ALL_CATEGORIES_FILTER &&
       !availableCategoryFilters.includes(modelCategoryFilter)
     ) {
       const defaultCat =
@@ -126,6 +147,7 @@ export function useModelCategories({
   ]);
 
   return {
+    ALL_CATEGORIES_FILTER,
     modelCategories,
     setModelCategories,
     searchQuery,

@@ -7,6 +7,7 @@
  *  2. Scoring every model in models-data.json against those tokens.
  *  3. Returning the best match (or a fallback).
  */
+import { normalizeModelUrl } from "@/lib/constants";
 import modelsData from "@/lib/models-data.json";
 
 export type ModelCategory = {
@@ -370,7 +371,7 @@ export function matchShopifyProductToModel(
 
   const topCandidates = scored.slice(0, 5).map((c) => ({
     name: c.name,
-    path: c.path,
+    path: normalizeModelUrl(c.path) || c.path,
     score: c.score,
   }));
 
@@ -392,7 +393,7 @@ export function matchShopifyProductToModel(
   }
 
   return {
-    modelPath: best.path,
+    modelPath: normalizeModelUrl(best.path) || best.path,
     modelName: best.name,
     categoryName: best.category,
     score: best.score,

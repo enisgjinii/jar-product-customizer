@@ -170,10 +170,23 @@ export const MODEL_PRESETS: Record<
 // ─── Model URL Normalizer ───
 export const normalizeModelUrl = (url?: string) => {
   if (!url) return url;
-  const normalized = url.replace(
+  let normalized = url.replace(
     /\/DRAM(?:%20| )Download(?:%20| )Dec(?:%20| )27(?:%20| )2025\//g,
     "/models/",
   );
+
+  // Legacy catalog paths from archived folders. Convert to current public/models layout
+  // by keeping the leaf folder + filename (e.g. ".../sprial xl containers glb/<file>"
+  // -> "/models/sprial xl containers/<file>").
+  if (/\/Website 3D Models \(1\)\//i.test(normalized)) {
+    const parts = normalized.split("/").filter(Boolean);
+    const fileName = parts.at(-1);
+    const folderName = parts.at(-2);
+    if (fileName && folderName) {
+      normalized = `/models/${folderName.replace(/\s*glb$/i, "").trim()}/${fileName}`;
+    }
+  }
+
   return normalized.startsWith("/") ? normalized : `/${normalized}`;
 };
 

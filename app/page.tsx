@@ -1,5 +1,5 @@
-import SimpleModelViewer from "@/components/simple-model-viewer";
+import ProductCustomizer from "@/components/product-customizer";
 
 export default function Home() {
-  return <SimpleModelViewer />;
+  return <ProductCustomizer />;
 }
