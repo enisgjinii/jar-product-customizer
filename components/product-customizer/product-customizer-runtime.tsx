@@ -5007,7 +5007,7 @@ export default function ProductCustomizer() {
                       showWatermarkOverlay
                       placeholderTextColor={mainAutoTextColor}
                       watermarkUrl={mainWatermarkLogo}
-                      watermarkOpacity={0.25}
+                      watermarkOpacity={0.36}
                       stickerMaterial={
                         customization.labelFinish.stickerMaterial
                       }

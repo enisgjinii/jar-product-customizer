@@ -108,7 +108,7 @@ export const TextureEditor = forwardRef<
       uvBounds,
       targetSize,
       watermarkUrl = "/PackTHC Logo.webp",
-      watermarkOpacity = 0.09,
+      watermarkOpacity = 0.2,
       showWatermarkOverlay = false,
       placeholderTextColor,
       stickerMaterial,
@@ -1630,7 +1630,10 @@ export const TextureEditor = forwardRef<
                     stroke={placeholderTextColor ?? "#aaaaaa"}
                     strokeWidth={Math.max(2, Math.round(width * 0.001))}
                     lineCap="butt"
-                    opacity={0.15}
+                    opacity={Math.max(
+                      0.2,
+                      Math.min(0.42, watermarkOpacity * 1.05),
+                    )}
                   />
                 ))}
               </KonvaGroup>
@@ -1655,8 +1658,8 @@ export const TextureEditor = forwardRef<
                         rotation={0}
                         scaleX={pos.flipped ? -1 : 1}
                         opacity={Math.max(
-                          0.08,
-                          Math.min(0.4, watermarkOpacity),
+                          0.24,
+                          Math.min(0.7, watermarkOpacity * 1.8),
                         )}
                       />
                     );

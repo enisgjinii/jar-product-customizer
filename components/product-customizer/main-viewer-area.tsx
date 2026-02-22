@@ -342,6 +342,7 @@ export function ProductCustomizerMainViewerArea(props: any) {
           onTextureUpdate={handleTextureUpdate}
           uvOverlayUrl={undefined}
           showWatermarkOverlay={showWatermarkOverlay}
+          watermarkOpacity={0.36}
           placeholderTextColor={mainAutoTextColor}
           watermarkUrl={mainWatermarkLogo}
           uvBounds={uvBounds}
