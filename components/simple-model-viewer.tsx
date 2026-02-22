@@ -452,6 +452,11 @@ export default function SimpleModelViewer() {
   const visibleMeshesRef = useRef<Mesh[]>([]);
   const [editTab, setEditTab] = useState<"layers" | "material">("layers");
 
+  const getDesktopTargetOffsetX = (viewportWidth: number) => {
+    const t = Math.min(1, Math.max(0, (viewportWidth - 768) / (1440 - 768)));
+    return 0.15 + t * 0.3;
+  };
+
   // Auto-offset 3D camera target so model isn't hidden behind panels
   // Note: targetScreenOffset is in view-space units (same scale as world units, NOT pixels).
   // Model is normalized to ~2.4 units tall, so use small values (0.2-0.5).
@@ -465,13 +470,10 @@ export default function SimpleModelViewer() {
       camera.targetScreenOffset.x = 0;
       camera.targetScreenOffset.y = mobilePanelOpen ? 0.2 : 0;
     } else {
-      // On desktop, shift model right proportionally (more room → more shift)
-      // Panel+sidebar ≈ 340px; scale offset from 0.15 (768px) → 0.45 (1440px+)
-      const t = Math.min(1, Math.max(0, (w - 768) / (1440 - 768)));
-      camera.targetScreenOffset.x = activeSection ? 0.15 + t * 0.3 : 0;
+      camera.targetScreenOffset.x = getDesktopTargetOffsetX(w);
       camera.targetScreenOffset.y = 0;
     }
-  }, [mobilePanelOpen, activeSection]);
+  }, [mobilePanelOpen]);
 
   // Update offset on window resize
   useEffect(() => {
@@ -484,14 +486,13 @@ export default function SimpleModelViewer() {
         camera.targetScreenOffset.x = 0;
         camera.targetScreenOffset.y = mobilePanelOpen ? 0.2 : 0;
       } else {
-        const t = Math.min(1, Math.max(0, (w - 768) / (1440 - 768)));
-        camera.targetScreenOffset.x = activeSection ? 0.15 + t * 0.3 : 0;
+        camera.targetScreenOffset.x = getDesktopTargetOffsetX(w);
         camera.targetScreenOffset.y = 0;
       }
     };
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [mobilePanelOpen, activeSection]);
+  }, [mobilePanelOpen]);
   useEffect(() => {
     if (!selectedCategory) return;
     const alreadyValid = selectedCategory.models.some(
@@ -886,59 +887,6 @@ export default function SimpleModelViewer() {
     },
     [captureCameraPose, pushUndoPose],
   );
-
-  useEffect(() => {
-    if (activeSection !== "layout" || isLoading) return;
-
-    const camera = cameraRef.current;
-    if (!camera) return;
-
-    if (layoutTourRafRef.current !== null) {
-      window.cancelAnimationFrame(layoutTourRafRef.current);
-      layoutTourRafRef.current = null;
-    }
-
-    const startAlpha = camera.alpha;
-    const startBeta = camera.beta;
-    const startRadius = camera.radius;
-    const targetRadius = Math.max(
-      camera.lowerRadiusLimit ?? 0.8,
-      Math.min(camera.upperRadiusLimit ?? 100, framedRadiusRef.current * 1.08),
-    );
-
-    const duration = 1400;
-    const startTime = performance.now();
-
-    const animate = (now: number) => {
-      const progress = Math.min(1, (now - startTime) / duration);
-      const eased =
-        progress < 0.5
-          ? 2 * progress * progress
-          : 1 - Math.pow(-2 * progress + 2, 2) / 2;
-
-      camera.alpha = startAlpha + Math.PI * 1.35 * eased;
-      camera.beta =
-        startBeta +
-        (Math.PI / 3 - startBeta) * eased +
-        Math.sin(eased * Math.PI) * 0.1;
-      camera.radius = startRadius + (targetRadius - startRadius) * eased;
-
-      if (progress < 1) {
-        layoutTourRafRef.current = window.requestAnimationFrame(animate);
-      } else {
-        layoutTourRafRef.current = null;
-      }
-    };
-
-    layoutTourRafRef.current = window.requestAnimationFrame(animate);
-
-    return () => {
-      if (layoutTourRafRef.current !== null) {
-        window.cancelAnimationFrame(layoutTourRafRef.current);
-        layoutTourRafRef.current = null;
-      }
-    };
-  }, [activeSection, isLoading]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

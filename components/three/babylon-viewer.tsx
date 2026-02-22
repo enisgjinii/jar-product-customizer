@@ -56,6 +56,10 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import "@babylonjs/core/PostProcesses/postProcess";
+import "@babylonjs/core/PostProcesses/postProcessManagerSceneComponent";
+import "@babylonjs/core/Shaders/pass.fragment";
+import "@babylonjs/core/Shaders/postprocess.vertex";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 
