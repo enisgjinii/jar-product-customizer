@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "start": "next start",
-    "prepare": "husky",
+    "prepare": "node -e \"const fs=require('fs'); const cp=require('child_process'); const skip=Boolean(process.env.CI||process.env.VERCEL); let canWriteGit=false; try{fs.accessSync('.git/config', fs.constants.W_OK); canWriteGit=true;}catch{} if (!skip && fs.existsSync('.git') && canWriteGit) { const r=cp.spawnSync(process.platform==='win32'?'npx.cmd':'npx',['husky'],{stdio:'inherit'}); process.exit(r.status ?? 0); }\"",
     "security": "snyk test"
   },
   "dependencies": {
