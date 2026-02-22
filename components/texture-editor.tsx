@@ -475,17 +475,16 @@ export const TextureEditor = forwardRef<
         : height * 1.5;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      // Diamond cell size — same as cross-hatch grid
-      const cellW = Math.round(rangeW * 0.3);
-      const cellH = Math.round(rangeH * 0.3);
-      // Place logos at the CENTER of each diamond (offset by half cell from line intersections)
-      for (let row = 0; row * cellH + startY <= endY + cellH; row++) {
-        for (let col = 0; col * cellW + startX <= endX + cellW; col++) {
-          // Diamond centers are at (col*cellW + cellW/2, row*cellH + cellH/2)
+      // Denser Pacdora-like tiling: smaller cells + staggered rows.
+      const cellW = Math.max(48, Math.round(rangeW * 0.18));
+      const cellH = Math.max(34, Math.round(rangeH * 0.18));
+      for (let row = -1; row * cellH + startY <= endY + cellH; row++) {
+        const rowOffsetX = row % 2 === 0 ? 0 : cellW * 0.5;
+        for (let col = -1; col * cellW + startX <= endX + cellW; col++) {
           items.push({
-            x: startX + col * cellW + cellW / 2,
+            x: startX + col * cellW + rowOffsetX + cellW / 2,
             y: startY + row * cellH + cellH / 2,
-            flipped: false,
+            flipped: (row + col) % 2 !== 0,
           });
         }
       }
@@ -501,9 +500,9 @@ export const TextureEditor = forwardRef<
       const endY = uvBounds ? uvBounds.max[1] * height : height;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      // Square-proportioned diamonds like Pacdora
-      const cellW = Math.round(rangeW * 0.3);
-      const cellH = Math.round(rangeH * 0.3);
+      // Denser diamond grid like Pacdora
+      const cellW = Math.max(48, Math.round(rangeW * 0.18));
+      const cellH = Math.max(34, Math.round(rangeH * 0.18));
 
       // Diagonal lines going top-left to bottom-right ( \ )
       for (
@@ -1604,7 +1603,7 @@ export const TextureEditor = forwardRef<
                   ctx.lineTo(0, height);
                   ctx.closePath();
                   // Cut holes for each logo (counter-clockwise winding → excluded)
-                  const wmSize = Math.round(width * 0.08);
+                  const wmSize = Math.round(width * 0.055);
                   const ratio = watermarkImage
                     ? watermarkImage.height / watermarkImage.width
                     : 0.5;
@@ -1640,19 +1639,25 @@ export const TextureEditor = forwardRef<
               {watermarkImage && (
                 <KonvaGroup opacity={1}>
                   {watermarkItems.map((pos, idx) => {
-                    const wmSize = Math.round(width * 0.08);
+                    const wmSize = Math.round(width * 0.055);
                     const wmH =
                       wmSize * (watermarkImage.height / watermarkImage.width);
                     return (
                       <KonvaImage
                         key={`wm-${idx}`}
                         image={watermarkImage}
-                        x={pos.x - wmSize / 2}
+                        x={
+                          pos.flipped ? pos.x + wmSize / 2 : pos.x - wmSize / 2
+                        }
                         y={pos.y - wmH / 2}
                         width={wmSize}
                         height={wmH}
                         rotation={0}
-                        opacity={0.3}
+                        scaleX={pos.flipped ? -1 : 1}
+                        opacity={Math.max(
+                          0.08,
+                          Math.min(0.4, watermarkOpacity),
+                        )}
                       />
                     );
                   })}

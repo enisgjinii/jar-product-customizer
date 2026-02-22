@@ -49,6 +49,7 @@ import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import "@babylonjs/core/Materials/Textures/Loaders/envTextureLoader";
+import { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -318,9 +319,15 @@ export const BabylonViewer = memo(
         const p = propsRef.current;
 
         // --- Engine ---
-        const antialias =
-          p.viewerRole !== "pip" &&
+        const pipHighQualityMode =
+          p.viewerRole === "pip" &&
+          p.renderQuality === "full" &&
+          !p.lowPerformanceMode &&
           (p.deviceTier === "mid" || p.deviceTier === "high");
+        const antialias =
+          p.viewerRole === "pip"
+            ? pipHighQualityMode
+            : p.deviceTier === "mid" || p.deviceTier === "high";
         const engine = new Engine(canvas, antialias, {
           preserveDrawingBuffer: p.preserveDrawingBuffer ?? false,
           powerPreference:
@@ -339,7 +346,11 @@ export const BabylonViewer = memo(
         };
         const dprCap =
           p.viewerRole === "pip"
-            ? 0.85
+            ? pipHighQualityMode
+              ? p.deviceTier === "high"
+                ? 1.25
+                : 1.1
+              : 0.85
             : (maxDprByTier[p.deviceTier ?? "mid"] ?? 1.0);
         const baseDpr = Math.max(0.45, Math.min(p.dpr ?? 1, dprCap));
         const minAdaptiveDpr = Math.max(
@@ -351,7 +362,13 @@ export const BabylonViewer = memo(
           activeDpr = Math.max(minAdaptiveDpr, Math.min(nextDpr, baseDpr));
           engine.setHardwareScalingLevel(1 / Math.max(0.45, activeDpr));
         };
-        applyDpr(Math.max(minAdaptiveDpr, baseDpr * 0.74));
+        applyDpr(
+          Math.max(
+            minAdaptiveDpr,
+            baseDpr *
+              (p.viewerRole === "pip" && pipHighQualityMode ? 0.9 : 0.74),
+          ),
+        );
         engineRef.current = engine;
 
         if (p.viewerRole) canvas.dataset.viewerRole = p.viewerRole;
@@ -362,6 +379,14 @@ export const BabylonViewer = memo(
         scene.clearColor = new Color4(0, 0, 0, 0);
         scene.ambientColor = new Color3(0.2, 0.2, 0.2);
         scene.skipPointerMovePicking = true;
+        scene.imageProcessingConfiguration.isEnabled = true;
+        scene.imageProcessingConfiguration.applyByPostProcess = false;
+        scene.imageProcessingConfiguration.toneMappingEnabled =
+          p.viewerRole !== "pip" || p.renderQuality === "full";
+        scene.imageProcessingConfiguration.exposure =
+          p.viewerRole === "pip" ? 1.04 : 1.08;
+        scene.imageProcessingConfiguration.contrast =
+          p.viewerRole === "pip" ? 1.06 : 1.12;
         sceneRef.current = scene;
 
         // --- Camera ---
@@ -393,26 +418,43 @@ export const BabylonViewer = memo(
 
         // --- Lights ---
         const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0), scene);
-        hemi.intensity = 0.72;
-        hemi.groundColor = new Color3(0.83, 0.86, 0.89);
+        hemi.intensity = 0.62;
+        hemi.groundColor = new Color3(0.78, 0.82, 0.87);
+        hemi.diffuse = new Color3(0.98, 0.99, 1);
+        hemi.specular = new Color3(0.22, 0.22, 0.24);
 
         const dir = new DirectionalLight(
           "dir",
           new Vector3(-3.5, -5.2, -5),
           scene,
         );
-        dir.intensity = 0.9;
+        dir.intensity = 1.08;
         dir.position = new Vector3(3.5, 5.2, 5);
+        dir.diffuse = new Color3(1, 0.985, 0.96);
+        dir.specular = new Color3(1, 1, 1);
 
         // Shadows (high tier only)
         if (p.enableShadows && p.deviceTier !== "ultra-low") {
           const sg = new ShadowGenerator(
-            p.deviceTier === "high" ? 1024 : 256,
+            p.deviceTier === "high" ? 1536 : p.deviceTier === "mid" ? 512 : 256,
             dir,
           );
           sg.useBlurExponentialShadowMap = p.deviceTier === "high";
-          sg.blurKernel = 32;
+          sg.blurKernel = p.deviceTier === "high" ? 32 : 12;
+          sg.bias = 0.00015;
+          sg.normalBias = 0.02;
           shadowGenRef.current = sg;
+        }
+
+        // Rim / edge separation light
+        if (cachedDeviceProfile.maxLights >= 3) {
+          const rim = new DirectionalLight(
+            "rim",
+            new Vector3(2.6, -1.5, 4),
+            scene,
+          );
+          rim.intensity = p.viewerRole === "pip" ? 0.12 : 0.18;
+          rim.diffuse = new Color3(0.86, 0.93, 1);
         }
 
         // Fill light
@@ -422,12 +464,32 @@ export const BabylonViewer = memo(
             new Vector3(4, -2, 3),
             scene,
           );
-          fill.intensity = 0.24;
+          fill.intensity = 0.28;
           fill.diffuse = new Color3(0.81, 0.89, 1);
         }
 
-        // Keep lighting deterministic (no async env-map brightness jump)
-        scene.environmentIntensity = 0;
+        // Reflections/IBL for more realistic plastics and glossy labels.
+        // Uses a bundled local env map, so no network dependency.
+        if (p.deviceTier !== "ultra-low") {
+          try {
+            scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(
+              "/environments/environment.env",
+              scene,
+            );
+            scene.environmentIntensity =
+              p.viewerRole === "pip"
+                ? p.renderQuality === "full"
+                  ? 0.38
+                  : 0.28
+                : p.lowPerformanceMode
+                  ? 0.3
+                  : 0.46;
+          } catch {
+            scene.environmentIntensity = 0;
+          }
+        } else {
+          scene.environmentIntensity = 0;
+        }
 
         // Root node
         const rootNode = new TransformNode("modelRoot", scene);
@@ -643,8 +705,11 @@ export const BabylonViewer = memo(
               if (mat instanceof PBRMaterial) {
                 mat.alpha = 1;
                 mat.transparencyMode = PBRMaterial.MATERIAL_OPAQUE;
+                mat.backFaceCulling = false;
+                mat.twoSidedLighting = true;
               } else if (mat instanceof StandardMaterial) {
                 mat.alpha = 1;
+                mat.backFaceCulling = false;
               }
             }
 
@@ -653,7 +718,12 @@ export const BabylonViewer = memo(
             let counter = 1;
             let targetMesh: AbstractMesh | null = null;
             let capMeshFound: AbstractMesh | null = null;
-            let largestVol = 0;
+            const labelCandidates: Array<{
+              mesh: Mesh;
+              size: Vector3;
+              volume: number;
+              nameLower: string;
+            }> = [];
 
             for (const mesh of allMeshes) {
               if (!(mesh instanceof Mesh)) continue;
@@ -679,7 +749,7 @@ export const BabylonViewer = memo(
                 continue;
               }
 
-              // Target (label area) detection
+              // Collect label-target candidates and choose after scanning all meshes.
               const bi = mesh.getBoundingInfo();
               if (bi) {
                 const sz = bi.boundingBox.maximumWorld.subtract(
@@ -687,23 +757,12 @@ export const BabylonViewer = memo(
                 );
                 const vol = Math.abs(sz.x * sz.y * sz.z);
                 const nm = mesh.name?.toLowerCase() ?? "";
-
-                if (
-                  props.printAreaMeshName &&
-                  nm === props.printAreaMeshName.toLowerCase()
-                ) {
-                  targetMesh = mesh;
-                } else if (
-                  (nm === "plane001" ||
-                    nm.includes("plane") ||
-                    nm.includes("cylinder")) &&
-                  !targetMesh
-                ) {
-                  targetMesh = mesh;
-                } else if (vol > largestVol && !targetMesh) {
-                  largestVol = vol;
-                  targetMesh = mesh;
-                }
+                labelCandidates.push({
+                  mesh,
+                  size: sz,
+                  volume: vol,
+                  nameLower: nm,
+                });
               }
 
               // Shadows
@@ -713,6 +772,90 @@ export const BabylonViewer = memo(
               } else {
                 mesh.receiveShadows = false;
               }
+            }
+
+            if (!targetMesh && labelCandidates.length > 0) {
+              const explicitName = props.printAreaMeshName
+                ?.toLowerCase()
+                .trim();
+              if (explicitName) {
+                const explicitMatch = labelCandidates.find(
+                  (candidate) => candidate.nameLower === explicitName,
+                );
+                if (explicitMatch) targetMesh = explicitMatch.mesh;
+              }
+            }
+
+            if (!targetMesh && labelCandidates.length > 0) {
+              const maxVolume = Math.max(
+                ...labelCandidates.map((candidate) => candidate.volume || 0),
+              );
+              const maxHeight = Math.max(
+                ...labelCandidates.map((candidate) =>
+                  Math.abs(candidate.size.y),
+                ),
+                0.0001,
+              );
+
+              let bestCandidate: (typeof labelCandidates)[number] | null = null;
+              let bestScore = -Infinity;
+
+              for (const candidate of labelCandidates) {
+                const dims = [
+                  Math.abs(candidate.size.x),
+                  Math.abs(candidate.size.y),
+                  Math.abs(candidate.size.z),
+                ].sort((a, b) => a - b);
+                const minDim = dims[0] ?? 0;
+                const maxDim = dims[2] ?? 1;
+                const thinness = maxDim > 0 ? minDim / maxDim : 0;
+                const heightRatio = Math.abs(candidate.size.y) / maxHeight;
+                const volumeRatio =
+                  maxVolume > 0 ? candidate.volume / maxVolume : 0;
+                const n = candidate.nameLower;
+
+                let score = 0;
+                if (
+                  n.includes("label") ||
+                  n.includes("print") ||
+                  n.includes("decal") ||
+                  n.includes("target") ||
+                  n.includes("uv")
+                ) {
+                  score += 90;
+                }
+                if (n.includes("plane")) score += 70;
+                if (n.includes("cylinder")) score += 15;
+                if (
+                  n.includes("cap") ||
+                  n.includes("lid") ||
+                  n.includes("top")
+                ) {
+                  score -= 120;
+                }
+
+                // Label meshes are often comparatively thin.
+                if (thinness < 0.18) score += 26;
+                else if (thinness < 0.32) score += 14;
+
+                // Prefer band/label heights over full-body meshes.
+                if (heightRatio > 0.04 && heightRatio < 0.6) score += 26;
+                else if (heightRatio >= 0.6 && heightRatio < 0.8) score += 8;
+                else if (heightRatio >= 0.8) score -= 18;
+
+                // Avoid defaulting to the largest body mesh when there are options.
+                if (labelCandidates.length > 1) {
+                  if (volumeRatio < 0.8) score += 12;
+                  if (volumeRatio > 0.92) score -= 18;
+                }
+
+                if (score > bestScore) {
+                  bestScore = score;
+                  bestCandidate = candidate;
+                }
+              }
+
+              targetMesh = bestCandidate?.mesh ?? labelCandidates[0].mesh;
             }
 
             // --- Compute bounds & center ---
@@ -811,34 +954,32 @@ export const BabylonViewer = memo(
               camera.upperRadiusLimit = radius * 6;
             }
 
-            if (!RENDER_BASE_MODEL_ONLY) {
-              // --- Apply initial customization ---
-              applyCustomization(
-                allMeshes,
-                propsRef.current.customization,
-                propsRef.current.meshColorOverrides,
-                propsRef.current.globalMaterialOverride,
-              );
+            // --- Apply initial customization (also needed in base-model mode) ---
+            applyCustomization(
+              allMeshes,
+              propsRef.current.customization,
+              propsRef.current.meshColorOverrides,
+              propsRef.current.globalMaterialOverride,
+            );
 
-              // --- Apply initial textures ---
-              if (targetMesh && propsRef.current.textureCanvas) {
-                applyLabelTexture(
-                  targetMesh as Mesh,
-                  propsRef.current.textureCanvas,
-                  scene,
-                );
-              }
-              if (
-                capMeshFound &&
-                !props.disableCap &&
-                propsRef.current.capTextureCanvas
-              ) {
-                applyCapTexture(
-                  capMeshFound as Mesh,
-                  propsRef.current.capTextureCanvas,
-                  scene,
-                );
-              }
+            // --- Apply initial textures (works in base-model mode too) ---
+            if (targetMesh && propsRef.current.textureCanvas) {
+              applyLabelTexture(
+                targetMesh as Mesh,
+                propsRef.current.textureCanvas,
+                scene,
+              );
+            }
+            if (
+              capMeshFound &&
+              !props.disableCap &&
+              propsRef.current.capTextureCanvas
+            ) {
+              applyCapTexture(
+                capMeshFound as Mesh,
+                propsRef.current.capTextureCanvas,
+                scene,
+              );
             }
           })
           .catch((err) => {
@@ -894,7 +1035,6 @@ export const BabylonViewer = memo(
       );
 
       useEffect(() => {
-        if (RENDER_BASE_MODEL_ONLY) return;
         if (loadedMeshesRef.current.length === 0) return;
         applyCustomization(
           loadedMeshesRef.current,
@@ -962,17 +1102,6 @@ export const BabylonViewer = memo(
       );
 
       useEffect(() => {
-        if (RENDER_BASE_MODEL_ONLY) {
-          if (shellMeshRef.current && !shellMeshRef.current.isDisposed()) {
-            shellMeshRef.current.dispose(false, true);
-          }
-          shellMeshRef.current = null;
-          if (labelTextureRef.current) {
-            labelTextureRef.current.dispose();
-            labelTextureRef.current = null;
-          }
-          return;
-        }
         const scene = sceneRef.current;
         if (!scene || !props.textureCanvas) return;
         if (!canvasHasVisiblePixels(props.textureCanvas)) {
@@ -1060,20 +1189,6 @@ export const BabylonViewer = memo(
       );
 
       useEffect(() => {
-        if (RENDER_BASE_MODEL_ONLY) {
-          if (
-            capShellMeshRef.current &&
-            !capShellMeshRef.current.isDisposed()
-          ) {
-            capShellMeshRef.current.dispose(false, true);
-          }
-          capShellMeshRef.current = null;
-          if (capTextureRef.current) {
-            capTextureRef.current.dispose();
-            capTextureRef.current = null;
-          }
-          return;
-        }
         const scene = sceneRef.current;
         if (!scene || !props.capTextureCanvas || props.disableCap) return;
         if (!canvasHasVisiblePixels(props.capTextureCanvas)) {
