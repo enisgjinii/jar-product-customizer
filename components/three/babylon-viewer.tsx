@@ -168,6 +168,25 @@ function isCapMesh(name?: string): boolean {
   );
 }
 
+function isCapRotationMesh(name?: string): boolean {
+  if (!isCapMesh(name)) return false;
+  const n = name?.toLowerCase().trim() ?? "";
+  // Avoid rotating print planes / decal targets that may sit on top of the cap.
+  if (
+    n.includes("label") ||
+    n.includes("decal") ||
+    n.includes("print") ||
+    n.includes("sticker") ||
+    n.includes("logo") ||
+    n.includes("text") ||
+    n.includes("uv") ||
+    n.includes("plane")
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function getMeshColor(mesh: AbstractMesh): string | undefined {
   const mat = mesh.material;
   if (!mat) return undefined;
@@ -194,6 +213,64 @@ function canvasHasVisiblePixels(canvas: HTMLCanvasElement): boolean {
     if (data[index] > 4) return true;
   }
   return false;
+}
+
+function analyzeCanvasTexture(canvas: HTMLCanvasElement): {
+  signature: string;
+  hasVisible: boolean;
+} {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const { width, height } = canvas;
+  if (!ctx || width === 0 || height === 0) {
+    return { signature: "0x0:empty", hasVisible: false };
+  }
+
+  // Fast sparse sampling to avoid full texture scans on every edit frame.
+  const cols = Math.min(8, Math.max(3, Math.floor(width / 128) + 2));
+  const rows = Math.min(8, Math.max(3, Math.floor(height / 128) + 2));
+  let hash = 2166136261 >>> 0;
+  let sampledVisible = false;
+
+  const samplePoint = (x: number, y: number) => {
+    const px = Math.min(width - 1, Math.max(0, x));
+    const py = Math.min(height - 1, Math.max(0, y));
+    const data = ctx.getImageData(px, py, 1, 1).data;
+    hash ^= data[0] ?? 0;
+    hash = Math.imul(hash, 16777619);
+    hash ^= data[1] ?? 0;
+    hash = Math.imul(hash, 16777619);
+    hash ^= data[2] ?? 0;
+    hash = Math.imul(hash, 16777619);
+    hash ^= data[3] ?? 0;
+    hash = Math.imul(hash, 16777619);
+    if ((data[3] ?? 0) > 4) sampledVisible = true;
+  };
+
+  for (let row = 0; row < rows; row++) {
+    const y = Math.round((row / Math.max(1, rows - 1)) * (height - 1));
+    for (let col = 0; col < cols; col++) {
+      const x = Math.round((col / Math.max(1, cols - 1)) * (width - 1));
+      samplePoint(x, y);
+    }
+  }
+
+  samplePoint(Math.floor(width / 2), Math.floor(height / 2));
+  samplePoint(Math.floor(width * 0.25), Math.floor(height * 0.5));
+  samplePoint(Math.floor(width * 0.75), Math.floor(height * 0.5));
+
+  if (sampledVisible) {
+    return {
+      signature: `${width}x${height}:${(hash >>> 0).toString(16)}:1`,
+      hasVisible: true,
+    };
+  }
+
+  // Fallback to exact alpha scan only when sparse sampling looks empty.
+  // This preserves correctness for very small/thin artwork.
+  return {
+    signature: `${width}x${height}:${(hash >>> 0).toString(16)}:0`,
+    hasVisible: canvasHasVisiblePixels(canvas),
+  };
 }
 
 function colorSaturation(c: Color3): number {
@@ -272,6 +349,32 @@ function computeSceneBounds(meshes: AbstractMesh[]) {
   return { min, max, size: max.subtract(min), center: min.add(max).scale(0.5) };
 }
 
+const IGNORED_BABYLON_MEMO_PROPS = new Set<keyof BabylonViewerProps>([
+  "layers",
+  "selectedLayerId",
+  "onLayerUpdate",
+  "onLayerDelete",
+  "onLayerDuplicate",
+  "onLayerSelect",
+  "onLayerRotate",
+]);
+
+function areBabylonViewerPropsEqual(
+  prev: BabylonViewerProps,
+  next: BabylonViewerProps,
+) {
+  const keys = new Set([
+    ...(Object.keys(prev) as Array<keyof BabylonViewerProps>),
+    ...(Object.keys(next) as Array<keyof BabylonViewerProps>),
+  ]);
+
+  for (const key of keys) {
+    if (IGNORED_BABYLON_MEMO_PROPS.has(key)) continue;
+    if (prev[key] !== next[key]) return false;
+  }
+  return true;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
@@ -295,6 +398,8 @@ export const BabylonViewer = memo(
       const capShellMatRef = useRef<PBRMaterial | null>(null);
       const shadowGenRef = useRef<ShadowGenerator | null>(null);
       const canvasVisibleRef = useRef(true);
+      const lastLabelTextureSignatureRef = useRef<string | null>(null);
+      const lastCapTextureSignatureRef = useRef<string | null>(null);
 
       // Latest props — avoids re-creating closures
       const propsRef = useRef(props);
@@ -612,6 +717,8 @@ export const BabylonViewer = memo(
             capTextureRef.current.dispose();
             capTextureRef.current = null;
           }
+          lastLabelTextureSignatureRef.current = null;
+          lastCapTextureSignatureRef.current = null;
           if (shellMatRef.current) {
             shellMatRef.current.dispose();
             shellMatRef.current = null;
@@ -646,6 +753,8 @@ export const BabylonViewer = memo(
           capTextureRef.current.dispose();
           capTextureRef.current = null;
         }
+        lastLabelTextureSignatureRef.current = null;
+        lastCapTextureSignatureRef.current = null;
         if (shellMatRef.current) {
           shellMatRef.current.dispose();
           shellMatRef.current = null;
@@ -1053,13 +1162,26 @@ export const BabylonViewer = memo(
       /*  LABEL TEXTURE                                                */
       /* ============================================================ */
       const applyLabelTexture = useCallback(
-        (target: Mesh, canvas: HTMLCanvasElement, scene: Scene) => {
+        (
+          target: Mesh,
+          canvas: HTMLCanvasElement,
+          scene: Scene,
+          canvasSignature?: string,
+        ) => {
           let tex = labelTextureRef.current;
           const texSize = tex?.getSize();
           const sizeMismatch =
             !texSize ||
             texSize.width !== canvas.width ||
             texSize.height !== canvas.height;
+          if (
+            !sizeMismatch &&
+            canvasSignature &&
+            lastLabelTextureSignatureRef.current === canvasSignature
+          ) {
+            shellMeshRef.current = target;
+            return;
+          }
           if (!tex || sizeMismatch) {
             tex?.dispose();
             tex = new DynamicTexture(
@@ -1069,11 +1191,14 @@ export const BabylonViewer = memo(
               false,
             );
             labelTextureRef.current = tex;
+            lastLabelTextureSignatureRef.current = null;
           }
           const ctx = tex.getContext();
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(canvas, 0, 0);
           tex.update(false);
+          lastLabelTextureSignatureRef.current = canvasSignature ?? null;
+          shellMeshRef.current = target;
 
           // Create unique material for target mesh instead of a shell
           let mat = target.material as PBRMaterial;
@@ -1092,6 +1217,9 @@ export const BabylonViewer = memo(
               DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness;
             mat.backFaceCulling = false;
             target.material = mat;
+            shellMatRef.current = mat;
+          } else {
+            shellMatRef.current = mat;
           }
 
           mat.albedoTexture = tex;
@@ -1104,15 +1232,18 @@ export const BabylonViewer = memo(
       useEffect(() => {
         const scene = sceneRef.current;
         if (!scene || !props.textureCanvas) return;
-        if (!canvasHasVisiblePixels(props.textureCanvas)) {
-          if (shellMeshRef.current && !shellMeshRef.current.isDisposed()) {
-            shellMeshRef.current.dispose(false, true);
+        const analysis = analyzeCanvasTexture(props.textureCanvas);
+        if (!analysis.hasVisible) {
+          if (shellMatRef.current && !safeDisposed(shellMatRef.current)) {
+            shellMatRef.current.albedoTexture = null;
+            shellMatRef.current.useAlphaFromAlbedoTexture = false;
           }
           shellMeshRef.current = null;
           if (labelTextureRef.current) {
             labelTextureRef.current.dispose();
             labelTextureRef.current = null;
           }
+          lastLabelTextureSignatureRef.current = null;
           return;
         }
         // Find target mesh
@@ -1137,20 +1268,40 @@ export const BabylonViewer = memo(
           }
           if (!target) target = m;
         }
-        if (target) applyLabelTexture(target, props.textureCanvas, scene);
+        if (target) {
+          applyLabelTexture(
+            target,
+            props.textureCanvas,
+            scene,
+            analysis.signature,
+          );
+        }
       }, [props.textureCanvas, props.printAreaMeshName, applyLabelTexture]);
 
       /* ============================================================ */
       /*  CAP TEXTURE                                                  */
       /* ============================================================ */
       const applyCapTexture = useCallback(
-        (capMesh: Mesh, canvas: HTMLCanvasElement, scene: Scene) => {
+        (
+          capMesh: Mesh,
+          canvas: HTMLCanvasElement,
+          scene: Scene,
+          canvasSignature?: string,
+        ) => {
           let tex = capTextureRef.current;
           const texSize = tex?.getSize();
           const sizeMismatch =
             !texSize ||
             texSize.width !== canvas.width ||
             texSize.height !== canvas.height;
+          if (
+            !sizeMismatch &&
+            canvasSignature &&
+            lastCapTextureSignatureRef.current === canvasSignature
+          ) {
+            capShellMeshRef.current = capMesh;
+            return;
+          }
           if (!tex || sizeMismatch) {
             tex?.dispose();
             tex = new DynamicTexture(
@@ -1160,11 +1311,14 @@ export const BabylonViewer = memo(
               false,
             );
             capTextureRef.current = tex;
+            lastCapTextureSignatureRef.current = null;
           }
           const ctx = tex.getContext();
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(canvas, 0, 0);
           tex.update(false);
+          lastCapTextureSignatureRef.current = canvasSignature ?? null;
+          capShellMeshRef.current = capMesh;
 
           // Apply cap directly to the cap's material instead of a shell clone
           let mat = capMesh.material as PBRMaterial;
@@ -1179,6 +1333,9 @@ export const BabylonViewer = memo(
             mat.metallic = 0;
             mat.backFaceCulling = false;
             capMesh.material = mat;
+            capShellMatRef.current = mat;
+          } else {
+            capShellMatRef.current = mat;
           }
 
           mat.albedoTexture = tex;
@@ -1191,18 +1348,18 @@ export const BabylonViewer = memo(
       useEffect(() => {
         const scene = sceneRef.current;
         if (!scene || !props.capTextureCanvas || props.disableCap) return;
-        if (!canvasHasVisiblePixels(props.capTextureCanvas)) {
-          if (
-            capShellMeshRef.current &&
-            !capShellMeshRef.current.isDisposed()
-          ) {
-            capShellMeshRef.current.dispose(false, true);
+        const analysis = analyzeCanvasTexture(props.capTextureCanvas);
+        if (!analysis.hasVisible) {
+          if (capShellMatRef.current && !safeDisposed(capShellMatRef.current)) {
+            capShellMatRef.current.albedoTexture = null;
+            capShellMatRef.current.useAlphaFromAlbedoTexture = false;
           }
           capShellMeshRef.current = null;
           if (capTextureRef.current) {
             capTextureRef.current.dispose();
             capTextureRef.current = null;
           }
+          lastCapTextureSignatureRef.current = null;
           return;
         }
         let cap: Mesh | null = null;
@@ -1212,7 +1369,14 @@ export const BabylonViewer = memo(
             break;
           }
         }
-        if (cap) applyCapTexture(cap, props.capTextureCanvas, scene);
+        if (cap) {
+          applyCapTexture(
+            cap,
+            props.capTextureCanvas,
+            scene,
+            analysis.signature,
+          );
+        }
       }, [props.capTextureCanvas, props.disableCap, applyCapTexture]);
 
       /* ============================================================ */
@@ -1467,6 +1631,7 @@ export const BabylonViewer = memo(
       /*  MESH CLICK                                                   */
       /* ============================================================ */
       useEffect(() => {
+        if (props.viewerRole === "pip") return;
         const scene = sceneRef.current;
         if (!scene) return;
         const obs = scene.onPointerObservable.add((info) => {
@@ -1490,7 +1655,7 @@ export const BabylonViewer = memo(
       useEffect(() => {
         if (props.capRotationAngle === undefined) return;
         for (const m of loadedMeshesRef.current) {
-          if (m instanceof Mesh && isCapMesh(m.name)) {
+          if (m instanceof Mesh && isCapRotationMesh(m.name)) {
             m.rotation.y = (props.capRotationAngle * Math.PI) / 180;
             break;
           }
@@ -1548,4 +1713,5 @@ export const BabylonViewer = memo(
       );
     },
   ),
+  areBabylonViewerPropsEqual,
 );

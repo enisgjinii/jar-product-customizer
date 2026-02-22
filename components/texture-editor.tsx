@@ -62,10 +62,89 @@ interface TextureEditorProps {
   watermarkOpacity?: number;
   showWatermarkOverlay?: boolean;
   placeholderTextColor?: string;
+  surfaceColorHint?: string;
   stickerMaterial?: string;
   labelFinishes?: string[];
   extraFinishes?: string[];
   interactive?: boolean;
+}
+
+type RgbColor = { r: number; g: number; b: number };
+
+function parseCssColor(color?: string): RgbColor | null {
+  if (!color) return null;
+  const value = color.trim().toLowerCase();
+
+  if (value === "black") return { r: 0, g: 0, b: 0 };
+  if (value === "white") return { r: 255, g: 255, b: 255 };
+
+  if (value.startsWith("#")) {
+    const hex = value.slice(1);
+    if (hex.length === 3 || hex.length === 4) {
+      const [r, g, b] = hex.split("");
+      if (!r || !g || !b) return null;
+      return {
+        r: Number.parseInt(r + r, 16),
+        g: Number.parseInt(g + g, 16),
+        b: Number.parseInt(b + b, 16),
+      };
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      const r = Number.parseInt(hex.slice(0, 2), 16);
+      const g = Number.parseInt(hex.slice(2, 4), 16);
+      const b = Number.parseInt(hex.slice(4, 6), 16);
+      if ([r, g, b].some((v) => Number.isNaN(v))) return null;
+      return { r, g, b };
+    }
+    return null;
+  }
+
+  const rgbMatch = value.match(
+    /^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)/,
+  );
+  if (rgbMatch) {
+    const r = Number(rgbMatch[1]);
+    const g = Number(rgbMatch[2]);
+    const b = Number(rgbMatch[3]);
+    if ([r, g, b].some((v) => !Number.isFinite(v))) return null;
+    return {
+      r: Math.max(0, Math.min(255, r)),
+      g: Math.max(0, Math.min(255, g)),
+      b: Math.max(0, Math.min(255, b)),
+    };
+  }
+
+  return null;
+}
+
+function relativeLuminance({ r, g, b }: RgbColor) {
+  const toLinear = (channel: number) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const rl = toLinear(r);
+  const gl = toLinear(g);
+  const bl = toLinear(b);
+  return 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;
+}
+
+function isDarkColor(color?: string, threshold = 0.24) {
+  const rgb = parseCssColor(color);
+  if (!rgb) return false;
+  return relativeLuminance(rgb) <= threshold;
+}
+
+function isLightColor(color?: string, threshold = 0.68) {
+  const rgb = parseCssColor(color);
+  if (!rgb) return false;
+  return relativeLuminance(rgb) >= threshold;
+}
+
+function resolveWatermarkVariantUrl(baseUrl: string, useLight: boolean) {
+  if (!useLight) return baseUrl;
+  if (/dark/i.test(baseUrl)) return baseUrl.replace(/dark/gi, "WHITE");
+  if (/\.webp$/i.test(baseUrl)) return "/PackTHC Logo - WHITE.png";
+  return baseUrl;
 }
 
 const URLImage = ({ src, onLoadCallback, ...props }: any) => {
@@ -111,6 +190,7 @@ export const TextureEditor = forwardRef<
       watermarkOpacity = 0.2,
       showWatermarkOverlay = false,
       placeholderTextColor,
+      surfaceColorHint,
       stickerMaterial,
       labelFinishes = [],
       extraFinishes = [],
@@ -124,7 +204,37 @@ export const TextureEditor = forwardRef<
     const uvLayerRef = useRef<Konva.Layer>(null);
     const watermarkLayerRef = useRef<Konva.Layer>(null);
     const containerRef = useRef<HTMLDivElement>(null);
-    const [watermarkImage] = useImage(watermarkUrl, "anonymous");
+    const hasVisibleDarkTextLayer = React.useMemo(
+      () =>
+        layers.some((layer) => {
+          if (layer.type !== "text") return false;
+          if (layer.visible === false || (layer.opacity ?? 1) <= 0)
+            return false;
+          if (!layer.content.trim()) return false;
+          return isDarkColor(layer.color ?? "#000000");
+        }),
+      [layers],
+    );
+    const useLightWatermarkTheme = React.useMemo(() => {
+      // Apply auto-contrast guide colors only for the hidden non-interactive
+      // texture renderer used by the 3D model preview.
+      if (interactive) return false;
+      return (
+        isDarkColor(surfaceColorHint) ||
+        isLightColor(placeholderTextColor) ||
+        hasVisibleDarkTextLayer
+      );
+    }, [
+      interactive,
+      surfaceColorHint,
+      placeholderTextColor,
+      hasVisibleDarkTextLayer,
+    ]);
+    const resolvedWatermarkUrl = React.useMemo(
+      () => resolveWatermarkVariantUrl(watermarkUrl, useLightWatermarkTheme),
+      [watermarkUrl, useLightWatermarkTheme],
+    );
+    const [watermarkImage] = useImage(resolvedWatermarkUrl, "anonymous");
     const IMAGE_BASE_SIZE = width;
     const isBrowser = typeof document !== "undefined";
 
@@ -669,6 +779,11 @@ export const TextureEditor = forwardRef<
       uvBounds,
       targetSize,
       placeholderSizeText,
+      placeholderTextColor,
+      surfaceColorHint,
+      watermarkOpacity,
+      resolvedWatermarkUrl,
+      useLightWatermarkTheme,
       labelFinishes,
       extraFinishes,
       stickerMaterial,
@@ -778,6 +893,27 @@ export const TextureEditor = forwardRef<
     );
     const shouldRenderFinishOverlays =
       showEnhancedEffects && visibleLayers.length <= 18;
+    const guideLineColor = useLightWatermarkTheme ? "#f8fafc" : "#8f98a3";
+    const guideLineOpacity = useLightWatermarkTheme
+      ? Math.max(0.48, Math.min(0.82, watermarkOpacity * 1.95))
+      : Math.max(0.34, Math.min(0.68, watermarkOpacity * 1.6));
+    const guideLogoOpacity = useLightWatermarkTheme
+      ? Math.max(0.36, Math.min(0.85, watermarkOpacity * 2.2))
+      : Math.max(0.24, Math.min(0.7, watermarkOpacity * 1.8));
+    const placeholderGuideColor = useLightWatermarkTheme
+      ? "#ffffff"
+      : (placeholderTextColor ?? "#000000");
+    const placeholderMainOpacity = useLightWatermarkTheme ? 0.58 : 0.42;
+    const placeholderSubOpacity = useLightWatermarkTheme ? 0.48 : 0.34;
+    const placeholderStrokeColor = useLightWatermarkTheme
+      ? "rgba(15,23,42,0.72)"
+      : "rgba(255,255,255,0.6)";
+    const placeholderSubStrokeColor = useLightWatermarkTheme
+      ? "rgba(15,23,42,0.62)"
+      : "rgba(255,255,255,0.5)";
+    const placeholderShadowColor = useLightWatermarkTheme
+      ? "rgba(0,0,0,0.55)"
+      : "rgba(255,255,255,0.4)";
     const layerViewportProps = {
       x: viewportOffsetX,
       y: viewportOffsetY,
@@ -1657,13 +1793,10 @@ export const TextureEditor = forwardRef<
                     <KonvaLine
                       key={`xh-${idx}`}
                       points={line.points}
-                      stroke="#8f98a3"
+                      stroke={guideLineColor}
                       strokeWidth={Math.max(2.5, Math.round(width * 0.0016))}
                       lineCap="butt"
-                      opacity={Math.max(
-                        0.34,
-                        Math.min(0.68, watermarkOpacity * 1.6),
-                      )}
+                      opacity={guideLineOpacity}
                     />
                   ))}
                 </KonvaGroup>
@@ -1689,10 +1822,7 @@ export const TextureEditor = forwardRef<
                           height={wmH}
                           rotation={0}
                           scaleX={pos.flipped ? -1 : 1}
-                          opacity={Math.max(
-                            0.24,
-                            Math.min(0.7, watermarkOpacity * 1.8),
-                          )}
+                          opacity={guideLogoOpacity}
                         />
                       );
                     })}
@@ -1711,14 +1841,14 @@ export const TextureEditor = forwardRef<
                     fontSize={textLayout.fontSizeMain}
                     fontStyle="bold"
                     align="center"
-                    fill={placeholderTextColor ?? "#000000"}
-                    opacity={0.42}
-                    stroke="rgba(255,255,255,0.6)"
+                    fill={placeholderGuideColor}
+                    opacity={placeholderMainOpacity}
+                    stroke={placeholderStrokeColor}
                     strokeWidth={Math.max(
                       1,
                       Math.round(textLayout.fontSizeMain * 0.03),
                     )}
-                    shadowColor="rgba(255,255,255,0.4)"
+                    shadowColor={placeholderShadowColor}
                     shadowBlur={Math.max(
                       6,
                       Math.round(textLayout.fontSizeMain * 0.12),
@@ -1734,9 +1864,9 @@ export const TextureEditor = forwardRef<
                     fontSize={textLayout.fontSizeSub}
                     fontStyle="bold"
                     align="center"
-                    fill={placeholderTextColor ?? "#000000"}
-                    opacity={0.34}
-                    stroke="rgba(255,255,255,0.5)"
+                    fill={placeholderGuideColor}
+                    opacity={placeholderSubOpacity}
+                    stroke={placeholderSubStrokeColor}
                     strokeWidth={Math.max(
                       1,
                       Math.round(textLayout.fontSizeSub * 0.035),

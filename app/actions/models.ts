@@ -48,6 +48,15 @@ function normalizeFolderKey(value: string) {
   return normalizeText(value).replace(/\s+/g, " ").trim();
 }
 
+function formatCategoryDisplayName(folderName: string) {
+  const cleaned = folderName.replace(/\s*glb$/i, "").trim();
+  return cleaned || "Uncategorized";
+}
+
+function formatModelName(fileName: string) {
+  return fileName.replace(/\.glb$/i, "").trim();
+}
+
 function extractLegacyFileName(modelPath: string) {
   const parts = modelPath.split("/").filter(Boolean);
   return parts.at(-1) ?? modelPath;
@@ -207,6 +216,7 @@ export async function getModels(): Promise<ModelCategory[]> {
   let dropped = 0;
   let repaired = 0;
   let deduped = 0;
+  let appendedUnlisted = 0;
 
   const normalizedCatalog = (modelsData as ModelCategory[])
     .map((category) => {
@@ -261,12 +271,69 @@ export async function getModels(): Promise<ModelCategory[]> {
     })
     .filter((category) => category.models.length > 0);
 
+  if (canVerifyAgainstFilesystem) {
+    const knownModelPaths = new Set<string>();
+    for (const category of normalizedCatalog) {
+      for (const model of category.models) {
+        knownModelPaths.add(model.path.toLowerCase());
+      }
+    }
+
+    const categoriesByFolderKey = new Map<string, ModelCategory>();
+    for (const category of normalizedCatalog) {
+      categoriesByFolderKey.set(normalizeFolderKey(category.name), category);
+      categoriesByFolderKey.set(
+        normalizeFolderKey(category.displayName),
+        category,
+      );
+    }
+
+    for (const record of index.all) {
+      const pathKey = record.urlPath.toLowerCase();
+      if (knownModelPaths.has(pathKey)) continue;
+
+      const fallbackCategoryName =
+        record.folderName?.trim() || "Uncategorized Models";
+      const folderKey = normalizeFolderKey(fallbackCategoryName);
+      let category = categoriesByFolderKey.get(folderKey);
+
+      if (!category) {
+        category = {
+          name: fallbackCategoryName,
+          displayName: formatCategoryDisplayName(fallbackCategoryName),
+          models: [],
+        };
+        normalizedCatalog.push(category);
+        categoriesByFolderKey.set(folderKey, category);
+        categoriesByFolderKey.set(
+          normalizeFolderKey(category.displayName),
+          category,
+        );
+      }
+
+      category.models.push({
+        name: formatModelName(record.fileName),
+        path: record.urlPath,
+      });
+      knownModelPaths.add(pathKey);
+      appendedUnlisted++;
+    }
+
+    for (const category of normalizedCatalog) {
+      category.models.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    normalizedCatalog.sort((a, b) =>
+      (a.displayName || a.name).localeCompare(b.displayName || b.name),
+    );
+  }
+
   console.log("[models] Catalog normalized", {
     categories: normalizedCatalog.length,
     totalModels: normalizedCatalog.reduce((sum, c) => sum + c.models.length, 0),
     repaired,
     dropped,
     deduped,
+    appendedUnlisted,
     filesystemVerified: canVerifyAgainstFilesystem,
   });
 

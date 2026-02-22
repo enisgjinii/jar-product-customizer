@@ -147,6 +147,8 @@ const MAX_LAYER_IMAGE_DIMENSION = 2048;
 const MAX_CAP_IMAGE_DIMENSION = 1024;
 const MAX_SAVED_AI_IMAGES = 12;
 const MAX_SAVED_AI_IMAGE_DATA_URL_LENGTH = 1_800_000;
+const EMPTY_DESIGN_LAYERS: DesignLayer[] = [];
+const NOOP = () => {};
 
 export default function ProductCustomizer() {
   const searchParams = useSearchParams();
@@ -554,8 +556,8 @@ export default function ProductCustomizer() {
 
   const [customization, setCustomization] = useState<CustomizationState>({
     color: "#d1d5db",
-    material: "matte",
-    roughness: 1.0,
+    material: "standard",
+    roughness: 0.5,
     metalness: 0.0,
     useGradient: false,
     gradient: {
@@ -1237,6 +1239,8 @@ export default function ProductCustomizer() {
     Record<string, string | undefined>
   >({});
   const autoSaveTimeoutRef = useRef<number | null>(null);
+  const pendingTextureCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textureUpdateRafRef = useRef<number | null>(null);
 
   // Auto-Save Effect
   useEffect(() => {
@@ -2092,24 +2096,11 @@ export default function ProductCustomizer() {
       const uvH = uvBounds
         ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
         : TEXTURE_SIZE;
-      // Always center at canvas center
-      const centerX = defaultLayerCenter.x;
-      const centerY = defaultLayerCenter.y;
-      const initialScale = Math.max(0.5, Math.min(4, defaultImageScale));
-      const newLayer: DesignLayer = {
-        id,
-        type: "image",
-        content: url,
-        x: centerX,
-        y: centerY,
-        scale: initialScale,
-        rotation: 0,
-        imageAspect: 1,
-      };
-      setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
-      setSelectedLayerId(id);
+      // Open the dieline editor immediately, but only add the image layer
+      // after its real dimensions are known (prevents aspect-jump/downward shift).
       setStepIndex(0);
       setIsDielineEditorOpen(true);
+      setSelectedLayerId(id);
 
       const img = new Image();
       img.onload = () => {
@@ -2124,20 +2115,29 @@ export default function ProductCustomizer() {
           0.3,
           Math.min(3, Math.min(fitScaleW, fitScaleH)),
         );
-        setLayers((prev) =>
-          prev.map((layer) =>
-            layer.id === id
-              ? clampLayerPosition({
-                  ...layer,
-                  imageAspect: aspect,
-                  scale,
-                  // Keep the layer centered in the UV area after scaling
-                  x: defaultLayerCenter.x,
-                  y: defaultLayerCenter.y,
-                })
-              : layer,
-          ),
-        );
+        const newLayer: DesignLayer = clampLayerPosition({
+          id,
+          type: "image",
+          content: url,
+          x: defaultLayerCenter.x,
+          y: defaultLayerCenter.y,
+          scale,
+          rotation: 0,
+          imageAspect: aspect,
+          visible: true,
+        });
+
+        setLayers((prev) => {
+          const existingIndex = prev.findIndex((layer) => layer.id === id);
+          if (existingIndex === -1) return [...prev, newLayer];
+          const next = [...prev];
+          next[existingIndex] = { ...next[existingIndex], ...newLayer };
+          return next;
+        });
+      };
+      img.onerror = () => {
+        toast.error("Could not load that image.");
+        setSelectedLayerId((prev) => (prev === id ? null : prev));
       };
       img.src = url;
     },
@@ -2191,8 +2191,16 @@ export default function ProductCustomizer() {
             ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE
             : TEXTURE_SIZE / 2;
 
-          const coverScale =
-            Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02;
+          let baseW = IMAGE_BASE_SIZE;
+          let baseH = IMAGE_BASE_SIZE;
+          if (layer.type === "image") {
+            const aspect = layer.imageAspect ?? 1;
+            baseW = aspect >= 1 ? IMAGE_BASE_SIZE : IMAGE_BASE_SIZE * aspect;
+            baseH = aspect >= 1 ? IMAGE_BASE_SIZE / aspect : IMAGE_BASE_SIZE;
+          }
+
+          // Cover the dieline area while preserving aspect ratio (no stretching).
+          const coverScale = Math.max(uvW / baseW, uvH / baseH) * 1.02;
           const scale = Math.max(0.5, Math.min(4, coverScale));
 
           return clampLayerPosition({
@@ -2324,7 +2332,34 @@ export default function ProductCustomizer() {
   }, [currentStep.id, hasCap, isDielineEditorOpen, layerPlacementMode]);
 
   const handleTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
-    setTextureCanvas(canvas);
+    pendingTextureCanvasRef.current = canvas;
+
+    if (typeof window === "undefined") {
+      setTextureCanvas(canvas);
+      return;
+    }
+
+    if (textureUpdateRafRef.current !== null) return;
+
+    textureUpdateRafRef.current = window.requestAnimationFrame(() => {
+      textureUpdateRafRef.current = null;
+      const nextCanvas = pendingTextureCanvasRef.current;
+      if (nextCanvas) {
+        setTextureCanvas(nextCanvas);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (
+        typeof window !== "undefined" &&
+        textureUpdateRafRef.current !== null
+      ) {
+        window.cancelAnimationFrame(textureUpdateRafRef.current);
+      }
+      textureUpdateRafRef.current = null;
+    };
   }, []);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2764,6 +2799,11 @@ export default function ProductCustomizer() {
     [editorTextureHeight, dielineCanvasScale],
   );
 
+  const dielineEditorTargetSize = useMemo(() => {
+    const size = targetDims?.size ?? modelDims;
+    return size ? { x: size.x, y: size.y, z: size.z } : null;
+  }, [modelDims, targetDims]);
+
   const uploadEditorLayers = useMemo(
     () =>
       layers.map((layer) => ({
@@ -2796,7 +2836,30 @@ export default function ProductCustomizer() {
     () => layers.filter((layer) => layer.type === "text"),
     [layers],
   );
-  const dielinePreviewCanUseHd = deviceTier === "mid" || deviceTier === "high";
+  const hasPlacedDesignContent = useMemo(() => {
+    const hasVisibleLayer = (layer: DesignLayer) => {
+      if (layer.visible === false || (layer.opacity ?? 1) <= 0) return false;
+      if (layer.type === "text") return layer.content.trim().length > 0;
+      if (layer.type === "image") return Boolean(layer.content);
+      return false;
+    };
+    return layers.some(hasVisibleLayer) || capLayers.some(hasVisibleLayer);
+  }, [layers, capLayers]);
+
+  useEffect(() => {
+    if (!isUploadDielineMode || !hasPlacedDesignContent) return;
+    if (!showDielinePreview3D) {
+      setShowDielinePreview3D(true);
+    }
+  }, [isUploadDielineMode, hasPlacedDesignContent, showDielinePreview3D]);
+
+  useEffect(() => {
+    if (!isMobileViewport || !dielinePreviewAutoRotate) return;
+    setDielinePreviewAutoRotate(false);
+  }, [isMobileViewport, dielinePreviewAutoRotate]);
+
+  const dielinePreviewCanUseHd =
+    !isMobileViewport && (deviceTier === "mid" || deviceTier === "high");
   const dielinePreviewUseHd =
     showDielinePreview3D &&
     dielinePreviewHdMode &&
@@ -3265,7 +3328,7 @@ export default function ProductCustomizer() {
     <div
       className={
         layout === "overlay"
-          ? "absolute top-2 right-2 left-2 z-40 flex max-h-[52vh] flex-col gap-2 overflow-y-auto"
+          ? "absolute top-2 right-2 z-40 flex max-h-[calc(100%-5.5rem)] w-[min(92vw,360px)] flex-col gap-2 overflow-y-auto"
           : "z-20 hidden w-[min(320px,30vw)] max-w-[340px] shrink-0 flex-col gap-2 overflow-y-auto lg:flex"
       }
     >
@@ -3326,10 +3389,21 @@ export default function ProductCustomizer() {
             </button>
             <button
               type="button"
-              onClick={() => setShowDielinePreview3D((prev) => !prev)}
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50"
+              onClick={() => {
+                if (hasPlacedDesignContent) {
+                  setShowDielinePreview3D(true);
+                  return;
+                }
+                setShowDielinePreview3D((prev) => !prev);
+              }}
+              disabled={hasPlacedDesignContent}
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
               title={
-                showDielinePreview3D ? "Hide 3D preview" : "Show 3D preview"
+                hasPlacedDesignContent
+                  ? "3D preview stays visible while reviewing placed designs"
+                  : showDielinePreview3D
+                    ? "Hide 3D preview"
+                    : "Show 3D preview"
               }
             >
               {showDielinePreview3D ? (
@@ -3363,22 +3437,22 @@ export default function ProductCustomizer() {
                   customization={customization}
                   textureCanvas={textureCanvas}
                   capTextureCanvas={capTextureCanvas}
-                  onCapPresenceChange={() => {}}
-                  onCapTargetFound={() => {}}
-                  onTargetFound={() => {}}
+                  onCapPresenceChange={NOOP}
+                  onCapTargetFound={NOOP}
+                  onTargetFound={NOOP}
                   requestUvOverlay={false}
                   meshColorOverrides={meshColorOverrides}
-                  onMeshSelect={() => {}}
-                  onMeshesReady={() => {}}
+                  onMeshSelect={NOOP}
+                  onMeshesReady={NOOP}
                   currentCategory={currentCategory}
                   autoRotate={dielinePreviewAutoRotate}
-                  layers={layers}
+                  layers={EMPTY_DESIGN_LAYERS}
                   selectedLayerId={null}
-                  onLayerUpdate={() => {}}
-                  onLayerDelete={() => {}}
-                  onLayerDuplicate={() => {}}
-                  onLayerSelect={() => {}}
-                  onLayerRotate={() => {}}
+                  onLayerUpdate={NOOP}
+                  onLayerDelete={NOOP}
+                  onLayerDuplicate={NOOP}
+                  onLayerSelect={NOOP}
+                  onLayerRotate={NOOP}
                   globalMaterialOverride={isGlobalMaterialOverrideActive}
                   activeTool="select"
                   activeAnimation="none"
@@ -4998,12 +5072,7 @@ export default function ProductCustomizer() {
                       onTextureUpdate={handleTextureUpdate}
                       uvOverlayUrl={uvOverlayUrl || undefined}
                       uvBounds={uvBounds}
-                      targetSize={(() => {
-                        const size = targetDims?.size ?? modelDims;
-                        return size
-                          ? { x: size.x, y: size.y, z: size.z }
-                          : null;
-                      })()}
+                      targetSize={dielineEditorTargetSize}
                       showWatermarkOverlay
                       placeholderTextColor={mainAutoTextColor}
                       watermarkUrl={mainWatermarkLogo}
