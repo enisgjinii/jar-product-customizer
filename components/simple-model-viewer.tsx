@@ -535,6 +535,7 @@ export default function SimpleModelViewer() {
   const [debugVisible, setDebugVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [engineReady, setEngineReady] = useState(false);
   const [perfStats, setPerfStats] = useState<PerfStats>({
     uiFps: 0,
     engineFps: 0,
@@ -1012,6 +1013,7 @@ export default function SimpleModelViewer() {
       scene.clearColor = new Color4(0.97, 0.98, 0.99, 1);
     }
     scene.skipPointerMovePicking = true;
+    scene.imageProcessingConfiguration.isEnabled = false;
     scene.imageProcessingConfiguration.applyByPostProcess = false;
     scene.imageProcessingConfiguration.toneMappingEnabled = false;
     scene.imageProcessingConfiguration.exposure = 1;
@@ -1076,6 +1078,7 @@ export default function SimpleModelViewer() {
 
     const root = new TransformNode("model-root", scene);
     rootRef.current = root;
+    setEngineReady(true);
 
     const targetFpsByTier: Record<typeof deviceTier, number> = {
       "ultra-low": 24,
@@ -1199,8 +1202,9 @@ export default function SimpleModelViewer() {
       cameraRef.current = null;
       sceneRef.current = null;
       engineRef.current = null;
+      setEngineReady(false);
     };
-  }, [deviceTier, qualityMode]);
+  }, [deviceTier, qualityMode, isComponentMounted]);
 
   useEffect(() => {
     const camera = cameraRef.current;
@@ -1527,7 +1531,7 @@ export default function SimpleModelViewer() {
         if (loadToken !== modelLoadTokenRef.current) return;
         setIsLoading(false);
       });
-  }, [clearSceneModel, deviceTier, qualityMode, selectedModel]);
+  }, [clearSceneModel, deviceTier, qualityMode, selectedModel, engineReady]);
 
   const deviceInfo = useMemo(() => {
     const nav = (
