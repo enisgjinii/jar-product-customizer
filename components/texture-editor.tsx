@@ -505,7 +505,19 @@ export const TextureEditor = forwardRef<
       };
     }, [width, height, uvBounds]);
 
+    const renderFor3DTexture = !interactive;
+
     const placeholderSizeText = React.useMemo(() => {
+      // Prefer UV-derived pixel size whenever available so the visible dieline
+      // editor and hidden 3D texture renderer show the same placeholder dims.
+      if (uvBounds) {
+        const uvW = Math.max(0, uvBounds.max[0] - uvBounds.min[0]);
+        const uvH = Math.max(0, uvBounds.max[1] - uvBounds.min[1]);
+        const areaW = Math.round(uvW * width);
+        const areaH = Math.round(uvH * height);
+        if (areaW > 0 && areaH > 0) return `${areaW} x ${areaH} px`;
+      }
+
       const computeFromTargetSize = () => {
         if (!targetSize) return null;
         const padRatio = 0.06;
@@ -535,16 +547,22 @@ export const TextureEditor = forwardRef<
       const fromTarget = computeFromTargetSize();
       if (fromTarget) return `${fromTarget.w} x ${fromTarget.h} px`;
 
-      if (uvBounds) {
-        const uvW = Math.max(0, uvBounds.max[0] - uvBounds.min[0]);
-        const uvH = Math.max(0, uvBounds.max[1] - uvBounds.min[1]);
-        const areaW = Math.round(uvW * width);
-        const areaH = Math.round(uvH * height);
-        if (areaW > 0 && areaH > 0) return `${areaW} x ${areaH} px`;
-      }
-
       return `${width} x ${height} px`;
     }, [uvBounds, targetSize, width, height]);
+
+    const placeholderLayout = React.useMemo(() => {
+      if (!renderFor3DTexture) return textLayout;
+      // In the 3D preview the label wraps around the cylinder, so we constrain
+      // the placeholder text to a narrower front-facing area to avoid clipped
+      // "Upload your images" text while keeping the UV guides visible.
+      const safeWidth = Math.min(textLayout.width * 0.58, width * 0.66);
+      return {
+        ...textLayout,
+        width: Math.max(180, Math.round(safeWidth)),
+        fontSizeMain: Math.max(18, Math.round(textLayout.fontSizeMain * 0.72)),
+        fontSizeSub: Math.max(10, Math.round(textLayout.fontSizeSub * 0.78)),
+      };
+    }, [renderFor3DTexture, textLayout, width]);
 
     useEffect(() => {
       if (process.env.NEXT_PUBLIC_DEBUG_UV !== "true") return;
@@ -555,10 +573,6 @@ export const TextureEditor = forwardRef<
         canvas: { width, height },
       });
     }, [placeholderSizeText, uvBounds, targetSize, width, height]);
-
-    useEffect(() => {
-      return;
-    }, [uvBounds, width, height, placeholderSizeText, targetSize]);
 
     const getImageBaseSize = useCallback(
       (layer: DesignLayer) => {
@@ -589,9 +603,17 @@ export const TextureEditor = forwardRef<
         : height * 1.5;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      // Denser Pacdora-like tiling: smaller cells + staggered rows.
-      const cellW = Math.max(48, Math.round(rangeW * 0.18));
-      const cellH = Math.max(34, Math.round(rangeH * 0.18));
+      // Hidden 3D texture uses larger/fewer marks so they survive filtering
+      // on curved meshes while also reducing draw cost.
+      const density = renderFor3DTexture ? 0.26 : 0.18;
+      const cellW = Math.max(
+        renderFor3DTexture ? 72 : 48,
+        Math.round(rangeW * density),
+      );
+      const cellH = Math.max(
+        renderFor3DTexture ? 48 : 34,
+        Math.round(rangeH * density),
+      );
       for (let row = -1; row * cellH + startY <= endY + cellH; row++) {
         const rowOffsetX = row % 2 === 0 ? 0 : cellW * 0.5;
         for (let col = -1; col * cellW + startX <= endX + cellW; col++) {
@@ -603,7 +625,7 @@ export const TextureEditor = forwardRef<
         }
       }
       return items;
-    }, [width, height, uvBounds]);
+    }, [width, height, uvBounds, renderFor3DTexture]);
 
     // Diamond cross-hatch lines (Pacdora style)
     const crossHatchLines = React.useMemo(() => {
@@ -614,9 +636,17 @@ export const TextureEditor = forwardRef<
       const endY = uvBounds ? uvBounds.max[1] * height : height;
       const rangeW = endX - startX;
       const rangeH = endY - startY;
-      // Denser diamond grid like Pacdora
-      const cellW = Math.max(48, Math.round(rangeW * 0.18));
-      const cellH = Math.max(34, Math.round(rangeH * 0.18));
+      // Hidden 3D texture uses a larger grid so lines remain visible after
+      // texture filtering and perspective distortion on the model.
+      const density = renderFor3DTexture ? 0.24 : 0.18;
+      const cellW = Math.max(
+        renderFor3DTexture ? 72 : 48,
+        Math.round(rangeW * density),
+      );
+      const cellH = Math.max(
+        renderFor3DTexture ? 48 : 34,
+        Math.round(rangeH * density),
+      );
 
       // Diagonal lines going top-left to bottom-right ( \ )
       for (
@@ -643,7 +673,7 @@ export const TextureEditor = forwardRef<
         });
       }
       return lines;
-    }, [width, height, uvBounds]);
+    }, [width, height, uvBounds, renderFor3DTexture]);
 
     // Counter to trigger canvas re-export when images finish loading
     const [imageLoadCounter, setImageLoadCounter] = useState(0);
@@ -681,6 +711,14 @@ export const TextureEditor = forwardRef<
     // Use a ref for the callback to prevent infinite loops if the function identity changes
     const onUpdateRef = useRef(onTextureUpdate);
     onUpdateRef.current = onTextureUpdate;
+    const labelFinishesKey = React.useMemo(
+      () => labelFinishes.join("|"),
+      [labelFinishes],
+    );
+    const extraFinishesKey = React.useMemo(
+      () => extraFinishes.join("|"),
+      [extraFinishes],
+    );
 
     const exportRafRef = useRef<number | null>(null);
     const exportTimeoutRef = useRef<number | null>(null);
@@ -789,8 +827,8 @@ export const TextureEditor = forwardRef<
       watermarkOpacity,
       resolvedWatermarkUrl,
       useLightWatermarkTheme,
-      labelFinishes,
-      extraFinishes,
+      labelFinishesKey,
+      extraFinishesKey,
       stickerMaterial,
       scheduleTextureExport,
     ]);
@@ -886,40 +924,51 @@ export const TextureEditor = forwardRef<
       () => layers.filter((layer) => layer.visible !== false),
       [layers],
     );
-    const hasVisibleDesignContent = React.useMemo(
-      () =>
-        visibleLayers.some((layer) => {
-          if ((layer.opacity ?? 1) <= 0) return false;
-          if (layer.type === "text") return layer.content.trim().length > 0;
-          if (layer.type === "image") return Boolean(layer.content);
-          return false;
-        }),
-      [visibleLayers],
-    );
     const shouldRenderFinishOverlays =
       showEnhancedEffects && visibleLayers.length <= 18;
-    const guideLineColor = useLightWatermarkTheme ? "#f8fafc" : "#8f98a3";
+    const guideLineColor = renderFor3DTexture
+      ? useLightWatermarkTheme
+        ? "#ffffff"
+        : "#000000"
+      : useLightWatermarkTheme
+        ? "#f8fafc"
+        : "#8f98a3";
     const guideLineOpacity = useLightWatermarkTheme
       ? Math.max(0.48, Math.min(0.82, watermarkOpacity * 1.95))
       : Math.max(0.34, Math.min(0.68, watermarkOpacity * 1.6));
     const guideLogoOpacity = useLightWatermarkTheme
       ? Math.max(0.36, Math.min(0.85, watermarkOpacity * 2.2))
       : Math.max(0.24, Math.min(0.7, watermarkOpacity * 1.8));
+    const guideLineOpacityFinal = renderFor3DTexture
+      ? Math.min(1, Math.max(0.9, guideLineOpacity * 1.5))
+      : guideLineOpacity;
+    const guideLogoOpacityFinal = renderFor3DTexture
+      ? Math.min(1, Math.max(0.92, guideLogoOpacity * 1.5))
+      : guideLogoOpacity;
+    const guideLineStrokeWidth = renderFor3DTexture
+      ? Math.max(6, Math.round(width * 0.003))
+      : Math.max(2.5, Math.round(width * 0.0016));
     const placeholderGuideColor = "#000000";
     const placeholderMainOpacity = 1;
     const placeholderSubOpacity = 0.92;
-    const layerViewportProps = {
-      x: viewportOffsetX,
-      y: viewportOffsetY,
-      scaleX: viewportScale,
-      scaleY: viewportScale,
-    };
-    const uvLayerViewportProps = {
-      x: viewportOffsetX,
-      y: viewportOffsetY + height * viewportScale,
-      scaleX: (width / 1024) * viewportScale,
-      scaleY: (-height / 1024) * viewportScale,
-    };
+    const layerViewportProps = React.useMemo(
+      () => ({
+        x: viewportOffsetX,
+        y: viewportOffsetY,
+        scaleX: viewportScale,
+        scaleY: viewportScale,
+      }),
+      [viewportOffsetX, viewportOffsetY, viewportScale],
+    );
+    const uvLayerViewportProps = React.useMemo(
+      () => ({
+        x: viewportOffsetX,
+        y: viewportOffsetY + height * viewportScale,
+        scaleX: (width / 1024) * viewportScale,
+        scaleY: (-height / 1024) * viewportScale,
+      }),
+      [viewportOffsetX, viewportOffsetY, viewportScale, width, height],
+    );
 
     return (
       <div
@@ -1744,36 +1793,40 @@ export const TextureEditor = forwardRef<
                   ctx.lineTo(0, height);
                   ctx.closePath();
 
-                  const wmSize = Math.round(width * 0.055);
-                  const ratio = watermarkImage
-                    ? watermarkImage.height / watermarkImage.width
-                    : 0.5;
-                  const wmH = Math.round(wmSize * ratio);
-                  const logoPad = Math.round(wmSize * 0.12);
-                  for (const pos of watermarkItems) {
-                    const lx = pos.x - wmSize / 2 - logoPad;
-                    const ly = pos.y - wmH / 2 - logoPad;
-                    const lw = wmSize + logoPad * 2;
-                    const lh = wmH + logoPad * 2;
-                    // Counter-clockwise rect = exclusion hole
-                    ctx.moveTo(lx, ly);
-                    ctx.lineTo(lx, ly + lh);
-                    ctx.lineTo(lx + lw, ly + lh);
-                    ctx.lineTo(lx + lw, ly);
-                    ctx.closePath();
+                  // In hidden 3D texture renders we keep line visibility high.
+                  // Dense logo holes can erase almost all lines on short labels.
+                  if (!renderFor3DTexture) {
+                    const wmSize = Math.round(width * 0.055);
+                    const ratio = watermarkImage
+                      ? watermarkImage.height / watermarkImage.width
+                      : 0.5;
+                    const wmH = Math.round(wmSize * ratio);
+                    const logoPad = Math.round(wmSize * 0.12);
+                    for (const pos of watermarkItems) {
+                      const lx = pos.x - wmSize / 2 - logoPad;
+                      const ly = pos.y - wmH / 2 - logoPad;
+                      const lw = wmSize + logoPad * 2;
+                      const lh = wmH + logoPad * 2;
+                      // Counter-clockwise rect = exclusion hole
+                      ctx.moveTo(lx, ly);
+                      ctx.lineTo(lx, ly + lh);
+                      ctx.lineTo(lx + lw, ly + lh);
+                      ctx.lineTo(lx + lw, ly);
+                      ctx.closePath();
+                    }
                   }
 
                   const textHoleW = Math.min(
-                    Math.max(textLayout.width * 0.78, 220),
+                    Math.max(placeholderLayout.width * 0.82, 220),
                     width * 0.92,
                   );
                   const textHoleH = Math.max(
-                    textLayout.fontSizeMain * 2.9,
-                    textLayout.fontSizeSub * 3.6,
+                    placeholderLayout.fontSizeMain * 2.9,
+                    placeholderLayout.fontSizeSub * 3.6,
                     80,
                   );
-                  const tx = textLayout.x - textHoleW / 2;
-                  const ty = textLayout.y - textHoleH / 2;
+                  const tx = placeholderLayout.x - textHoleW / 2;
+                  const ty = placeholderLayout.y - textHoleH / 2;
                   ctx.moveTo(tx, ty);
                   ctx.lineTo(tx, ty + textHoleH);
                   ctx.lineTo(tx + textHoleW, ty + textHoleH);
@@ -1786,9 +1839,9 @@ export const TextureEditor = forwardRef<
                     key={`xh-${idx}`}
                     points={line.points}
                     stroke={guideLineColor}
-                    strokeWidth={Math.max(2.5, Math.round(width * 0.0016))}
+                    strokeWidth={guideLineStrokeWidth}
                     lineCap="butt"
-                    opacity={guideLineOpacity}
+                    opacity={guideLineOpacityFinal}
                   />
                 ))}
               </KonvaGroup>
@@ -1798,21 +1851,26 @@ export const TextureEditor = forwardRef<
                 <KonvaGroup opacity={1}>
                   {watermarkItems.map((pos, idx) => {
                     const wmSize = Math.round(width * 0.055);
+                    const wmScale = renderFor3DTexture ? 1.25 : 1;
+                    const finalWmSize = Math.round(wmSize * wmScale);
                     const wmH =
-                      wmSize * (watermarkImage.height / watermarkImage.width);
+                      finalWmSize *
+                      (watermarkImage.height / watermarkImage.width);
                     return (
                       <KonvaImage
                         key={`wm-${idx}`}
                         image={watermarkImage}
                         x={
-                          pos.flipped ? pos.x + wmSize / 2 : pos.x - wmSize / 2
+                          pos.flipped
+                            ? pos.x + finalWmSize / 2
+                            : pos.x - finalWmSize / 2
                         }
                         y={pos.y - wmH / 2}
-                        width={wmSize}
+                        width={finalWmSize}
                         height={wmH}
                         rotation={0}
                         scaleX={pos.flipped ? -1 : 1}
-                        opacity={guideLogoOpacity}
+                        opacity={guideLogoOpacityFinal}
                       />
                     );
                   })}
@@ -1823,12 +1881,12 @@ export const TextureEditor = forwardRef<
               <KonvaGroup>
                 <KonvaText
                   text="Upload your images"
-                  x={textLayout.x}
-                  y={textLayout.y - textLayout.fontSizeMain * 0.6}
-                  offsetX={textLayout.width / 2}
-                  width={textLayout.width}
+                  x={placeholderLayout.x}
+                  y={placeholderLayout.y - placeholderLayout.fontSizeMain * 0.6}
+                  offsetX={placeholderLayout.width / 2}
+                  width={placeholderLayout.width}
                   fontFamily="Poppins, sans-serif"
-                  fontSize={textLayout.fontSizeMain}
+                  fontSize={placeholderLayout.fontSizeMain}
                   fontStyle="bold"
                   align="center"
                   fill={placeholderGuideColor}
@@ -1838,12 +1896,12 @@ export const TextureEditor = forwardRef<
                 />
                 <KonvaText
                   text={placeholderSizeText}
-                  x={textLayout.x}
-                  y={textLayout.y + textLayout.fontSizeMain * 0.6}
-                  offsetX={textLayout.width / 2}
-                  width={textLayout.width}
+                  x={placeholderLayout.x}
+                  y={placeholderLayout.y + placeholderLayout.fontSizeMain * 0.6}
+                  offsetX={placeholderLayout.width / 2}
+                  width={placeholderLayout.width}
                   fontFamily="Poppins, sans-serif"
-                  fontSize={textLayout.fontSizeSub}
+                  fontSize={placeholderLayout.fontSizeSub}
                   fontStyle="bold"
                   align="center"
                   fill={placeholderGuideColor}

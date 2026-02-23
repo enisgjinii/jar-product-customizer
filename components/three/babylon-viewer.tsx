@@ -409,6 +409,10 @@ const IGNORED_BABYLON_MEMO_PROPS = new Set<keyof BabylonViewerProps>([
   "onLayerDuplicate",
   "onLayerSelect",
   "onLayerRotate",
+  // These are often passed inline and don't need to trigger rerenders.
+  "onCanvasReady",
+  "onError",
+  "onRetry",
 ]);
 
 function areBabylonViewerPropsEqual(
@@ -1796,6 +1800,7 @@ export const BabylonViewer = memo(
       /* ============================================================ */
       useEffect(() => {
         if (props.viewerRole === "pip") return;
+        if (props.activeTool !== "select") return;
         const scene = sceneRef.current;
         if (!scene) return;
         const obs = scene.onPointerObservable.add((info) => {
@@ -1811,7 +1816,7 @@ export const BabylonViewer = memo(
         return () => {
           scene.onPointerObservable.remove(obs);
         };
-      }, []);
+      }, [props.viewerRole, props.activeTool]);
 
       /* ============================================================ */
       /*  CAP ROTATION                                                 */
