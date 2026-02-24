@@ -3309,16 +3309,28 @@ export default function ProductCustomizer() {
     });
   };
 
-  const renderDielineRightDock = (layout: "overlay" | "panel") => (
+  const renderDielineRightDock = (layout: "overlay" | "panel" | "mobile") => (
     <div
       className={
         layout === "overlay"
           ? "absolute top-2 right-2 z-40 flex max-h-[calc(100%-5.5rem)] w-[min(92vw,360px)] flex-col gap-2 overflow-y-auto"
-          : "z-20 hidden w-[min(320px,30vw)] max-w-[340px] shrink-0 flex-col gap-2 overflow-y-auto lg:flex"
+          : layout === "mobile"
+            ? "flex w-full flex-col gap-2"
+            : "z-20 hidden w-[min(320px,30vw)] max-w-[340px] shrink-0 flex-col gap-2 overflow-y-auto lg:flex"
       }
     >
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-xl backdrop-blur-md">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/70 px-2.5 py-2">
+      <div
+        className={`overflow-hidden border border-slate-200 bg-white/95 backdrop-blur-md ${
+          layout === "mobile"
+            ? "rounded-xl shadow-[0_6px_18px_rgba(15,23,42,0.08)]"
+            : "rounded-2xl shadow-xl"
+        }`}
+      >
+        <div
+          className={`flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/70 ${
+            layout === "mobile" ? "px-2 py-1.5" : "px-2.5 py-2"
+          }`}
+        >
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="text-[11px] font-semibold text-slate-700">
@@ -3400,9 +3412,15 @@ export default function ProductCustomizer() {
           </div>
         </div>
 
-        <div className="space-y-2 p-2">
+        <div
+          className={`${layout === "mobile" ? "space-y-1.5 p-1.5" : "space-y-2 p-2"}`}
+        >
           {showDielinePreview3D && (
-            <div className="rounded-xl border border-slate-200 bg-white/80 p-1.5">
+            <div
+              className={`border border-slate-200 bg-white/80 ${
+                layout === "mobile" ? "rounded-lg p-1" : "rounded-xl p-1.5"
+              }`}
+            >
               <div className="mb-1 flex items-center justify-between gap-2 px-1">
                 <span className="text-[10px] font-semibold text-slate-600">
                   Material Preview
@@ -3411,7 +3429,11 @@ export default function ProductCustomizer() {
                   Drag to orbit
                 </span>
               </div>
-              <div className="relative aspect-[5/4] w-full overflow-hidden rounded-lg border border-slate-200 bg-gradient-to-b from-slate-50 via-white to-slate-100">
+              <div
+                className={`relative w-full overflow-hidden rounded-lg border border-slate-200 bg-gradient-to-b from-slate-50 via-white to-slate-100 ${
+                  layout === "mobile" ? "h-44" : "aspect-[5/4]"
+                }`}
+              >
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-white/85 to-transparent" />
                 <div className="pointer-events-none absolute inset-x-6 bottom-3 h-6 rounded-full bg-slate-300/30 blur-xl" />
                 <BabylonViewer
@@ -3457,7 +3479,11 @@ export default function ProductCustomizer() {
             </div>
           )}
 
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white/80">
+          <div
+            className={`overflow-hidden border border-slate-200 bg-white/80 ${
+              layout === "mobile" ? "rounded-lg" : "rounded-xl"
+            }`}
+          >
             <button
               type="button"
               onClick={() => setShowDielineColorPanel((prev) => !prev)}
@@ -3487,7 +3513,11 @@ export default function ProductCustomizer() {
               </div>
             </button>
             {showDielineColorPanel && (
-              <div className="border-t border-slate-100 px-2.5 py-2">
+              <div
+                className={`border-t border-slate-100 ${
+                  layout === "mobile" ? "px-2 py-1.5" : "px-2.5 py-2"
+                }`}
+              >
                 <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-6">
                   {dielinePreviewPaletteColors.map((color) => {
                     const colorKey = color.toLowerCase();
@@ -3522,7 +3552,7 @@ export default function ProductCustomizer() {
                     );
                   })}
                 </div>
-                <p className="mt-2 text-[9px] text-slate-400">
+                <p className="mt-1.5 text-[9px] text-slate-400">
                   Applies a global package color for the 3D preview while you
                   design the label.
                 </p>
@@ -4581,9 +4611,9 @@ export default function ProductCustomizer() {
               </button>
             </div>
             {/* ─── Body: sidebar + canvas ─── */}
-            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-1 sm:gap-2 sm:p-2 md:flex-row md:gap-3 md:p-3 lg:p-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1 sm:gap-2 sm:p-2 md:flex-row md:gap-3 md:overflow-hidden md:p-3 lg:p-4">
               {/* ─── Editor Left Sidebar ─── */}
-              <div className="flex h-auto max-h-[45vh] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm md:h-full md:max-h-full md:w-[clamp(248px,24vw,340px)] md:flex-row md:rounded-2xl md:shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
+              <div className="flex h-auto max-h-[34vh] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:max-h-[38vh] md:h-full md:max-h-full md:w-[clamp(248px,24vw,340px)] md:flex-row md:rounded-2xl md:shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
                 {/* Icon rail */}
                 <div className="flex w-full shrink-0 flex-row items-center gap-1 border-b border-slate-200 bg-white p-1 md:w-[62px] md:flex-col md:items-center md:border-r md:border-b-0 md:p-1 md:pt-2">
                   {[
@@ -4996,7 +5026,7 @@ export default function ProductCustomizer() {
               <div
                 ref={dielineCanvasContainerRef}
                 onWheel={handleDielineCanvasWheel}
-                className="relative flex min-h-[280px] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-2 pt-7 sm:pt-9 md:min-h-0 lg:px-4"
+                className="relative flex min-h-[240px] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-2 pt-7 pb-14 sm:min-h-[280px] sm:pt-9 sm:pb-2 md:min-h-0 md:pb-2 lg:px-4"
                 style={{
                   backgroundColor: "#f1f5f9",
                   backgroundImage:
@@ -5013,7 +5043,7 @@ export default function ProductCustomizer() {
                     </span>
                   </div>
                   {/* Height label (right) */}
-                  <div className="absolute top-1/2 -right-14 z-10 -translate-y-1/2 rotate-90 whitespace-nowrap">
+                  <div className="absolute top-1/2 -right-14 z-10 hidden -translate-y-1/2 rotate-90 whitespace-nowrap sm:block">
                     <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
                       ← {currentDielineDims.height}mm →
                     </span>
@@ -5061,16 +5091,16 @@ export default function ProductCustomizer() {
                 </div>
 
                 {/* Floating Bottom Toolbar */}
-                <div className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-slate-200 bg-white/95 px-2 py-1.5 shadow-lg backdrop-blur-sm sm:bottom-4">
+                <div className="absolute bottom-2 left-1/2 z-40 flex w-[calc(100%-1rem)] max-w-[340px] -translate-x-1/2 items-center justify-center gap-1 rounded-full border border-slate-200 bg-white/95 px-1.5 py-1 shadow-lg backdrop-blur-sm sm:bottom-4 sm:w-auto sm:max-w-none sm:px-2 sm:py-1.5">
                   {/* Tool Select */}
                   <button
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-white transition-colors"
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-white transition-colors sm:h-8 sm:w-8"
                     title="Select tool"
                   >
-                    <MousePointer2 className="h-3.5 w-3.5" />
+                    <MousePointer2 className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" />
                   </button>
                   <button
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
                     title="Hand tool"
                     onClick={() => toast("Pan mode coming soon")}
                   >
@@ -5081,7 +5111,7 @@ export default function ProductCustomizer() {
 
                   {/* Undo / Redo */}
                   <button
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
                     title="Duplicate selected layer"
                     onClick={() =>
                       selectedLayerId && duplicateLayer(selectedLayerId)
@@ -5090,7 +5120,7 @@ export default function ProductCustomizer() {
                     <Copy className="h-3.5 w-3.5" />
                   </button>
                   <button
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
                     title="Delete selected layer"
                     onClick={() =>
                       selectedLayerId && removeLayer(selectedLayerId)
@@ -5127,9 +5157,8 @@ export default function ProductCustomizer() {
                     Fit
                   </button>
                 </div>
-
-                {isMobileViewport && renderDielineRightDock("overlay")}
               </div>
+              {isMobileViewport && renderDielineRightDock("mobile")}
               {!isMobileViewport && renderDielineRightDock("panel")}
             </div>
           </div>
