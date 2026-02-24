@@ -91,7 +91,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     const size = targetDims?.size ?? modelDims;
     return size ? { x: size.x, y: size.y, z: size.z } : null;
   }, [modelDims, targetDims]);
-  const showViewerChrome = false;
+  const showViewerChrome = true;
   const showStudioViewportBackdrop = useMemo(() => {
     if (!backgroundSettings || backgroundSettings.type !== "solid")
       return false;
