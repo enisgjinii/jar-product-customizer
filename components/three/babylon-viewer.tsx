@@ -410,8 +410,16 @@ function getTierLightBudget(
 }
 
 const RENDER_BASE_MODEL_ONLY = true;
+const HIDE_STUDIO_GROUND_ON_MOBILE = true;
 const STUDIO_FLOOR_GRID_MESH_NAME = "__studio_floor_grid__";
 const STUDIO_SHADOW_BLOB_MESH_NAME = "__studio_shadow_blob__";
+
+function shouldShowStudioGround(viewerRole: BabylonViewerProps["viewerRole"]) {
+  if (viewerRole !== "main") return false;
+  if (!HIDE_STUDIO_GROUND_ON_MOBILE) return true;
+  if (typeof window === "undefined") return true;
+  return !window.matchMedia("(max-width: 1023px)").matches;
+}
 
 function isStudioHelperMesh(mesh: AbstractMesh) {
   return (
@@ -509,6 +517,41 @@ export const BabylonViewer = memo(
       // Latest props — avoids re-creating closures
       const propsRef = useRef(props);
       propsRef.current = props;
+
+      const applyCameraToolMode = useCallback(
+        (
+          camera: ArcRotateCamera,
+          activeTool: BabylonViewerProps["activeTool"],
+          deviceTier: BabylonViewerProps["deviceTier"],
+        ) => {
+          const panSensibility =
+            deviceTier === "ultra-low" ? 120 : deviceTier === "low" ? 80 : 50;
+
+          camera.panningSensibility =
+            activeTool === "hand" ? panSensibility : 0;
+
+          // ArcRotate defaults can still rotate while "hand" is selected.
+          // Force left-drag behavior to match the toolbar mode.
+          const pointerInput = camera.inputs.attached.pointers as
+            | {
+                buttons?: number[];
+                panningMouseButton?: number;
+              }
+            | undefined;
+
+          if (pointerInput) {
+            if (activeTool === "hand") {
+              pointerInput.panningMouseButton = 0; // left-drag pans camera target
+              // Keep left button registered; panningMouseButton remaps its action to pan.
+              pointerInput.buttons = [0, 1, 2];
+            } else {
+              pointerInput.panningMouseButton = 1;
+              pointerInput.buttons = [0, 1, 2]; // left-drag rotates/orbits model view
+            }
+          }
+        },
+        [],
+      );
 
       useImperativeHandle(
         ref,
@@ -634,13 +677,11 @@ export const BabylonViewer = memo(
         camera.lowerBetaLimit = 0.1; // Almost directly above
         camera.upperBetaLimit = Math.PI - 0.1; // Almost directly below
 
-        camera.panningSensibility = p.activeTool === "hand" ? 50 : 0;
         camera.wheelPrecision = 50;
         camera.pinchPrecision = 50;
         camera.wheelDeltaPercentage = 0.012;
         camera.pinchDeltaPercentage = 0.012;
         if (p.deviceTier === "ultra-low") {
-          camera.panningSensibility = p.activeTool === "hand" ? 120 : 0;
           camera.wheelPrecision = 80;
           camera.pinchPrecision = 80;
           camera.inertia = 0.75;
@@ -648,6 +689,7 @@ export const BabylonViewer = memo(
           camera.inertia = 0.82;
         }
         camera.attachControl(canvas, true);
+        applyCameraToolMode(camera, p.activeTool, p.deviceTier);
         cameraRef.current = camera;
 
         // --- Lights ---
@@ -734,7 +776,7 @@ export const BabylonViewer = memo(
           scene.environmentIntensity = 0;
         }
 
-        if (p.viewerRole === "main") {
+        if (shouldShowStudioGround(p.viewerRole)) {
           const studioFloor = MeshBuilder.CreateGround(
             STUDIO_FLOOR_GRID_MESH_NAME,
             { width: 64, height: 64, subdivisions: 2 },
@@ -1252,7 +1294,7 @@ export const BabylonViewer = memo(
             rootNode.position = bounds.center.scale(-1);
 
             // Position and scale the studio floor/grid to match the current model.
-            if (propsRef.current.viewerRole === "main") {
+            if (shouldShowStudioGround(propsRef.current.viewerRole)) {
               const maxFootprint = Math.max(
                 Math.abs(bounds.size.x),
                 Math.abs(bounds.size.z),
@@ -1888,15 +1930,8 @@ export const BabylonViewer = memo(
       useEffect(() => {
         const camera = cameraRef.current;
         if (!camera) return;
-        const panSensibility =
-          props.deviceTier === "ultra-low"
-            ? 120
-            : props.deviceTier === "low"
-              ? 80
-              : 50;
-        camera.panningSensibility =
-          props.activeTool === "hand" ? panSensibility : 0;
-      }, [props.activeTool, props.deviceTier]);
+        applyCameraToolMode(camera, props.activeTool, props.deviceTier);
+      }, [applyCameraToolMode, props.activeTool, props.deviceTier]);
 
       /* ============================================================ */
       /*  BACKGROUND                                                   */
