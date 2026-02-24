@@ -27,7 +27,7 @@ export function ShopifyFloatingCartButton({
       initial={{ y: 80, opacity: 0, scale: 0.8 }}
       animate={{ y: 0, opacity: 1, scale: 1 }}
       transition={{ type: "spring", stiffness: 260, damping: 22, delay: 0.5 }}
-      className="fixed right-3 bottom-20 z-[60] md:right-6 md:bottom-6"
+      className="fixed right-3 bottom-20 z-[60] hidden md:right-6 md:bottom-6 md:block"
     >
       <motion.button
         onClick={onAddToCart}

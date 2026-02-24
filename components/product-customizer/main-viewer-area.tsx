@@ -47,6 +47,10 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     duplicateLayer,
     setSelectedLayerId,
     handleRotateLayer,
+    canUndoLayerHistory,
+    canRedoLayerHistory,
+    handleUndoLayerHistory,
+    handleRedoLayerHistory,
     isGlobalMaterialOverrideActive,
     activeTool,
     setActiveTool,
@@ -355,16 +359,18 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
             <div className="mx-2 my-1 border-t border-gray-200" />
 
             <button
-              onClick={() => toast("Undo coming soon!")}
-              className="rounded-xl p-3 text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-600"
+              onClick={handleUndoLayerHistory}
+              disabled={!canUndoLayerHistory}
+              className="rounded-xl p-3 text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-40"
               title="Undo (Cmd+Z)"
             >
               <Undo2 className="h-5 w-5" />
             </button>
 
             <button
-              onClick={() => toast("Redo coming soon!")}
-              className="rounded-xl p-3 text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-600"
+              onClick={handleRedoLayerHistory}
+              disabled={!canRedoLayerHistory}
+              className="rounded-xl p-3 text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-40"
               title="Redo (Cmd+Shift+Z)"
             >
               <Redo2 className="h-5 w-5" />

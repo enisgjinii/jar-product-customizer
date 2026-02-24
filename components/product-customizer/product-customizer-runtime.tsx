@@ -630,6 +630,10 @@ export default function ProductCustomizer() {
   const [dielinePreviewHdMode, setDielinePreviewHdMode] = useState(true);
   const [showDielineColorPanel, setShowDielineColorPanel] = useState(true);
   const [dielineZoom, setDielineZoom] = useState(1);
+  const [dielineEditorTool, setDielineEditorTool] = useState<"select" | "hand">(
+    "select",
+  );
+  const [isDielineCanvasPanning, setIsDielineCanvasPanning] = useState(false);
   const [uploadUrlInput, setUploadUrlInput] = useState("");
   const [isAddingUploadUrl, setIsAddingUploadUrl] = useState(false);
   const [showQuickActions, setShowQuickActions] = useState(true);
@@ -654,6 +658,12 @@ export default function ProductCustomizer() {
     const canRunHdPreview = deviceTier === "mid" || deviceTier === "high";
     if (!canRunHdPreview) setDielinePreviewHdMode(false);
   }, [deviceTier]);
+
+  useEffect(() => {
+    if (isMobileViewport) {
+      setShowDielineColorPanel(false);
+    }
+  }, [isMobileViewport]);
 
   // Removed automatic hiding of 3D preview on mobile
   // The 3D preview should remain visible at all times after placing design
@@ -747,9 +757,62 @@ export default function ProductCustomizer() {
     (event: React.WheelEvent<HTMLDivElement>) => {
       if (!(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
-      adjustDielineZoom(event.deltaY > 0 ? -0.06 : 0.06);
+      adjustDielineZoom(event.deltaY > 0 ? -0.05 : 0.05);
     },
     [adjustDielineZoom],
+  );
+
+  const handleDielinePanPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (dielineEditorTool !== "hand") return;
+      const viewport = dielineCanvasScrollRef.current;
+      if (!viewport) return;
+      dielinePanStateRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startScrollLeft: viewport.scrollLeft,
+        startScrollTop: viewport.scrollTop,
+      };
+      setIsDielineCanvasPanning(true);
+      event.currentTarget.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    },
+    [dielineEditorTool],
+  );
+
+  const handleDielinePanPointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const state = dielinePanStateRef.current;
+      const viewport = dielineCanvasScrollRef.current;
+      if (!state || !viewport || state.pointerId !== event.pointerId) return;
+      viewport.scrollLeft =
+        state.startScrollLeft - (event.clientX - state.startX);
+      viewport.scrollTop =
+        state.startScrollTop - (event.clientY - state.startY);
+      event.preventDefault();
+    },
+    [],
+  );
+
+  const endDielinePanPointer = useCallback((pointerId: number) => {
+    if (dielinePanStateRef.current?.pointerId !== pointerId) return;
+    dielinePanStateRef.current = null;
+    setIsDielineCanvasPanning(false);
+  }, []);
+
+  const handleDielinePanPointerUp = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      endDielinePanPointer(event.pointerId);
+    },
+    [endDielinePanPointer],
+  );
+
+  const handleDielinePanPointerCancel = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      endDielinePanPointer(event.pointerId);
+    },
+    [endDielinePanPointer],
   );
 
   // Cap Rotation State
@@ -1201,10 +1264,12 @@ export default function ProductCustomizer() {
 
   // Layers State
   const [layers, setLayers] = useState<DesignLayer[]>([]);
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
 
   const [locale, setLocale] = useState("en-US");
   const [autoRotate, setAutoRotate] = useState(false);
   const [activeTool, setActiveTool] = useState<"select" | "hand">("select");
+  const [, setLayerHistoryVersion] = useState(0);
   const [exportFormat, setExportFormat] = useState<"png" | "jpg" | "webp">(
     "png",
   );
@@ -1226,6 +1291,142 @@ export default function ProductCustomizer() {
   const autoSaveTimeoutRef = useRef<number | null>(null);
   const pendingTextureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const textureUpdateRafRef = useRef<number | null>(null);
+  const layerHistoryPastRef = useRef<DesignLayer[][]>([]);
+  const layerHistoryFutureRef = useRef<DesignLayer[][]>([]);
+  const layerHistoryLastPushAtRef = useRef(0);
+  const dielineCanvasScrollRef = useRef<HTMLDivElement | null>(null);
+  const dielinePanStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startScrollLeft: number;
+    startScrollTop: number;
+  } | null>(null);
+
+  const cloneLayerSnapshot = useCallback(
+    (snapshot: DesignLayer[]) => snapshot.map((layer) => ({ ...layer })),
+    [],
+  );
+
+  const resetLayerHistory = useCallback(() => {
+    layerHistoryPastRef.current = [];
+    layerHistoryFutureRef.current = [];
+    layerHistoryLastPushAtRef.current = 0;
+    setLayerHistoryVersion((v) => v + 1);
+  }, []);
+
+  const pushLayerHistorySnapshot = useCallback(
+    (snapshot: DesignLayer[], options?: { coalesce?: boolean }) => {
+      const coalesce = options?.coalesce ?? false;
+      const now = Date.now();
+      const futureHadItems = layerHistoryFutureRef.current.length > 0;
+      if (
+        coalesce &&
+        layerHistoryPastRef.current.length > 0 &&
+        now - layerHistoryLastPushAtRef.current < 220
+      ) {
+        if (futureHadItems) {
+          layerHistoryFutureRef.current = [];
+          setLayerHistoryVersion((v) => v + 1);
+        }
+        layerHistoryLastPushAtRef.current = now;
+        return;
+      }
+
+      layerHistoryPastRef.current = [
+        ...layerHistoryPastRef.current,
+        cloneLayerSnapshot(snapshot),
+      ];
+      if (layerHistoryPastRef.current.length > 60) {
+        layerHistoryPastRef.current = layerHistoryPastRef.current.slice(-60);
+      }
+      layerHistoryFutureRef.current = [];
+      layerHistoryLastPushAtRef.current = now;
+      setLayerHistoryVersion((v) => v + 1);
+    },
+    [cloneLayerSnapshot],
+  );
+
+  const applyLayersChange = useCallback(
+    (
+      updater: (prev: DesignLayer[]) => DesignLayer[],
+      options?: { trackHistory?: boolean; coalesceHistory?: boolean },
+    ) => {
+      const trackHistory = options?.trackHistory ?? true;
+      const coalesceHistory = options?.coalesceHistory ?? false;
+      setLayers((prev) => {
+        const next = updater(prev);
+        if (next === prev) return prev;
+        if (trackHistory) {
+          pushLayerHistorySnapshot(prev, { coalesce: coalesceHistory });
+        }
+        return next;
+      });
+    },
+    [pushLayerHistorySnapshot],
+  );
+
+  const canUndoLayerHistory = layerHistoryPastRef.current.length > 0;
+  const canRedoLayerHistory = layerHistoryFutureRef.current.length > 0;
+
+  const handleUndoLayerHistory = useCallback(() => {
+    let shouldClearSelection = false;
+    setLayers((prev) => {
+      const past = layerHistoryPastRef.current;
+      if (past.length === 0) return prev;
+      const target = past[past.length - 1];
+      if (!target) return prev;
+      layerHistoryPastRef.current = past.slice(0, -1);
+      layerHistoryFutureRef.current = [
+        ...layerHistoryFutureRef.current,
+        cloneLayerSnapshot(prev),
+      ];
+      layerHistoryLastPushAtRef.current = Date.now();
+      const nextSnapshot = cloneLayerSnapshot(target);
+      if (
+        selectedLayerId &&
+        !nextSnapshot.some((layer) => layer.id === selectedLayerId)
+      ) {
+        shouldClearSelection = true;
+      }
+      return nextSnapshot;
+    });
+    if (shouldClearSelection) {
+      setSelectedLayerId(null);
+    }
+    setLayerHistoryVersion((v) => v + 1);
+  }, [cloneLayerSnapshot, selectedLayerId]);
+
+  const handleRedoLayerHistory = useCallback(() => {
+    let shouldClearSelection = false;
+    setLayers((prev) => {
+      const future = layerHistoryFutureRef.current;
+      if (future.length === 0) return prev;
+      const target = future[future.length - 1];
+      if (!target) return prev;
+      layerHistoryFutureRef.current = future.slice(0, -1);
+      layerHistoryPastRef.current = [
+        ...layerHistoryPastRef.current,
+        cloneLayerSnapshot(prev),
+      ];
+      if (layerHistoryPastRef.current.length > 60) {
+        layerHistoryPastRef.current = layerHistoryPastRef.current.slice(-60);
+      }
+      layerHistoryLastPushAtRef.current = Date.now();
+      const nextSnapshot = cloneLayerSnapshot(target);
+      if (
+        selectedLayerId &&
+        !nextSnapshot.some((layer) => layer.id === selectedLayerId)
+      ) {
+        shouldClearSelection = true;
+      }
+      return nextSnapshot;
+    });
+    if (shouldClearSelection) {
+      setSelectedLayerId(null);
+    }
+    setLayerHistoryVersion((v) => v + 1);
+  }, [cloneLayerSnapshot, selectedLayerId]);
 
   // Auto-Save Effect
   useEffect(() => {
@@ -1300,7 +1501,10 @@ export default function ProductCustomizer() {
           const decoded = JSON.parse(atob(shareData));
           if (decoded.c)
             updateCustomization(decoded.c, { activateOverride: true });
-          if (decoded.l) setLayers(decoded.l);
+          if (decoded.l) {
+            setLayers(decoded.l);
+            resetLayerHistory();
+          }
           if (decoded.m) setModelUrl(normalizeModelUrl(decoded.m) || decoded.m);
 
           // Clear query param to clean URL
@@ -1344,6 +1548,7 @@ export default function ProductCustomizer() {
                   return layer.content.trim().length > 0;
                 }),
               );
+              resetLayerHistory();
             }
             if (session.modelUrl) {
               const normalized = normalizeModelUrl(session.modelUrl);
@@ -1388,7 +1593,7 @@ export default function ProductCustomizer() {
 
     // Fetch models on mount
     fetchModels();
-  }, [fetchModels, router, searchParams]);
+  }, [fetchModels, resetLayerHistory, router, searchParams]);
 
   // Network Status Listeners
   useEffect(() => {
@@ -1429,7 +1634,8 @@ export default function ProductCustomizer() {
     setSelectedCapLayerId(null);
     setCapTextureCanvas(null);
     setPlacementPrompt(null);
-  }, [modelUrl]);
+    resetLayerHistory();
+  }, [modelUrl, resetLayerHistory]);
 
   const handleMeshesDetected = useCallback(
     (meshes: MeshInfo[]) => {
@@ -1491,8 +1697,6 @@ export default function ProductCustomizer() {
 
   // Design/Texture Layers State
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
-  // Layers state moved to top
-  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
   const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(
     null,
   );
@@ -1940,19 +2144,13 @@ export default function ProductCustomizer() {
     return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 };
   }, [TEXTURE_SIZE, uvBounds]);
 
-  const defaultImageScale = useMemo(() => {
-    if (!uvBounds) return 1;
-    const uvW = Math.max(1, (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE);
-    const uvH = Math.max(1, (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE);
-    const coverScale =
-      Math.max(uvW / IMAGE_BASE_SIZE, uvH / IMAGE_BASE_SIZE) * 1.02;
-    return Math.max(0.5, Math.min(4, coverScale));
-  }, [uvBounds, IMAGE_BASE_SIZE, TEXTURE_SIZE]);
-
   useEffect(() => {
     if (!uvBounds) return;
-    setLayers((prev) => prev.map((layer) => clampLayerPosition(layer)));
-  }, [uvBounds, clampLayerPosition]);
+    applyLayersChange(
+      (prev) => prev.map((layer) => clampLayerPosition(layer)),
+      { trackHistory: false },
+    );
+  }, [uvBounds, clampLayerPosition, applyLayersChange]);
 
   // Handlers for Layers
   const addTextLayer = useCallback(() => {
@@ -1989,11 +2187,12 @@ export default function ProductCustomizer() {
       fontFamily: "Poppins, sans-serif",
       visible: true,
     };
-    setLayers((prev) => [...prev, clampLayerPosition(newLayer)]);
+    applyLayersChange((prev) => [...prev, clampLayerPosition(newLayer)]);
     setSelectedLayerId(id);
     setStepIndex(0);
     setIsDielineEditorOpen(true);
   }, [
+    applyLayersChange,
     defaultLayerCenter,
     clampLayerPosition,
     mainAutoTextColor,
@@ -2022,54 +2221,65 @@ export default function ProductCustomizer() {
     setPlacementPrompt({ type: "text" });
   }, [addTextLayer, addCapTextLayer, hasCap, layerPlacementMode]);
 
-  const duplicateLayer = useCallback((id: string) => {
-    setLayers((prev) => {
-      const layerToDupe = prev.find((l) => l.id === id);
-      if (!layerToDupe) return prev;
-      const newLayer = {
-        ...layerToDupe,
-        id: Math.random().toString(36).substr(2, 9),
-        x: layerToDupe.x + 20,
-        y: layerToDupe.y + 20,
-      };
-      return [...prev, newLayer];
-    });
-  }, []);
+  const duplicateLayer = useCallback(
+    (id: string) => {
+      applyLayersChange((prev) => {
+        const layerToDupe = prev.find((l) => l.id === id);
+        if (!layerToDupe) return prev;
+        const newLayer = {
+          ...layerToDupe,
+          id: Math.random().toString(36).substr(2, 9),
+          x: layerToDupe.x + 20,
+          y: layerToDupe.y + 20,
+        };
+        return [...prev, newLayer];
+      });
+    },
+    [applyLayersChange],
+  );
 
-  const moveLayer = useCallback((id: string, direction: "up" | "down") => {
-    setLayers((prev) => {
-      const index = prev.findIndex((l) => l.id === id);
-      if (index === -1) return prev;
-      const newLayers = [...prev];
-      if (direction === "up" && index < newLayers.length - 1) {
-        [newLayers[index], newLayers[index + 1]] = [
-          newLayers[index + 1],
-          newLayers[index],
-        ];
-      } else if (direction === "down" && index > 0) {
-        [newLayers[index], newLayers[index - 1]] = [
-          newLayers[index - 1],
-          newLayers[index],
-        ];
-      }
-      return newLayers;
-    });
-  }, []);
+  const moveLayer = useCallback(
+    (id: string, direction: "up" | "down") => {
+      applyLayersChange((prev) => {
+        const index = prev.findIndex((l) => l.id === id);
+        if (index === -1) return prev;
+        const newLayers = [...prev];
+        if (direction === "up" && index < newLayers.length - 1) {
+          [newLayers[index], newLayers[index + 1]] = [
+            newLayers[index + 1],
+            newLayers[index],
+          ];
+        } else if (direction === "down" && index > 0) {
+          [newLayers[index], newLayers[index - 1]] = [
+            newLayers[index - 1],
+            newLayers[index],
+          ];
+        }
+        return newLayers;
+      });
+    },
+    [applyLayersChange],
+  );
 
-  const toggleLayerVisibility = useCallback((id: string) => {
-    setLayers((prev) =>
-      prev.map((l) =>
-        l.id === id ? { ...l, visible: l.visible !== false ? false : true } : l,
-      ),
-    );
-  }, []);
+  const toggleLayerVisibility = useCallback(
+    (id: string) => {
+      applyLayersChange((prev) =>
+        prev.map((l) =>
+          l.id === id
+            ? { ...l, visible: l.visible !== false ? false : true }
+            : l,
+        ),
+      );
+    },
+    [applyLayersChange],
+  );
 
   const removeLayer = useCallback(
     (id: string) => {
-      setLayers((prev) => prev.filter((l) => l.id !== id));
+      applyLayersChange((prev) => prev.filter((l) => l.id !== id));
       if (selectedLayerId === id) setSelectedLayerId(null);
     },
-    [selectedLayerId],
+    [applyLayersChange, selectedLayerId],
   );
 
   const addImageLayer = useCallback(
@@ -2112,7 +2322,7 @@ export default function ProductCustomizer() {
           visible: true,
         });
 
-        setLayers((prev) => {
+        applyLayersChange((prev) => {
           const existingIndex = prev.findIndex((layer) => layer.id === id);
           if (existingIndex === -1) return [...prev, newLayer];
           const next = [...prev];
@@ -2129,8 +2339,8 @@ export default function ProductCustomizer() {
     [
       IMAGE_BASE_SIZE,
       TEXTURE_SIZE,
+      applyLayersChange,
       clampLayerPosition,
-      defaultImageScale,
       defaultLayerCenter,
       uvBounds,
     ],
@@ -2147,19 +2357,21 @@ export default function ProductCustomizer() {
 
   const handleLayerUpdate = useCallback(
     (id: string, updates: Partial<DesignLayer>) => {
-      setLayers((prev) =>
-        prev.map((layer) => {
-          if (layer.id !== id) return layer;
-          return clampLayerPosition({ ...layer, ...updates });
-        }),
+      applyLayersChange(
+        (prev) =>
+          prev.map((layer) => {
+            if (layer.id !== id) return layer;
+            return clampLayerPosition({ ...layer, ...updates });
+          }),
+        { coalesceHistory: true },
       );
     },
-    [clampLayerPosition],
+    [applyLayersChange, clampLayerPosition],
   );
 
   const fitLayerToUv = useCallback(
     (id: string) => {
-      setLayers((prev) =>
+      applyLayersChange((prev) =>
         prev.map((layer) => {
           if (layer.id !== id) return layer;
 
@@ -2197,7 +2409,13 @@ export default function ProductCustomizer() {
         }),
       );
     },
-    [uvBounds, TEXTURE_SIZE, IMAGE_BASE_SIZE, clampLayerPosition],
+    [
+      applyLayersChange,
+      uvBounds,
+      TEXTURE_SIZE,
+      IMAGE_BASE_SIZE,
+      clampLayerPosition,
+    ],
   );
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2276,7 +2494,7 @@ export default function ProductCustomizer() {
   }, [addImageLayer, optimizeImageSource]);
 
   const clearUploadedImageLayers = useCallback(() => {
-    setLayers((prev) => {
+    applyLayersChange((prev) => {
       const next = prev.filter((layer) => layer.type !== "image");
       if (
         selectedLayerId &&
@@ -2286,7 +2504,25 @@ export default function ProductCustomizer() {
       }
       return next;
     });
-  }, [selectedLayerId]);
+  }, [applyLayersChange, selectedLayerId]);
+
+  const removeUploadedImageLayer = useCallback(
+    (id: string) => {
+      removeLayer(id);
+    },
+    [removeLayer],
+  );
+
+  const handleLayerPlacementModeChange = useCallback(
+    (mode: "ask" | "main" | "cap") => {
+      if (mode === "cap" && !hasCap) {
+        toast.error("Top cap is not available for the current model.");
+        return;
+      }
+      setLayerPlacementMode(mode);
+    },
+    [hasCap],
+  );
 
   const handleAddImageRequest = useCallback(() => {
     // Pacdora-like flow: in Edit step, open Upload & Design workspace first.
@@ -2783,6 +3019,20 @@ export default function ProductCustomizer() {
     () => Math.round(editorTextureHeight * dielineCanvasScale),
     [editorTextureHeight, dielineCanvasScale],
   );
+
+  useEffect(() => {
+    if (!isUploadDielineMode) return;
+    const viewport = dielineCanvasScrollRef.current;
+    if (!viewport) return;
+    const centerScroll = () => {
+      const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+      const maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+      viewport.scrollLeft = Math.round(maxLeft / 2);
+      viewport.scrollTop = Math.round(maxTop / 2);
+    };
+    const raf = window.requestAnimationFrame(centerScroll);
+    return () => window.cancelAnimationFrame(raf);
+  }, [isUploadDielineMode, visibleDielineWidth, visibleDielineHeight]);
 
   const dielineEditorTargetSize = useMemo(() => {
     const size = targetDims?.size ?? modelDims;
@@ -3315,7 +3565,7 @@ export default function ProductCustomizer() {
         layout === "overlay"
           ? "absolute top-2 right-2 z-40 flex max-h-[calc(100%-5.5rem)] w-[min(92vw,360px)] flex-col gap-2 overflow-y-auto"
           : layout === "mobile"
-            ? "flex w-full flex-col gap-2"
+            ? "order-3 flex max-h-[30svh] w-full flex-col gap-2 overflow-y-auto"
             : "z-20 hidden w-[min(320px,30vw)] max-w-[340px] shrink-0 flex-col gap-2 overflow-y-auto lg:flex"
       }
     >
@@ -3431,7 +3681,7 @@ export default function ProductCustomizer() {
               </div>
               <div
                 className={`relative w-full overflow-hidden rounded-lg border border-slate-200 bg-gradient-to-b from-slate-50 via-white to-slate-100 ${
-                  layout === "mobile" ? "h-44" : "aspect-[5/4]"
+                  layout === "mobile" ? "h-32" : "aspect-[5/4]"
                 }`}
               >
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-white/85 to-transparent" />
@@ -3728,9 +3978,19 @@ export default function ProductCustomizer() {
                             ? "secondary"
                             : "outline"
                         }
-                        className="h-8 text-xs"
-                        disabled={option.id === "cap" && !hasCap}
-                        onClick={() => setLayerPlacementMode(option.id)}
+                        aria-pressed={layerPlacementMode === option.id}
+                        className={`h-8 text-xs ${
+                          layerPlacementMode === option.id
+                            ? "ring-1 ring-slate-300"
+                            : ""
+                        } ${
+                          option.id === "cap" && !hasCap
+                            ? "opacity-55 hover:bg-transparent"
+                            : ""
+                        }`}
+                        onClick={() =>
+                          handleLayerPlacementModeChange(option.id)
+                        }
                       >
                         {option.label}
                       </Button>
@@ -3858,7 +4118,7 @@ export default function ProductCustomizer() {
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => setLayers([])}
+                    onClick={() => applyLayersChange(() => [])}
                     className="h-10 text-xs font-semibold text-red-500 hover:bg-red-50 hover:text-red-600"
                     disabled={layers.length === 0}
                   >
@@ -4600,7 +4860,7 @@ export default function ProductCustomizer() {
             className="flex flex-col bg-[#e8edf3]"
           >
             {/* ─── Top Header Bar ─── */}
-            <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 sm:px-4">
+            <div className="sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur-sm sm:px-4">
               <button
                 type="button"
                 onClick={() => setIsDielineEditorOpen(false)}
@@ -4611,9 +4871,9 @@ export default function ProductCustomizer() {
               </button>
             </div>
             {/* ─── Body: sidebar + canvas ─── */}
-            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1 sm:gap-2 sm:p-2 md:flex-row md:gap-3 md:overflow-hidden md:p-3 lg:p-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto p-1 pb-[calc(env(safe-area-inset-bottom,0px)+0.25rem)] sm:gap-2 sm:p-2 md:flex-row md:gap-3 md:overflow-hidden md:p-3 lg:p-4">
               {/* ─── Editor Left Sidebar ─── */}
-              <div className="flex h-auto max-h-[34vh] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:max-h-[38vh] md:h-full md:max-h-full md:w-[clamp(248px,24vw,340px)] md:flex-row md:rounded-2xl md:shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
+              <div className="order-2 flex h-auto max-h-[24svh] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:max-h-[28svh] md:order-none md:h-full md:max-h-full md:w-[clamp(248px,24vw,340px)] md:flex-row md:rounded-2xl md:shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
                 {/* Icon rail */}
                 <div className="flex w-full shrink-0 flex-row items-center gap-1 border-b border-slate-200 bg-white p-1 md:w-[62px] md:flex-col md:items-center md:border-r md:border-b-0 md:p-1 md:pt-2">
                   {[
@@ -4720,22 +4980,35 @@ export default function ProductCustomizer() {
                         ) : (
                           <div className="grid grid-cols-3 gap-1.5 md:grid-cols-2">
                             {dielineEditorImageLayers.map((layer) => (
-                              <button
-                                key={layer.id}
-                                onClick={() => setSelectedLayerId(layer.id)}
-                                className={`group relative aspect-square overflow-hidden rounded-lg border-2 transition-all ${
-                                  selectedLayerId === layer.id
-                                    ? "border-slate-900 ring-2 ring-slate-200"
-                                    : "border-slate-200 hover:border-slate-300"
-                                }`}
-                              >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={layer.content}
-                                  alt={layer.name || "Layer"}
-                                  className="h-full w-full object-cover"
-                                />
-                              </button>
+                              <div key={layer.id} className="group relative">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedLayerId(layer.id)}
+                                  className={`group relative aspect-square w-full overflow-hidden rounded-lg border-2 transition-all ${
+                                    selectedLayerId === layer.id
+                                      ? "border-slate-900 ring-2 ring-slate-200"
+                                      : "border-slate-200 hover:border-slate-300"
+                                  }`}
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={layer.content}
+                                    alt={layer.name || "Layer"}
+                                    className="h-full w-full object-cover"
+                                  />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    removeUploadedImageLayer(layer.id);
+                                  }}
+                                  className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-white/70 bg-black/65 text-white opacity-100 shadow-sm transition-opacity hover:bg-black/80 focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                                  title="Remove image"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
                             ))}
                           </div>
                         )}
@@ -5026,7 +5299,7 @@ export default function ProductCustomizer() {
               <div
                 ref={dielineCanvasContainerRef}
                 onWheel={handleDielineCanvasWheel}
-                className="relative flex min-h-[240px] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-2 pt-7 pb-14 sm:min-h-[280px] sm:pt-9 sm:pb-2 md:min-h-0 md:pb-2 lg:px-4"
+                className="relative order-1 flex min-h-[50svh] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 p-2 pt-7 pb-20 sm:min-h-[280px] sm:pt-9 sm:pb-2 md:order-none md:min-h-0 md:pb-2 lg:px-4"
                 style={{
                   backgroundColor: "#f1f5f9",
                   backgroundImage:
@@ -5062,47 +5335,94 @@ export default function ProductCustomizer() {
                         "0 4px 6px -1px rgb(0 0 0 / 0.05), 0 20px 40px -12px rgb(15 23 42 / 0.15)",
                     }}
                   >
-                    <TextureEditor
-                      ref={dielineEditorRef}
-                      width={TEXTURE_SIZE}
-                      height={editorTextureHeight}
-                      matchContainerSize
-                      layers={uploadEditorLayers}
-                      selectedLayerId={selectedLayerId}
-                      onLayerSelect={setSelectedLayerId}
-                      onLayerUpdate={handleUploadEditorLayerUpdate}
-                      onLayerDelete={removeLayer}
-                      onLayerDuplicate={duplicateLayer}
-                      onTextureUpdate={handleTextureUpdate}
-                      uvOverlayUrl={uvOverlayUrl || undefined}
-                      uvBounds={uvBounds}
-                      targetSize={dielineEditorTargetSize}
-                      showWatermarkOverlay
-                      placeholderTextColor={mainAutoTextColor}
-                      watermarkUrl={mainWatermarkLogo}
-                      watermarkOpacity={0.36}
-                      stickerMaterial={
-                        customization.labelFinish.stickerMaterial
-                      }
-                      labelFinishes={customization.labelFinish.finishes}
-                      extraFinishes={customization.labelFinish.extraFinishes}
-                    />
+                    <div
+                      ref={dielineCanvasScrollRef}
+                      className={`no-scrollbar relative h-full w-full overflow-auto ${
+                        dielineEditorTool === "hand"
+                          ? isDielineCanvasPanning
+                            ? "cursor-grabbing"
+                            : "cursor-grab"
+                          : "cursor-default"
+                      }`}
+                    >
+                      <div className="grid min-h-full min-w-full place-items-center p-1 sm:p-1.5">
+                        <div
+                          className="relative shrink-0"
+                          style={{
+                            width: visibleDielineWidth,
+                            height: visibleDielineHeight,
+                          }}
+                        >
+                          <TextureEditor
+                            ref={dielineEditorRef}
+                            width={TEXTURE_SIZE}
+                            height={editorTextureHeight}
+                            matchContainerSize
+                            layers={uploadEditorLayers}
+                            selectedLayerId={selectedLayerId}
+                            onLayerSelect={setSelectedLayerId}
+                            onLayerUpdate={handleUploadEditorLayerUpdate}
+                            onLayerDelete={removeLayer}
+                            onLayerDuplicate={duplicateLayer}
+                            onTextureUpdate={handleTextureUpdate}
+                            uvOverlayUrl={uvOverlayUrl || undefined}
+                            uvBounds={uvBounds}
+                            targetSize={dielineEditorTargetSize}
+                            showWatermarkOverlay
+                            placeholderTextColor={mainAutoTextColor}
+                            watermarkUrl={mainWatermarkLogo}
+                            watermarkOpacity={0.14}
+                            stickerMaterial={
+                              customization.labelFinish.stickerMaterial
+                            }
+                            labelFinishes={customization.labelFinish.finishes}
+                            extraFinishes={
+                              customization.labelFinish.extraFinishes
+                            }
+                          />
+                          {dielineEditorTool === "hand" && (
+                            <div
+                              className={`absolute inset-0 z-20 touch-none ${
+                                isDielineCanvasPanning
+                                  ? "cursor-grabbing"
+                                  : "cursor-grab"
+                              }`}
+                              onPointerDown={handleDielinePanPointerDown}
+                              onPointerMove={handleDielinePanPointerMove}
+                              onPointerUp={handleDielinePanPointerUp}
+                              onPointerCancel={handleDielinePanPointerCancel}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
                 {/* Floating Bottom Toolbar */}
-                <div className="absolute bottom-2 left-1/2 z-40 flex w-[calc(100%-1rem)] max-w-[340px] -translate-x-1/2 items-center justify-center gap-1 rounded-full border border-slate-200 bg-white/95 px-1.5 py-1 shadow-lg backdrop-blur-sm sm:bottom-4 sm:w-auto sm:max-w-none sm:px-2 sm:py-1.5">
+                <div className="no-scrollbar absolute bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex w-[calc(100%-0.75rem)] max-w-[calc(100%-0.75rem)] -translate-x-1/2 touch-pan-x flex-nowrap items-center justify-start gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white/95 px-1.5 py-1 shadow-lg backdrop-blur-sm sm:bottom-4 sm:w-auto sm:max-w-none sm:justify-center sm:overflow-visible sm:rounded-full sm:px-2 sm:py-1.5">
                   {/* Tool Select */}
                   <button
-                    className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-white transition-colors sm:h-8 sm:w-8"
+                    type="button"
+                    className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8 ${
+                      dielineEditorTool === "select"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    }`}
                     title="Select tool"
+                    onClick={() => setDielineEditorTool("select")}
                   >
                     <MousePointer2 className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" />
                   </button>
                   <button
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
+                    type="button"
+                    className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8 ${
+                      dielineEditorTool === "hand"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    }`}
                     title="Hand tool"
-                    onClick={() => toast("Pan mode coming soon")}
+                    onClick={() => setDielineEditorTool("hand")}
                   >
                     <Hand className="h-3.5 w-3.5" />
                   </button>
@@ -5111,46 +5431,57 @@ export default function ProductCustomizer() {
 
                   {/* Undo / Redo */}
                   <button
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
-                    title="Duplicate selected layer"
-                    onClick={() =>
-                      selectedLayerId && duplicateLayer(selectedLayerId)
-                    }
+                    type="button"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:w-8"
+                    title="Undo"
+                    disabled={!canUndoLayerHistory}
+                    onClick={handleUndoLayerHistory}
                   >
-                    <Copy className="h-3.5 w-3.5" />
+                    <Undo2 className="h-3.5 w-3.5" />
                   </button>
                   <button
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
-                    title="Delete selected layer"
-                    onClick={() =>
-                      selectedLayerId && removeLayer(selectedLayerId)
-                    }
+                    type="button"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:w-8"
+                    title="Redo"
+                    disabled={!canRedoLayerHistory}
+                    onClick={handleRedoLayerHistory}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Redo2 className="h-3.5 w-3.5" />
                   </button>
 
-                  <div className="mx-1 hidden h-5 w-px bg-slate-200 sm:mx-1.5 sm:block" />
+                  <div className="mx-1 h-5 w-px bg-slate-200 sm:mx-1.5" />
 
-                  {/* Zoom Controls - hidden on mobile */}
+                  {/* Zoom Controls */}
                   <button
-                    className="hidden h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:flex"
+                    type="button"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
                     title="Zoom out"
                     onClick={() => adjustDielineZoom(-0.1)}
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
-                  <span className="hidden min-w-[3rem] text-center text-[11px] font-semibold text-slate-600 sm:block">
+                  <span className="hidden min-w-[3rem] text-center text-[10px] font-semibold text-slate-600 sm:block sm:text-[11px]">
                     {Math.round(dielineZoom * 100)}%
                   </span>
                   <button
-                    className="hidden h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:flex"
+                    type="button"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:hidden"
+                    title="Reset zoom"
+                    onClick={() => setDielineZoom(1)}
+                  >
+                    <Box className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
                     title="Zoom in"
                     onClick={() => adjustDielineZoom(0.1)}
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
                   <button
-                    className="hidden rounded-full px-2 text-[11px] font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:block"
+                    type="button"
+                    className="hidden rounded-full px-2 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:block sm:text-[11px]"
                     title="Reset zoom"
                     onClick={() => setDielineZoom(1)}
                   >
@@ -5191,6 +5522,10 @@ export default function ProductCustomizer() {
             duplicateLayer={duplicateLayer}
             setSelectedLayerId={setSelectedLayerId}
             handleRotateLayer={handleRotateLayer}
+            canUndoLayerHistory={canUndoLayerHistory}
+            canRedoLayerHistory={canRedoLayerHistory}
+            handleUndoLayerHistory={handleUndoLayerHistory}
+            handleRedoLayerHistory={handleRedoLayerHistory}
             isGlobalMaterialOverrideActive={isGlobalMaterialOverrideActive}
             activeTool={activeTool}
             setActiveTool={setActiveTool}

@@ -731,12 +731,21 @@ export const TextureEditor = forwardRef<
         placeholderLayout.fontSizeMain * 2.2,
         72,
       );
-      return watermarkItems.filter((pos, idx) => {
-        if (idx % 4 !== 0) return false;
+      const picks = new Map<
+        string,
+        { x: number; y: number; flipped: boolean }
+      >();
+      for (let idx = 0; idx < watermarkItems.length; idx++) {
+        const pos = watermarkItems[idx];
+        if (!pos || idx % 6 !== 0) continue;
         const dx = Math.abs(pos.x - placeholderLayout.x);
         const dy = Math.abs(pos.y - placeholderLayout.y);
-        return dx > centerExclusionX || dy > centerExclusionY;
-      });
+        if (!(dx > centerExclusionX || dy > centerExclusionY)) continue;
+        const key = `${pos.x < placeholderLayout.x ? "l" : "r"}${pos.y < placeholderLayout.y ? "t" : "b"}`;
+        if (!picks.has(key)) picks.set(key, pos);
+        if (picks.size >= 4) break;
+      }
+      return Array.from(picks.values());
     }, [placeholderLayout, renderFor3DTexture, watermarkItems]);
 
     // Counter to trigger canvas re-export when images finish loading
@@ -1020,10 +1029,10 @@ export const TextureEditor = forwardRef<
       : Math.max(0.24, Math.min(0.7, watermarkOpacity * 1.8));
     const guideLineOpacityFinal = renderFor3DTexture
       ? Math.min(0.38, Math.max(0.14, guideLineOpacity * 0.42))
-      : guideLineOpacity;
+      : Math.min(0.22, Math.max(0.08, watermarkOpacity * 0.72));
     const guideLogoOpacityFinal = renderFor3DTexture
       ? Math.min(0.32, Math.max(0.1, guideLogoOpacity * 0.38))
-      : guideLogoOpacity;
+      : Math.min(0.16, Math.max(0.05, watermarkOpacity * 0.56));
     const guideLineStrokeWidth = renderFor3DTexture
       ? Math.max(2, Math.round(width * 0.0012))
       : Math.max(2.5, Math.round(width * 0.0016));
@@ -2058,9 +2067,12 @@ export const TextureEditor = forwardRef<
                 ref={transformerRef}
                 rotateEnabled={true}
                 keepRatio={true}
+                centeredScaling={true}
                 enabledAnchors={[
                   "top-left",
                   "top-right",
+                  "middle-left",
+                  "middle-right",
                   "bottom-left",
                   "bottom-right",
                 ]}

@@ -623,8 +623,12 @@ export const BabylonViewer = memo(
         );
         camera.minZ = 0.001;
         camera.fov = (40 * Math.PI) / 180;
-        camera.lowerRadiusLimit = 0.01;
-        camera.upperRadiusLimit = 500;
+        const initialRadius = camera.radius;
+        camera.lowerRadiusLimit = Math.max(initialRadius * 0.45, 0.05);
+        camera.upperRadiusLimit = Math.max(
+          initialRadius * 3.5,
+          initialRadius + 1,
+        );
 
         // Enable massive vertical rotation around the model (so you can view the top and bottom easily)
         camera.lowerBetaLimit = 0.1; // Almost directly above
@@ -633,6 +637,8 @@ export const BabylonViewer = memo(
         camera.panningSensibility = p.activeTool === "hand" ? 50 : 0;
         camera.wheelPrecision = 50;
         camera.pinchPrecision = 50;
+        camera.wheelDeltaPercentage = 0.012;
+        camera.pinchDeltaPercentage = 0.012;
         if (p.deviceTier === "ultra-low") {
           camera.panningSensibility = p.activeTool === "hand" ? 120 : 0;
           camera.wheelPrecision = 80;
@@ -1374,8 +1380,8 @@ export const BabylonViewer = memo(
 
               camera.radius = radius;
               camera.minZ = Math.max(radius * 0.001, 0.0001);
-              camera.lowerRadiusLimit = radius * 0.25;
-              camera.upperRadiusLimit = radius * 6;
+              camera.lowerRadiusLimit = Math.max(radius * 0.5, 0.05);
+              camera.upperRadiusLimit = radius * 3.2;
             }
 
             // --- Apply initial customization (also needed in base-model mode) ---
@@ -1793,7 +1799,7 @@ export const BabylonViewer = memo(
         } else {
           camera.useAutoRotationBehavior = false;
         }
-      }, [props.autoRotate]);
+      }, [props.autoRotate, props.deviceTier]);
 
       /* ============================================================ */
       /*  ZOOM                                                         */
