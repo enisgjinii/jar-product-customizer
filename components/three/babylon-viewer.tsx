@@ -56,9 +56,11 @@ import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
+import { GridMaterial } from "@babylonjs/materials/grid";
 
 import type { AnimationType } from "@/components/animation-controller";
 import type { BackgroundSettings } from "@/components/mockup-layout";
@@ -288,6 +290,39 @@ function color3ToCssRgb(color?: Color3 | null) {
   return `rgb(${r},${g},${b})`;
 }
 
+function color3FromHexSafe(
+  hex?: string | null,
+  fallback = new Color3(1, 1, 1),
+) {
+  if (!hex) return fallback.clone();
+  try {
+    return Color3.FromHexString(hex);
+  } catch {
+    return fallback.clone();
+  }
+}
+
+function getMeshOriginalColorHex(mesh: Mesh): string | undefined {
+  const meta = (mesh.metadata ??= {}) as Record<string, unknown>;
+  const saved = meta.__originalDisplayColorHex;
+  if (typeof saved === "string" && saved) return saved;
+  const current = getMeshColor(mesh);
+  if (current) meta.__originalDisplayColorHex = current;
+  return current;
+}
+
+function getCompositeBaseColorForMesh(
+  mesh: Mesh,
+  customization: CustomizationState,
+  overrides: Record<string, string>,
+  globalOverride: boolean,
+) {
+  const overrideHex = overrides[mesh.uniqueId.toString()];
+  if (overrideHex) return color3FromHexSafe(overrideHex);
+  if (globalOverride) return color3FromHexSafe(customization.color);
+  return color3FromHexSafe(getMeshOriginalColorHex(mesh));
+}
+
 function isLikelyDedicatedPrintSurfaceMesh(mesh: Mesh): boolean {
   const n = (mesh.name ?? "").toLowerCase();
   if (
@@ -375,6 +410,15 @@ function getTierLightBudget(
 }
 
 const RENDER_BASE_MODEL_ONLY = true;
+const STUDIO_FLOOR_GRID_MESH_NAME = "__studio_floor_grid__";
+const STUDIO_SHADOW_BLOB_MESH_NAME = "__studio_shadow_blob__";
+
+function isStudioHelperMesh(mesh: AbstractMesh) {
+  return (
+    mesh.name === STUDIO_FLOOR_GRID_MESH_NAME ||
+    mesh.name === STUDIO_SHADOW_BLOB_MESH_NAME
+  );
+}
 
 /** Compute axis-aligned bounding box of real geometry meshes */
 function computeSceneBounds(meshes: AbstractMesh[]) {
@@ -453,6 +497,10 @@ export const BabylonViewer = memo(
       const shellMatRef = useRef<PBRMaterial | null>(null);
       const capShellMatRef = useRef<PBRMaterial | null>(null);
       const shadowGenRef = useRef<ShadowGenerator | null>(null);
+      const studioFloorRef = useRef<Mesh | null>(null);
+      const studioFloorMaterialRef = useRef<GridMaterial | null>(null);
+      const studioShadowBlobRef = useRef<Mesh | null>(null);
+      const studioShadowBlobMaterialRef = useRef<StandardMaterial | null>(null);
       const canvasVisibleRef = useRef(true);
       const lastLabelTextureSignatureRef = useRef<string | null>(null);
       const lastCapTextureSignatureRef = useRef<string | null>(null);
@@ -680,6 +728,55 @@ export const BabylonViewer = memo(
           scene.environmentIntensity = 0;
         }
 
+        if (p.viewerRole === "main") {
+          const studioFloor = MeshBuilder.CreateGround(
+            STUDIO_FLOOR_GRID_MESH_NAME,
+            { width: 64, height: 64, subdivisions: 2 },
+            scene,
+          );
+          studioFloor.isPickable = false;
+          studioFloor.receiveShadows = true;
+          studioFloor.position = new Vector3(0, -1, 0);
+          studioFloor.renderingGroupId = 0;
+
+          const gridMat = new GridMaterial("studioFloorGridMaterial", scene);
+          gridMat.backFaceCulling = false;
+          gridMat.mainColor = new Color3(0.91, 0.92, 0.94);
+          gridMat.lineColor = new Color3(1, 1, 1);
+          gridMat.opacity = 0.96;
+          gridMat.gridRatio = 1.2;
+          gridMat.majorUnitFrequency = 8;
+          gridMat.minorUnitVisibility = 0.28;
+          studioFloor.material = gridMat;
+
+          const shadowBlob = MeshBuilder.CreateDisc(
+            STUDIO_SHADOW_BLOB_MESH_NAME,
+            { radius: 1, tessellation: 64 },
+            scene,
+          );
+          shadowBlob.isPickable = false;
+          shadowBlob.rotation.x = Math.PI / 2;
+          shadowBlob.position = new Vector3(0, -0.99, 0);
+          shadowBlob.renderingGroupId = 0;
+
+          const shadowBlobMat = new StandardMaterial(
+            "studioShadowBlobMaterial",
+            scene,
+          );
+          shadowBlobMat.disableLighting = true;
+          shadowBlobMat.diffuseColor = new Color3(0, 0, 0);
+          shadowBlobMat.emissiveColor = new Color3(0, 0, 0);
+          shadowBlobMat.specularColor = new Color3(0, 0, 0);
+          shadowBlobMat.alpha = 0.06;
+          shadowBlobMat.backFaceCulling = false;
+          shadowBlob.material = shadowBlobMat;
+
+          studioFloorRef.current = studioFloor;
+          studioFloorMaterialRef.current = gridMat;
+          studioShadowBlobRef.current = shadowBlob;
+          studioShadowBlobMaterialRef.current = shadowBlobMat;
+        }
+
         // Root node
         const rootNode = new TransformNode("modelRoot", scene);
         rootNodeRef.current = rootNode;
@@ -785,10 +882,32 @@ export const BabylonViewer = memo(
         });
 
         // --- Resize ---
-        const onResize = () => engine.resize();
+        let resizeRafId: number | null = null;
+        let lastResizeWidth = -1;
+        let lastResizeHeight = -1;
+        const scheduleEngineResize = () => {
+          if (resizeRafId !== null) return;
+          resizeRafId = window.requestAnimationFrame(() => {
+            resizeRafId = null;
+            const resizeTarget = canvas.parentElement ?? canvas;
+            const nextWidth = resizeTarget.clientWidth;
+            const nextHeight = resizeTarget.clientHeight;
+            if (
+              nextWidth === lastResizeWidth &&
+              nextHeight === lastResizeHeight
+            ) {
+              return;
+            }
+            lastResizeWidth = nextWidth;
+            lastResizeHeight = nextHeight;
+            engine.resize();
+          });
+        };
+        const onResize = () => scheduleEngineResize();
         window.addEventListener("resize", onResize);
-        const ro = new ResizeObserver(() => engine.resize());
+        const ro = new ResizeObserver(() => scheduleEngineResize());
         if (canvas.parentElement) ro.observe(canvas.parentElement);
+        scheduleEngineResize();
 
         const markInteractionActive = () => {
           recentInteractionUntilRef.current =
@@ -838,6 +957,10 @@ export const BabylonViewer = memo(
           io?.disconnect();
           canvas.removeEventListener("webglcontextlost", onContextLost);
           ro.disconnect();
+          if (resizeRafId !== null) {
+            window.cancelAnimationFrame(resizeRafId);
+            resizeRafId = null;
+          }
           engine.stopRenderLoop();
           scene.dispose();
           engine.dispose();
@@ -866,6 +989,10 @@ export const BabylonViewer = memo(
             capShellMatRef.current = null;
           }
           shadowGenRef.current = null;
+          studioFloorRef.current = null;
+          studioFloorMaterialRef.current = null;
+          studioShadowBlobRef.current = null;
+          studioShadowBlobMaterialRef.current = null;
           loadedMeshesRef.current = [];
         };
       }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -904,6 +1031,7 @@ export const BabylonViewer = memo(
 
         // Dispose every mesh and transform node in scene (nuclear cleanup)
         for (const m of [...scene.meshes]) {
+          if (isStudioHelperMesh(m)) continue;
           if (!m.isDisposed()) m.dispose(false, true);
         }
         for (const tn of [...scene.transformNodes]) {
@@ -949,6 +1077,7 @@ export const BabylonViewer = memo(
               if (!(mesh instanceof Mesh)) continue;
               const mat = mesh.material;
               if (!mat) continue;
+              getMeshOriginalColorHex(mesh);
               if (mat instanceof PBRMaterial) {
                 mat.alpha = 1;
                 mat.transparencyMode = PBRMaterial.MATERIAL_OPAQUE;
@@ -1116,6 +1245,54 @@ export const BabylonViewer = memo(
             // Center at origin — native scale, no normalization
             rootNode.position = bounds.center.scale(-1);
 
+            // Position and scale the studio floor/grid to match the current model.
+            if (propsRef.current.viewerRole === "main") {
+              const maxFootprint = Math.max(
+                Math.abs(bounds.size.x),
+                Math.abs(bounds.size.z),
+                Math.abs(bounds.size.y),
+                1,
+              );
+              const floorY =
+                -Math.abs(bounds.size.y) * 0.5 -
+                Math.max(0.004, Math.abs(bounds.size.y) * 0.02);
+
+              const studioFloor = studioFloorRef.current;
+              if (studioFloor && !studioFloor.isDisposed()) {
+                const targetFloorSize = Math.max(24, maxFootprint * 10.5);
+                studioFloor.scaling.x = targetFloorSize / 64;
+                studioFloor.scaling.z = targetFloorSize / 64;
+                studioFloor.position.x = 0;
+                studioFloor.position.z = 0;
+                studioFloor.position.y = floorY;
+                studioFloor.receiveShadows = Boolean(shadowGenRef.current);
+              }
+
+              const gridMat = studioFloorMaterialRef.current;
+              if (gridMat) {
+                const ratio = Math.max(0.6, Math.min(2.4, maxFootprint / 3.2));
+                gridMat.gridRatio = ratio;
+                gridMat.majorUnitFrequency = maxFootprint > 8 ? 10 : 8;
+                gridMat.minorUnitVisibility = maxFootprint > 6 ? 0.22 : 0.3;
+              }
+
+              const shadowBlob = studioShadowBlobRef.current;
+              const shadowBlobMat = studioShadowBlobMaterialRef.current;
+              if (shadowBlob && !shadowBlob.isDisposed()) {
+                const blobX = Math.max(0.8, Math.abs(bounds.size.x) * 0.95);
+                const blobZ = Math.max(0.65, Math.abs(bounds.size.z) * 0.9);
+                shadowBlob.position.x = 0;
+                shadowBlob.position.z = 0;
+                shadowBlob.position.y = floorY + 0.008;
+                shadowBlob.scaling.x = blobX;
+                shadowBlob.scaling.y = blobZ;
+                shadowBlob.scaling.z = 1;
+              }
+              if (shadowBlobMat) {
+                shadowBlobMat.alpha = shadowGenRef.current ? 0.035 : 0.08;
+              }
+            }
+
             // --- Notify parent ---
             propsRef.current.onMeshesReady?.(meshInfos);
             propsRef.current.onCapPresenceChange?.(
@@ -1256,6 +1433,13 @@ export const BabylonViewer = memo(
             if (!(mesh instanceof Mesh)) continue;
             const mat = mesh.material;
             if (!mat) continue;
+            if (
+              mat instanceof PBRMaterial &&
+              (mat.name === "customLabelMat" || mat.name === "customCapMat") &&
+              Boolean(mat.albedoTexture)
+            ) {
+              continue;
+            }
             const id = mesh.uniqueId.toString();
             const oc = overrides[id];
 
@@ -1334,15 +1518,18 @@ export const BabylonViewer = memo(
           }
           const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
           ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const compositeBaseColor = getCompositeBaseColorForMesh(
+            target,
+            propsRef.current.customization,
+            propsRef.current.meshColorOverrides,
+            propsRef.current.globalMaterialOverride,
+          );
           // Create unique material for target mesh instead of a shell
           let mat = target.material as PBRMaterial;
           if (!mat || mat.name !== "customLabelMat") {
-            const oldColor =
-              mat instanceof PBRMaterial
-                ? mat.albedoColor
-                : new Color3(1, 1, 1);
             mat = new PBRMaterial("customLabelMat", scene);
-            mat.albedoColor = oldColor;
+            // Keep design texture colors true-to-source (avoid multiplying by body color).
+            mat.albedoColor = new Color3(1, 1, 1);
             mat.roughness = DEFAULT_LABEL_FINISH_MATERIAL.roughness;
             mat.metallic = DEFAULT_LABEL_FINISH_MATERIAL.metalness;
             mat.clearCoat.isEnabled = true;
@@ -1361,7 +1548,7 @@ export const BabylonViewer = memo(
           // artifacts. Dedicated label meshes should preserve alpha.
           if (useOpaqueComposite) {
             ctx.globalCompositeOperation = "source-over";
-            ctx.fillStyle = color3ToCssRgb(mat.albedoColor);
+            ctx.fillStyle = color3ToCssRgb(compositeBaseColor);
             ctx.fillRect(0, 0, canvas.width, canvas.height);
           }
           ctx.drawImage(canvas, 0, 0);
@@ -1369,6 +1556,8 @@ export const BabylonViewer = memo(
           lastLabelTextureSignatureRef.current = canvasSignature ?? null;
           shellMeshRef.current = target;
 
+          // Keep material neutral so texture pixels are not tinted by package color.
+          mat.albedoColor = new Color3(1, 1, 1);
           mat.albedoTexture = tex;
           mat.albedoTexture.hasAlpha = !useOpaqueComposite;
           mat.useAlphaFromAlbedoTexture = !useOpaqueComposite;
@@ -1467,15 +1656,18 @@ export const BabylonViewer = memo(
           }
           const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
           ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const compositeBaseColor = getCompositeBaseColorForMesh(
+            capMesh,
+            propsRef.current.customization,
+            propsRef.current.meshColorOverrides,
+            propsRef.current.globalMaterialOverride,
+          );
           // Apply cap directly to the cap's material instead of a shell clone
           let mat = capMesh.material as PBRMaterial;
           if (!mat || mat.name !== "customCapMat") {
-            const oldColor =
-              mat instanceof PBRMaterial
-                ? mat.albedoColor
-                : new Color3(1, 1, 1);
             mat = new PBRMaterial("customCapMat", scene);
-            mat.albedoColor = oldColor;
+            // Neutral base prevents design tinting.
+            mat.albedoColor = new Color3(1, 1, 1);
             mat.roughness = 0.4;
             mat.metallic = 0;
             mat.backFaceCulling = false;
@@ -1487,13 +1679,14 @@ export const BabylonViewer = memo(
 
           // Keep cap geometry fully solid and blend design over the cap color.
           ctx.globalCompositeOperation = "source-over";
-          ctx.fillStyle = color3ToCssRgb(mat.albedoColor);
+          ctx.fillStyle = color3ToCssRgb(compositeBaseColor);
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(canvas, 0, 0);
           tex.update(false);
           lastCapTextureSignatureRef.current = canvasSignature ?? null;
           capShellMeshRef.current = capMesh;
 
+          mat.albedoColor = new Color3(1, 1, 1);
           mat.albedoTexture = tex;
           mat.albedoTexture.hasAlpha = false;
           mat.useAlphaFromAlbedoTexture = false;
@@ -1537,6 +1730,49 @@ export const BabylonViewer = memo(
           recentInteractionUntilRef.current = performance.now() + 250;
         }
       }, [props.capTextureCanvas, props.disableCap, applyCapTexture]);
+
+      // Re-composite label/cap textures when package color overrides change so
+      // baked fallback fills update without tinting the artwork itself.
+      useEffect(() => {
+        const scene = sceneRef.current;
+        if (!scene) return;
+
+        const mainTarget = shellMeshRef.current;
+        if (
+          mainTarget &&
+          props.textureCanvas &&
+          labelTextureRef.current &&
+          !mainTarget.isDisposed()
+        ) {
+          const analysis = analyzeCanvasTexture(props.textureCanvas);
+          if (analysis.hasVisible) {
+            applyLabelTexture(mainTarget, props.textureCanvas, scene);
+          }
+        }
+
+        const capTarget = capShellMeshRef.current;
+        if (
+          capTarget &&
+          !props.disableCap &&
+          props.capTextureCanvas &&
+          capTextureRef.current &&
+          !capTarget.isDisposed()
+        ) {
+          const analysis = analyzeCanvasTexture(props.capTextureCanvas);
+          if (analysis.hasVisible) {
+            applyCapTexture(capTarget, props.capTextureCanvas, scene);
+          }
+        }
+      }, [
+        props.customization.color,
+        props.meshColorOverrides,
+        props.globalMaterialOverride,
+        props.textureCanvas,
+        props.capTextureCanvas,
+        props.disableCap,
+        applyLabelTexture,
+        applyCapTexture,
+      ]);
 
       /* ============================================================ */
       /*  AUTO-ROTATE                                                  */
@@ -1663,7 +1899,9 @@ export const BabylonViewer = memo(
         const scene = sceneRef.current;
         if (!scene) return;
         const bg = props.backgroundSettings;
-        if (bg.type === "solid") {
+        if (!props.isRecording && props.viewerRole === "main") {
+          scene.clearColor = new Color4(0, 0, 0, 0);
+        } else if (bg.type === "solid") {
           scene.clearColor = Color4.FromHexString(bg.value + "ff");
         } else if (bg.type === "gradient" && props.isRecording) {
           const m = bg.value.match(/#[a-fA-F0-9]{3,6}/g);
@@ -1671,7 +1909,7 @@ export const BabylonViewer = memo(
         } else if (!props.isRecording) {
           scene.clearColor = new Color4(0, 0, 0, 0);
         }
-      }, [props.backgroundSettings, props.isRecording]);
+      }, [props.backgroundSettings, props.isRecording, props.viewerRole]);
 
       /* ============================================================ */
       /*  ANIMATION                                                    */

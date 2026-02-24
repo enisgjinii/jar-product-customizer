@@ -1,7 +1,14 @@
 "use client";
 
 import type React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -139,7 +146,7 @@ import {
   getCategoryDisplayName,
   matchShopifyProductToModel,
 } from "@/lib/shopify-model-matcher";
-import { getContrastTextColor, toast } from "@/lib/texture-utils";
+import { toast } from "@/lib/texture-utils";
 
 import { type BackgroundSettings } from "../mockup-layout";
 
@@ -770,13 +777,6 @@ export default function ProductCustomizer() {
     size: Vec3;
   } | null>(null);
 
-  const modelNameFallbackTextColor = useMemo(() => {
-    const name = modelUrl.toLowerCase();
-    if (name.includes("black")) return "#ffffff";
-    if (name.includes("white")) return "#000000";
-    return undefined;
-  }, [modelUrl]);
-
   const capEffectiveColor = useMemo(() => {
     if (!capMeshInfo?.id) return capMeshInfo?.color;
     const override = meshColorOverrides[capMeshInfo.id];
@@ -900,23 +900,8 @@ export default function ProductCustomizer() {
     customization.color,
   ]);
 
-  const capAutoTextColor = useMemo(
-    () =>
-      getContrastTextColor(
-        capEffectiveColor,
-        modelNameFallbackTextColor ?? "#ffffff",
-      ),
-    [capEffectiveColor, modelNameFallbackTextColor],
-  );
-
-  const mainAutoTextColor = useMemo(
-    () =>
-      getContrastTextColor(
-        targetEffectiveColor,
-        modelNameFallbackTextColor ?? "#000000",
-      ),
-    [targetEffectiveColor, modelNameFallbackTextColor],
-  );
+  const capAutoTextColor = "#000000";
+  const mainAutoTextColor = "#000000";
 
   const mainWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
   const capWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
@@ -3588,7 +3573,9 @@ export default function ProductCustomizer() {
         onStepChange={(id) => {
           const idx = STEPS.findIndex((s) => s.id === id);
           if (idx !== -1) {
-            setStepIndex(idx);
+            startTransition(() => {
+              setStepIndex(idx);
+            });
           }
           if (id !== "upload") {
             setIsDielineEditorOpen(false);
@@ -4583,7 +4570,7 @@ export default function ProductCustomizer() {
             className="flex flex-col bg-[#e8edf3]"
           >
             {/* ─── Top Header Bar ─── */}
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 sm:px-4">
+            <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 sm:px-4">
               <button
                 type="button"
                 onClick={() => setIsDielineEditorOpen(false)}
@@ -4592,19 +4579,6 @@ export default function ProductCustomizer() {
                 <ChevronLeft className="h-4 w-4" />
                 Back to 3D
               </button>
-              <span className="hidden text-xs font-semibold text-slate-500 sm:block">
-                Dieline Editor
-              </span>
-              <button
-                type="button"
-                onClick={handleAddImageRequest}
-                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 sm:hidden"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                Upload
-              </button>
-              {/* Desktop placeholder for layout balance */}
-              <div className="hidden w-[88px] sm:block" />
             </div>
             {/* ─── Body: sidebar + canvas ─── */}
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-1 sm:gap-2 sm:p-2 md:flex-row md:gap-3 md:p-3 lg:p-4">

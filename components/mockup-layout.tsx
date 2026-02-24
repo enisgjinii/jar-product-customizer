@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import Image from "next/image";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 
 import { MobileBottomNav } from "./mobile-bottom-nav";
@@ -44,7 +44,8 @@ export function MockupLayout({
 }: MockupLayoutProps) {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const hasLeftPanel = Boolean(leftPanel);
+  const prefersReducedMotion = useReducedMotion();
+  const mobilePanelScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Track viewport size so 3D viewer shift only happens on mobile
   useEffect(() => {
@@ -73,13 +74,21 @@ export function MockupLayout({
     panelTouchStartRef.current = e.touches[0]?.clientY ?? null;
   };
   const handlePanelTouchEnd = (e: React.TouchEvent) => {
+    const scrollTop = mobilePanelScrollRef.current?.scrollTop ?? 0;
     const startY = panelTouchStartRef.current;
     const endY = e.changedTouches[0]?.clientY;
-    if (startY !== null && endY !== undefined && endY - startY > 60) {
+    if (
+      scrollTop <= 4 &&
+      startY !== null &&
+      endY !== undefined &&
+      endY - startY > 52
+    ) {
       setIsPanelOpen(false);
     }
     panelTouchStartRef.current = null;
   };
+  const mobilePanelBottomPadding =
+    "calc(env(safe-area-inset-bottom, 0px) + 5.25rem)";
 
   const getBackgroundStyle = () => {
     if (!backgroundSettings)
@@ -106,7 +115,7 @@ export function MockupLayout({
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#f5f5f5]">
+    <div className="flex h-[100dvh] min-h-[100svh] w-screen overflow-hidden bg-[#f5f5f5]">
       {/* Desktop Sidebar */}
       {!hideChrome && (
         <SidebarNavigation
@@ -133,8 +142,12 @@ export function MockupLayout({
           <motion.div
             initial={{ y: -40, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 400, damping: 30 }}
-            className="flex h-11 items-center justify-center border-b border-gray-100 bg-white/95 backdrop-blur-sm md:hidden"
+            transition={
+              prefersReducedMotion
+                ? { duration: 0 }
+                : { type: "spring", stiffness: 400, damping: 30 }
+            }
+            className="flex h-10 items-center justify-center border-b border-gray-100 bg-white/95 backdrop-blur-sm md:hidden"
           >
             <Image
               src={logoSrc ?? "/PackTHC Logo - DARK.png"}
@@ -149,9 +162,13 @@ export function MockupLayout({
           {/* Main 3D Viewer Area */}
           <motion.div
             animate={{
-              y: isMobile && isPanelOpen ? "-15vh" : "0vh",
+              y: isMobile && isPanelOpen ? "-9vh" : "0vh",
             }}
-            transition={{ type: "spring", stiffness: 280, damping: 30 }}
+            transition={
+              prefersReducedMotion
+                ? { duration: 0 }
+                : { type: "spring", stiffness: 280, damping: 30 }
+            }
             className="relative flex flex-1 items-center justify-center overflow-hidden will-change-transform"
             style={getBackgroundStyle()}
           >
@@ -183,53 +200,91 @@ export function MockupLayout({
           {/* Mobile Sliding Panel */}
           <AnimatePresence>
             {leftPanel && !hideChrome && isPanelOpen && (
-              <motion.div
-                initial={{ y: "100%" }}
-                animate={{ y: 0 }}
-                exit={{ y: "100%" }}
-                transition={{ type: "spring", stiffness: 350, damping: 32 }}
-                className="fixed inset-x-0 bottom-0 z-50 md:hidden"
-                onTouchStart={handlePanelTouchStart}
-                onTouchEnd={handlePanelTouchEnd}
-              >
-                {/* Handle bar - larger touch target for swipe-to-dismiss */}
-                <div className="flex items-center justify-center rounded-t-2xl bg-white pt-3 pb-1 shadow-[0_-8px_30px_rgba(0,0,0,0.08)]">
-                  <div className="h-1.5 w-12 rounded-full bg-gray-300" />
-                </div>
-
-                {/* Panel Content - taller max-height for more usable space */}
-                <div className="pb-safe max-h-[60vh] overflow-y-auto bg-white px-4 pb-24 sm:max-h-[65vh] sm:pb-20">
-                  {/* Header */}
-                  <div className="sticky top-0 z-10 -mx-4 mb-3 flex items-center justify-between border-b border-gray-100 bg-white/95 px-4 py-2.5 backdrop-blur-sm">
-                    <motion.h3
-                      key={activeStep}
-                      initial={{ x: -10, opacity: 0 }}
-                      animate={{ x: 0, opacity: 1 }}
-                      transition={{ duration: 0.2 }}
-                      className="text-sm font-semibold text-gray-900"
-                    >
-                      {activeStep.charAt(0).toUpperCase() +
-                        activeStep.slice(1).replace("_", " ")}
-                    </motion.h3>
-                    <motion.button
-                      whileTap={{ scale: 0.85, rotate: 90 }}
-                      onClick={() => setIsPanelOpen(false)}
-                      className="rounded-full p-2 hover:bg-gray-100 active:bg-gray-200"
-                    >
-                      <X className="h-5 w-5 text-gray-500" />
-                    </motion.button>
+              <>
+                <motion.button
+                  type="button"
+                  aria-label="Close panel"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={
+                    prefersReducedMotion ? { duration: 0 } : { duration: 0.16 }
+                  }
+                  onClick={() => setIsPanelOpen(false)}
+                  className="fixed inset-0 z-40 bg-black/10 md:hidden"
+                />
+                <motion.div
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={{ y: "100%" }}
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0 }
+                      : { type: "spring", stiffness: 350, damping: 32 }
+                  }
+                  className="fixed inset-x-0 bottom-0 z-50 md:hidden"
+                  role="dialog"
+                  aria-label={`${activeStep.replace("_", " ")} panel`}
+                >
+                  {/* Handle bar - swipe-to-dismiss only on the handle to avoid accidental closes while scrolling */}
+                  <div
+                    className="flex touch-pan-y items-center justify-center rounded-t-2xl bg-white pt-2.5 pb-1 shadow-[0_-8px_30px_rgba(0,0,0,0.08)]"
+                    onTouchStart={handlePanelTouchStart}
+                    onTouchEnd={handlePanelTouchEnd}
+                  >
+                    <div className="h-1.5 w-12 rounded-full bg-gray-300" />
                   </div>
 
-                  {/* Content */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.1, duration: 0.25 }}
+                  <div
+                    ref={mobilePanelScrollRef}
+                    className="max-h-[min(64svh,560px)] overflow-y-auto overscroll-y-contain bg-white px-3 pb-4 sm:max-h-[68svh] sm:px-4"
+                    style={{ paddingBottom: mobilePanelBottomPadding }}
                   >
-                    {leftPanel}
-                  </motion.div>
-                </div>
-              </motion.div>
+                    {/* Header */}
+                    <div className="sticky top-0 z-10 -mx-3 mb-2.5 flex items-center justify-between border-b border-gray-100 bg-white/95 px-3 py-2 backdrop-blur-sm sm:-mx-4 sm:px-4">
+                      <motion.h3
+                        key={activeStep}
+                        initial={{ x: -10, opacity: 0 }}
+                        animate={{ x: 0, opacity: 1 }}
+                        transition={
+                          prefersReducedMotion
+                            ? { duration: 0 }
+                            : { duration: 0.18 }
+                        }
+                        className="truncate pr-2 text-sm font-semibold text-gray-900"
+                      >
+                        {activeStep.charAt(0).toUpperCase() +
+                          activeStep.slice(1).replace("_", " ")}
+                      </motion.h3>
+                      <motion.button
+                        type="button"
+                        whileTap={
+                          prefersReducedMotion
+                            ? undefined
+                            : { scale: 0.9, rotate: 60 }
+                        }
+                        onClick={() => setIsPanelOpen(false)}
+                        className="rounded-full p-1.5 hover:bg-gray-100 active:bg-gray-200"
+                      >
+                        <X className="h-[18px] w-[18px] text-gray-500" />
+                      </motion.button>
+                    </div>
+
+                    {/* Content */}
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={
+                        prefersReducedMotion
+                          ? { duration: 0 }
+                          : { delay: 0.06, duration: 0.2 }
+                      }
+                    >
+                      {leftPanel}
+                    </motion.div>
+                  </div>
+                </motion.div>
+              </>
             )}
           </AnimatePresence>
         </div>

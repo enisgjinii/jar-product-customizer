@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
 import { type ModelCategory, getModels } from "@/app/actions/models";
 import type { MeshInfo } from "@/types/customizer";
@@ -47,22 +53,26 @@ export function useModelCategories({
   const [modelCategories, setModelCategories] = useState<ModelCategory[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [modelCategoryFilter, setModelCategoryFilter] = useState("13 DRAM GLB");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const normalizedSearchQuery = deferredSearchQuery.trim().toLowerCase();
+  const hasSearchQuery = normalizedSearchQuery.length > 0;
 
   const filteredCategories = useMemo(() => {
-    if (!searchQuery.trim()) return modelCategories;
+    if (!hasSearchQuery) return modelCategories;
 
-    const q = searchQuery.toLowerCase();
     return modelCategories
       .map((category) => ({
         ...category,
         models: category.models.filter(
           (model) =>
-            model.name.toLowerCase().includes(q) ||
-            (category.displayName || category.name).toLowerCase().includes(q),
+            model.name.toLowerCase().includes(normalizedSearchQuery) ||
+            (category.displayName || category.name)
+              .toLowerCase()
+              .includes(normalizedSearchQuery),
         ),
       }))
       .filter((category) => category.models.length > 0);
-  }, [modelCategories, searchQuery]);
+  }, [hasSearchQuery, modelCategories, normalizedSearchQuery]);
 
   const groupedCategories = useMemo<GroupedCategories[]>(
     () => groupCategories(filteredCategories),
@@ -76,6 +86,17 @@ export function useModelCategories({
 
   const allModelsWithCategory = useMemo(
     () =>
+      modelCategories.flatMap((category) =>
+        category.models.map((model) => ({
+          ...model,
+          categoryName: category.name,
+        })),
+      ),
+    [modelCategories],
+  );
+
+  const filteredModelsWithCategory = useMemo(
+    () =>
       filteredCategories.flatMap((category) =>
         category.models.map((model) => ({
           ...model,
@@ -86,10 +107,12 @@ export function useModelCategories({
   );
 
   const displayModels = useMemo(() => {
-    let baseModels = allModelsWithCategory;
+    let baseModels = hasSearchQuery
+      ? filteredModelsWithCategory
+      : allModelsWithCategory;
 
     // When searching, show results across ALL matching categories
-    if (!searchQuery.trim() && modelCategoryFilter !== ALL_CATEGORIES_FILTER) {
+    if (!hasSearchQuery && modelCategoryFilter !== ALL_CATEGORIES_FILTER) {
       // Otherwise, filter to the selected category
       baseModels = allModelsWithCategory.filter(
         (model) => model.categoryName === modelCategoryFilter,
@@ -97,7 +120,12 @@ export function useModelCategories({
     }
 
     return dedupeModelsByPath(baseModels);
-  }, [allModelsWithCategory, modelCategoryFilter, searchQuery]);
+  }, [
+    allModelsWithCategory,
+    filteredModelsWithCategory,
+    hasSearchQuery,
+    modelCategoryFilter,
+  ]);
 
   const activeModelConfig = useMemo(
     () => allModelsWithCategory.find((model) => model.path === modelUrl),
@@ -128,7 +156,7 @@ export function useModelCategories({
 
   // Auto-select first model - skip for Shopify
   useEffect(() => {
-    if (shopifyTitle || shopifyHandle) return;
+    if (shopifyTitle || shopifyHandle || searchQuery.trim()) return;
 
     if (displayModels.length > 0) {
       const currentModelInList = displayModels.find((m) => m.path === modelUrl);
@@ -140,6 +168,7 @@ export function useModelCategories({
   }, [
     displayModels,
     modelUrl,
+    searchQuery,
     shopifyTitle,
     shopifyHandle,
     setModelUrl,

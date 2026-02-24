@@ -547,22 +547,51 @@ export const TextureEditor = forwardRef<
       const fromTarget = computeFromTargetSize();
       if (fromTarget) return `${fromTarget.w} x ${fromTarget.h} px`;
 
-      return `${width} x ${height} px`;
-    }, [uvBounds, targetSize, width, height]);
+      // Avoid misleading "full texture" placeholder sizes in hidden 3D mode
+      // while target bounds are still resolving.
+      return renderFor3DTexture ? "" : `${width} x ${height} px`;
+    }, [renderFor3DTexture, uvBounds, targetSize, width, height]);
 
     const placeholderLayout = React.useMemo(() => {
       if (!renderFor3DTexture) return textLayout;
-      // In the 3D preview the label wraps around the cylinder, so we constrain
-      // the placeholder text to a narrower front-facing area to avoid clipped
-      // "Upload your images" text while keeping the UV guides visible.
-      const safeWidth = Math.min(textLayout.width * 0.58, width * 0.66);
+      // In the 3D preview, UV centers can be seam-shifted across models.
+      // For wrap-around labels, prefer canvas-centered placeholder placement so
+      // the text stays on the front-facing region and does not clip off-screen.
+      const uvWNorm = uvBounds
+        ? Math.max(0, uvBounds.max[0] - uvBounds.min[0])
+        : 1;
+      const uvHNorm = uvBounds
+        ? Math.max(0, uvBounds.max[1] - uvBounds.min[1])
+        : 0.34;
+      const wrapsAround = uvWNorm >= 0.72;
+      const maxLabelWidth = Math.max(160, textLayout.width);
+      const safeWidth = wrapsAround
+        ? Math.min(maxLabelWidth * 0.5, width * 0.56)
+        : Math.min(maxLabelWidth * 0.7, width * 0.62);
+      const resolvedWidth = Math.max(200, Math.round(safeWidth));
+      const edgePad = Math.max(18, Math.round(width * 0.03));
+      const preferredX = wrapsAround ? width / 2 : textLayout.x;
+      const x = Math.min(
+        width - edgePad - resolvedWidth / 2,
+        Math.max(edgePad + resolvedWidth / 2, preferredX),
+      );
+      const labelHeightPx = Math.max(120, Math.round(uvHNorm * height));
+      const mainFromWidth = Math.round(
+        textLayout.fontSizeMain * (wrapsAround ? 0.72 : 0.76),
+      );
+      const subFromWidth = Math.round(
+        textLayout.fontSizeSub * (wrapsAround ? 0.78 : 0.82),
+      );
+      const maxMainByHeight = Math.max(18, Math.round(labelHeightPx * 0.14));
+      const maxSubByHeight = Math.max(10, Math.round(labelHeightPx * 0.07));
       return {
         ...textLayout,
-        width: Math.max(180, Math.round(safeWidth)),
-        fontSizeMain: Math.max(18, Math.round(textLayout.fontSizeMain * 0.72)),
-        fontSizeSub: Math.max(10, Math.round(textLayout.fontSizeSub * 0.78)),
+        x,
+        width: resolvedWidth,
+        fontSizeMain: Math.max(18, Math.min(mainFromWidth, maxMainByHeight)),
+        fontSizeSub: Math.max(10, Math.min(subFromWidth, maxSubByHeight)),
       };
-    }, [renderFor3DTexture, textLayout, width]);
+    }, [height, renderFor3DTexture, textLayout, uvBounds, width]);
 
     useEffect(() => {
       if (process.env.NEXT_PUBLIC_DEBUG_UV !== "true") return;
@@ -605,13 +634,13 @@ export const TextureEditor = forwardRef<
       const rangeH = endY - startY;
       // Hidden 3D texture uses larger/fewer marks so they survive filtering
       // on curved meshes while also reducing draw cost.
-      const density = renderFor3DTexture ? 0.26 : 0.18;
+      const density = renderFor3DTexture ? 0.34 : 0.18;
       const cellW = Math.max(
-        renderFor3DTexture ? 72 : 48,
+        renderFor3DTexture ? 120 : 48,
         Math.round(rangeW * density),
       );
       const cellH = Math.max(
-        renderFor3DTexture ? 48 : 34,
+        renderFor3DTexture ? 76 : 34,
         Math.round(rangeH * density),
       );
       for (let row = -1; row * cellH + startY <= endY + cellH; row++) {
@@ -638,13 +667,13 @@ export const TextureEditor = forwardRef<
       const rangeH = endY - startY;
       // Hidden 3D texture uses a larger grid so lines remain visible after
       // texture filtering and perspective distortion on the model.
-      const density = renderFor3DTexture ? 0.24 : 0.18;
+      const density = renderFor3DTexture ? 0.34 : 0.18;
       const cellW = Math.max(
-        renderFor3DTexture ? 72 : 48,
+        renderFor3DTexture ? 120 : 48,
         Math.round(rangeW * density),
       );
       const cellH = Math.max(
-        renderFor3DTexture ? 48 : 34,
+        renderFor3DTexture ? 76 : 34,
         Math.round(rangeH * density),
       );
 
@@ -674,6 +703,41 @@ export const TextureEditor = forwardRef<
       }
       return lines;
     }, [width, height, uvBounds, renderFor3DTexture]);
+
+    const guideBoundsRect = React.useMemo(() => {
+      const startX = uvBounds ? uvBounds.min[0] * width : 0;
+      const endX = uvBounds ? uvBounds.max[0] * width : width;
+      const startY = uvBounds ? uvBounds.min[1] * height : 0;
+      const endY = uvBounds ? uvBounds.max[1] * height : height;
+      return {
+        x: startX,
+        y: startY,
+        width: Math.max(1, endX - startX),
+        height: Math.max(1, endY - startY),
+        endY,
+      };
+    }, [height, uvBounds, width]);
+
+    const renderedCrossHatchLines = React.useMemo(() => {
+      if (renderFor3DTexture) return crossHatchLines;
+      // Editor mode: show a curated subset for a cleaner, more premium look.
+      return crossHatchLines.filter((_, idx) => idx % 3 === 0);
+    }, [crossHatchLines, renderFor3DTexture]);
+
+    const guideWatermarkItems = React.useMemo(() => {
+      if (renderFor3DTexture) return watermarkItems;
+      const centerExclusionX = Math.max(placeholderLayout.width * 0.7, 180);
+      const centerExclusionY = Math.max(
+        placeholderLayout.fontSizeMain * 2.2,
+        72,
+      );
+      return watermarkItems.filter((pos, idx) => {
+        if (idx % 4 !== 0) return false;
+        const dx = Math.abs(pos.x - placeholderLayout.x);
+        const dy = Math.abs(pos.y - placeholderLayout.y);
+        return dx > centerExclusionX || dy > centerExclusionY;
+      });
+    }, [placeholderLayout, renderFor3DTexture, watermarkItems]);
 
     // Counter to trigger canvas re-export when images finish loading
     const [imageLoadCounter, setImageLoadCounter] = useState(0);
@@ -924,6 +988,21 @@ export const TextureEditor = forwardRef<
       () => layers.filter((layer) => layer.visible !== false),
       [layers],
     );
+    const hasVisibleTextLayer = React.useMemo(
+      () =>
+        visibleLayers.some(
+          (layer) => layer.type === "text" && layer.content.trim().length > 0,
+        ),
+      [visibleLayers],
+    );
+    const hasVisibleImageLayer = React.useMemo(
+      () =>
+        visibleLayers.some(
+          (layer) => layer.type === "image" && layer.content.trim().length > 0,
+        ),
+      [visibleLayers],
+    );
+    const hasVisibleDesignContent = hasVisibleTextLayer || hasVisibleImageLayer;
     const shouldRenderFinishOverlays =
       showEnhancedEffects && visibleLayers.length <= 18;
     const guideLineColor = renderFor3DTexture
@@ -940,17 +1019,19 @@ export const TextureEditor = forwardRef<
       ? Math.max(0.36, Math.min(0.85, watermarkOpacity * 2.2))
       : Math.max(0.24, Math.min(0.7, watermarkOpacity * 1.8));
     const guideLineOpacityFinal = renderFor3DTexture
-      ? Math.min(1, Math.max(0.9, guideLineOpacity * 1.5))
+      ? Math.min(0.38, Math.max(0.14, guideLineOpacity * 0.42))
       : guideLineOpacity;
     const guideLogoOpacityFinal = renderFor3DTexture
-      ? Math.min(1, Math.max(0.92, guideLogoOpacity * 1.5))
+      ? Math.min(0.32, Math.max(0.1, guideLogoOpacity * 0.38))
       : guideLogoOpacity;
     const guideLineStrokeWidth = renderFor3DTexture
-      ? Math.max(6, Math.round(width * 0.003))
+      ? Math.max(2, Math.round(width * 0.0012))
       : Math.max(2.5, Math.round(width * 0.0016));
-    const placeholderGuideColor = "#000000";
-    const placeholderMainOpacity = 1;
-    const placeholderSubOpacity = 0.92;
+    const placeholderGuideColor =
+      placeholderTextColor || (useLightWatermarkTheme ? "#f8fafc" : "#111827");
+    const placeholderMainOpacity = renderFor3DTexture ? 0.96 : 1;
+    const placeholderSubOpacity = renderFor3DTexture ? 0.86 : 0.92;
+    const canRenderGuideField = !renderFor3DTexture || Boolean(uvBounds);
     const layerViewportProps = React.useMemo(
       () => ({
         x: viewportOffsetX,
@@ -1775,143 +1856,196 @@ export const TextureEditor = forwardRef<
             })()}
 
           {/* Watermark Overlay (exported into texture) */}
-          {showWatermarkOverlay && showEnhancedEffects && (
-            <Layer
-              ref={watermarkLayerRef}
-              listening={false}
-              {...layerViewportProps}
-            >
-              {/* Diamond Cross-Hatch Lines (Pacdora-style visible guide pattern) */}
-              <KonvaGroup
-                opacity={1}
-                clipFunc={(ctx: any) => {
-                  // Outer boundary + reserved holes for logos and placeholder text
-                  // so guide lines don't collide with the visual marks/content.
-                  ctx.moveTo(0, 0);
-                  ctx.lineTo(width, 0);
-                  ctx.lineTo(width, height);
-                  ctx.lineTo(0, height);
-                  ctx.closePath();
-
-                  // In hidden 3D texture renders we keep line visibility high.
-                  // Dense logo holes can erase almost all lines on short labels.
-                  if (!renderFor3DTexture) {
-                    const wmSize = Math.round(width * 0.055);
-                    const ratio = watermarkImage
-                      ? watermarkImage.height / watermarkImage.width
-                      : 0.5;
-                    const wmH = Math.round(wmSize * ratio);
-                    const logoPad = Math.round(wmSize * 0.12);
-                    for (const pos of watermarkItems) {
-                      const lx = pos.x - wmSize / 2 - logoPad;
-                      const ly = pos.y - wmH / 2 - logoPad;
-                      const lw = wmSize + logoPad * 2;
-                      const lh = wmH + logoPad * 2;
-                      // Counter-clockwise rect = exclusion hole
-                      ctx.moveTo(lx, ly);
-                      ctx.lineTo(lx, ly + lh);
-                      ctx.lineTo(lx + lw, ly + lh);
-                      ctx.lineTo(lx + lw, ly);
-                      ctx.closePath();
-                    }
-                  }
-
-                  const textHoleW = Math.min(
-                    Math.max(placeholderLayout.width * 0.82, 220),
-                    width * 0.92,
-                  );
-                  const textHoleH = Math.max(
-                    placeholderLayout.fontSizeMain * 2.9,
-                    placeholderLayout.fontSizeSub * 3.6,
-                    80,
-                  );
-                  const tx = placeholderLayout.x - textHoleW / 2;
-                  const ty = placeholderLayout.y - textHoleH / 2;
-                  ctx.moveTo(tx, ty);
-                  ctx.lineTo(tx, ty + textHoleH);
-                  ctx.lineTo(tx + textHoleW, ty + textHoleH);
-                  ctx.lineTo(tx + textHoleW, ty);
-                  ctx.closePath();
-                }}
+          {showWatermarkOverlay &&
+            showEnhancedEffects &&
+            !hasVisibleDesignContent && (
+              <Layer
+                ref={watermarkLayerRef}
+                listening={false}
+                {...layerViewportProps}
               >
-                {crossHatchLines.map((line, idx) => (
-                  <KonvaLine
-                    key={`xh-${idx}`}
-                    points={line.points}
-                    stroke={guideLineColor}
-                    strokeWidth={guideLineStrokeWidth}
-                    lineCap="butt"
-                    opacity={guideLineOpacityFinal}
-                  />
-                ))}
-              </KonvaGroup>
+                {/* Diamond Cross-Hatch Lines (Pacdora-style visible guide pattern) */}
+                <KonvaGroup
+                  opacity={1}
+                  clipFunc={(ctx: any) => {
+                    // Outer boundary + reserved holes for logos and placeholder text
+                    // so guide lines don't collide with the visual marks/content.
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(width, 0);
+                    ctx.lineTo(width, height);
+                    ctx.lineTo(0, height);
+                    ctx.closePath();
 
-              {/* Repeating Logo Pattern (on top of lines) */}
-              {watermarkImage && (
-                <KonvaGroup opacity={1}>
-                  {watermarkItems.map((pos, idx) => {
-                    const wmSize = Math.round(width * 0.055);
-                    const wmScale = renderFor3DTexture ? 1.25 : 1;
-                    const finalWmSize = Math.round(wmSize * wmScale);
-                    const wmH =
-                      finalWmSize *
-                      (watermarkImage.height / watermarkImage.width);
-                    return (
-                      <KonvaImage
-                        key={`wm-${idx}`}
-                        image={watermarkImage}
-                        x={
-                          pos.flipped
-                            ? pos.x + finalWmSize / 2
-                            : pos.x - finalWmSize / 2
-                        }
-                        y={pos.y - wmH / 2}
-                        width={finalWmSize}
-                        height={wmH}
-                        rotation={0}
-                        scaleX={pos.flipped ? -1 : 1}
-                        opacity={guideLogoOpacityFinal}
-                      />
+                    // In hidden 3D texture renders we keep line visibility high.
+                    // Dense logo holes can erase almost all lines on short labels.
+                    if (!renderFor3DTexture) {
+                      const wmSize = Math.round(width * 0.055);
+                      const ratio = watermarkImage
+                        ? watermarkImage.height / watermarkImage.width
+                        : 0.5;
+                      const wmH = Math.round(wmSize * ratio);
+                      const logoPad = Math.round(wmSize * 0.12);
+                      for (const pos of guideWatermarkItems) {
+                        const lx = pos.x - wmSize / 2 - logoPad;
+                        const ly = pos.y - wmH / 2 - logoPad;
+                        const lw = wmSize + logoPad * 2;
+                        const lh = wmH + logoPad * 2;
+                        // Counter-clockwise rect = exclusion hole
+                        ctx.moveTo(lx, ly);
+                        ctx.lineTo(lx, ly + lh);
+                        ctx.lineTo(lx + lw, ly + lh);
+                        ctx.lineTo(lx + lw, ly);
+                        ctx.closePath();
+                      }
+                    }
+
+                    const textHoleW = Math.min(
+                      Math.max(placeholderLayout.width * 0.82, 220),
+                      width * 0.92,
                     );
-                  })}
+                    const textHoleH = Math.max(
+                      placeholderLayout.fontSizeMain *
+                        (placeholderSizeText ? 2.9 : 2.2),
+                      placeholderLayout.fontSizeSub *
+                        (placeholderSizeText ? 3.6 : 1.6),
+                      placeholderSizeText ? 80 : 58,
+                    );
+                    const tx = placeholderLayout.x - textHoleW / 2;
+                    const ty = placeholderLayout.y - textHoleH / 2;
+                    ctx.moveTo(tx, ty);
+                    ctx.lineTo(tx, ty + textHoleH);
+                    ctx.lineTo(tx + textHoleW, ty + textHoleH);
+                    ctx.lineTo(tx + textHoleW, ty);
+                    ctx.closePath();
+                  }}
+                >
+                  {canRenderGuideField &&
+                    renderedCrossHatchLines.map((line, idx) => (
+                      <KonvaLine
+                        key={`xh-${idx}`}
+                        points={line.points}
+                        stroke={guideLineColor}
+                        strokeWidth={guideLineStrokeWidth}
+                        lineCap={renderFor3DTexture ? "butt" : "round"}
+                        lineJoin={renderFor3DTexture ? "miter" : "round"}
+                        dash={renderFor3DTexture ? undefined : [16, 12]}
+                        opacity={guideLineOpacityFinal}
+                      />
+                    ))}
                 </KonvaGroup>
-              )}
 
-              {/* Central Placeholder Text */}
-              <KonvaGroup>
-                <KonvaText
-                  text="Upload your images"
-                  x={placeholderLayout.x}
-                  y={placeholderLayout.y - placeholderLayout.fontSizeMain * 0.6}
-                  offsetX={placeholderLayout.width / 2}
-                  width={placeholderLayout.width}
-                  fontFamily="Poppins, sans-serif"
-                  fontSize={placeholderLayout.fontSizeMain}
-                  fontStyle="bold"
-                  align="center"
-                  fill={placeholderGuideColor}
-                  opacity={placeholderMainOpacity}
-                  strokeEnabled={false}
-                  shadowOpacity={0}
-                />
-                <KonvaText
-                  text={placeholderSizeText}
-                  x={placeholderLayout.x}
-                  y={placeholderLayout.y + placeholderLayout.fontSizeMain * 0.6}
-                  offsetX={placeholderLayout.width / 2}
-                  width={placeholderLayout.width}
-                  fontFamily="Poppins, sans-serif"
-                  fontSize={placeholderLayout.fontSizeSub}
-                  fontStyle="bold"
-                  align="center"
-                  fill={placeholderGuideColor}
-                  opacity={placeholderSubOpacity}
-                  strokeEnabled={false}
-                  shadowOpacity={0}
-                />
-              </KonvaGroup>
-            </Layer>
-          )}
+                {/* Repeating Logo Pattern (on top of lines) */}
+                {canRenderGuideField && watermarkImage && (
+                  <KonvaGroup opacity={1}>
+                    {guideWatermarkItems.map((pos, idx) => {
+                      const wmSize = Math.round(width * 0.055);
+                      const wmScale = renderFor3DTexture
+                        ? 1.25
+                        : 0.88 + (idx % 3) * 0.08;
+                      const finalWmSize = Math.round(wmSize * wmScale);
+                      const wmH =
+                        finalWmSize *
+                        (watermarkImage.height / watermarkImage.width);
+                      const shouldFlipLogo = renderFor3DTexture
+                        ? pos.flipped
+                        : false;
+                      const logoOpacity = renderFor3DTexture
+                        ? guideLogoOpacityFinal
+                        : guideLogoOpacityFinal * (idx % 2 === 0 ? 0.9 : 0.68);
+                      return (
+                        <KonvaImage
+                          key={`wm-${idx}`}
+                          image={watermarkImage}
+                          x={
+                            shouldFlipLogo
+                              ? pos.x + finalWmSize / 2
+                              : pos.x - finalWmSize / 2
+                          }
+                          y={pos.y - wmH / 2}
+                          width={finalWmSize}
+                          height={wmH}
+                          rotation={0}
+                          scaleX={shouldFlipLogo ? -1 : 1}
+                          opacity={logoOpacity}
+                        />
+                      );
+                    })}
+                  </KonvaGroup>
+                )}
+
+                {/* Soft polish wash for editor mode to reduce visual harshness */}
+                {!renderFor3DTexture && canRenderGuideField && (
+                  <KonvaRect
+                    x={guideBoundsRect.x}
+                    y={guideBoundsRect.y}
+                    width={guideBoundsRect.width}
+                    height={guideBoundsRect.height}
+                    listening={false}
+                    fillLinearGradientStartPoint={{
+                      x: guideBoundsRect.x,
+                      y: guideBoundsRect.y,
+                    }}
+                    fillLinearGradientEndPoint={{
+                      x: guideBoundsRect.x,
+                      y: guideBoundsRect.endY,
+                    }}
+                    fillLinearGradientColorStops={[
+                      0,
+                      "rgba(255,255,255,0.62)",
+                      0.14,
+                      "rgba(255,255,255,0.18)",
+                      0.5,
+                      "rgba(255,255,255,0.03)",
+                      0.86,
+                      "rgba(255,255,255,0.18)",
+                      1,
+                      "rgba(255,255,255,0.62)",
+                    ]}
+                  />
+                )}
+
+                {/* Central Placeholder Text */}
+                <KonvaGroup>
+                  <KonvaText
+                    text="Upload your images"
+                    x={placeholderLayout.x}
+                    y={
+                      placeholderLayout.y - placeholderLayout.fontSizeMain * 0.6
+                    }
+                    offsetX={placeholderLayout.width / 2}
+                    width={placeholderLayout.width}
+                    fontFamily="Poppins, sans-serif"
+                    fontSize={placeholderLayout.fontSizeMain}
+                    fontStyle="bold"
+                    align="center"
+                    fill={placeholderGuideColor}
+                    opacity={placeholderMainOpacity}
+                    strokeEnabled={false}
+                    shadowOpacity={0}
+                  />
+                  {placeholderSizeText ? (
+                    <KonvaText
+                      text={placeholderSizeText}
+                      x={placeholderLayout.x}
+                      y={
+                        placeholderLayout.y +
+                        placeholderLayout.fontSizeMain * 0.6
+                      }
+                      offsetX={placeholderLayout.width / 2}
+                      width={placeholderLayout.width}
+                      fontFamily="Poppins, sans-serif"
+                      fontSize={placeholderLayout.fontSizeSub}
+                      fontStyle="bold"
+                      align="center"
+                      fill={placeholderGuideColor}
+                      opacity={placeholderSubOpacity}
+                      strokeEnabled={false}
+                      shadowOpacity={0}
+                    />
+                  ) : null}
+                </KonvaGroup>
+              </Layer>
+            )}
 
           {/* Transformer Layer - NOT exported to texture */}
           {interactive && (

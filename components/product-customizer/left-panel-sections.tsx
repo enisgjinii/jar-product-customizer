@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 
 import type {
   CustomizationState,
@@ -71,6 +71,9 @@ const BACKGROUND_GRADIENT_PRESETS = [
   "linear-gradient(to top, #30cfd0 0%, #330867 100%)",
   "linear-gradient(to right, #434343 0%, black 100%)",
 ] as const;
+
+const INITIAL_MODEL_CARD_COUNT = 48;
+const MODEL_CARD_PAGE_SIZE = 48;
 
 type GroupedCategory = {
   group: { id: string; icon: string; label: string };
@@ -445,12 +448,33 @@ export function ModelsStepSection({
   setCurrentCategory,
   activeModelConfig,
 }: ModelsStepSectionProps) {
+  const [visibleModelLimit, setVisibleModelLimit] = useState(
+    INITIAL_MODEL_CARD_COUNT,
+  );
   const totalModels = modelCategories.reduce((s, c) => s + c.models.length, 0);
+  const hasSearchQuery = searchQuery.trim().length > 0;
   const selectedModelName =
     activeModelConfig?.name ??
     displayModels.find((m) => m.path === modelUrl)?.name;
   const selectedModelCategory =
     displayModels.find((m) => m.path === modelUrl)?.categoryName ?? null;
+  const selectedModelIndex = useMemo(
+    () => displayModels.findIndex((m) => m.path === modelUrl),
+    [displayModels, modelUrl],
+  );
+  const effectiveVisibleLimit = Math.max(
+    visibleModelLimit,
+    selectedModelIndex >= 0 ? selectedModelIndex + 1 : 0,
+  );
+  const visibleModels = useMemo(
+    () => displayModels.slice(0, effectiveVisibleLimit),
+    [displayModels, effectiveVisibleLimit],
+  );
+  const hasMoreModels = visibleModels.length < displayModels.length;
+
+  useEffect(() => {
+    setVisibleModelLimit(INITIAL_MODEL_CARD_COUNT);
+  }, [searchQuery, modelCategoryFilter]);
 
   return (
     <div className="flex h-full flex-col">
@@ -559,22 +583,26 @@ export function ModelsStepSection({
 
         <div className="flex items-center justify-between px-1 text-[10px]">
           <span className="text-gray-500">
-            {searchQuery.trim()
+            {hasSearchQuery
               ? `Search results: ${displayModels.length}`
               : modelCategoryFilter === ALL_CATEGORIES_FILTER
                 ? `Showing all models (${displayModels.length})`
                 : `Category results: ${displayModels.length}`}
           </span>
-          {modelCategoryFilter !== ALL_CATEGORIES_FILTER &&
-            !searchQuery.trim() && (
-              <button
-                type="button"
-                onClick={() => setModelCategoryFilter(ALL_CATEGORIES_FILTER)}
-                className="font-semibold text-gray-600 hover:text-gray-900"
-              >
-                Show all
-              </button>
-            )}
+          {hasMoreModels && (
+            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[9px] font-medium text-gray-600">
+              Showing {visibleModels.length}
+            </span>
+          )}
+          {modelCategoryFilter !== ALL_CATEGORIES_FILTER && !hasSearchQuery && (
+            <button
+              type="button"
+              onClick={() => setModelCategoryFilter(ALL_CATEGORIES_FILTER)}
+              className="font-semibold text-gray-600 hover:text-gray-900"
+            >
+              Show all
+            </button>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto pr-1">
@@ -593,9 +621,10 @@ export function ModelsStepSection({
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2 pb-4 sm:grid-cols-3">
-              {displayModels.map((m, index) => (
+              {visibleModels.map((m, index) => (
                 <button
                   key={`${m.path}::${m.categoryName}::${index}`}
+                  type="button"
                   onClick={() => {
                     setModelUrl(m.path);
                     setCurrentCategory(m.categoryName);
@@ -606,6 +635,10 @@ export function ModelsStepSection({
                       : "border-border/60 hover:border-primary/30 bg-white hover:shadow-sm"
                   }`}
                   title={`${m.name} (${cleanCategoryName(m.categoryName)})`}
+                  style={{
+                    contentVisibility: "auto",
+                    containIntrinsicSize: "76px 86px",
+                  }}
                 >
                   <div className="absolute top-1 right-1 flex items-center gap-1">
                     {modelUrl === m.path && (
@@ -629,6 +662,22 @@ export function ModelsStepSection({
                   </span>
                 </button>
               ))}
+            </div>
+          )}
+          {hasMoreModels && (
+            <div className="sticky bottom-0 mt-2 border-t border-gray-100 bg-white/95 py-2 pr-1 backdrop-blur-sm">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 w-full text-xs"
+                onClick={() =>
+                  setVisibleModelLimit((prev) => prev + MODEL_CARD_PAGE_SIZE)
+                }
+              >
+                Load More Models ({displayModels.length - visibleModels.length}{" "}
+                left)
+              </Button>
             </div>
           )}
         </div>
