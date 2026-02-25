@@ -40,7 +40,7 @@ export function useDeviceProfile() {
   );
 
   const pipPreviewDpr = useMemo(
-    () => Math.min(1.2, Math.max(previewDpr, 0.4)),
+    () => Math.min(1.4, Math.max(previewDpr, 0.6)),
     [previewDpr],
   );
 

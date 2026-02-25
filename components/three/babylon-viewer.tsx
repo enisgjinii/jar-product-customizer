@@ -581,7 +581,7 @@ export const BabylonViewer = memo(
           (p.deviceTier === "mid" || p.deviceTier === "high");
         const antialias =
           p.viewerRole === "pip"
-            ? pipHighQualityMode
+            ? p.deviceTier === "mid" || p.deviceTier === "high"
             : p.deviceTier === "mid" || p.deviceTier === "high";
         const engine = new Engine(canvas, antialias, {
           preserveDrawingBuffer: p.preserveDrawingBuffer ?? false,
@@ -605,12 +605,12 @@ export const BabylonViewer = memo(
               ? p.deviceTier === "high"
                 ? 1.25
                 : 1.1
-              : 0.85
+              : 1.0
             : (maxDprByTier[p.deviceTier ?? "mid"] ?? 1.0);
         const baseDpr = Math.max(0.45, Math.min(p.dpr ?? 1, dprCap));
         const minAdaptiveDpr = Math.max(
           0.45,
-          p.viewerRole === "pip" ? baseDpr * 0.75 : baseDpr * 0.58,
+          p.viewerRole === "pip" ? baseDpr * 0.8 : baseDpr * 0.58,
         );
         let activeDpr = baseDpr;
         const applyDpr = (nextDpr: number) => {
@@ -620,8 +620,7 @@ export const BabylonViewer = memo(
         applyDpr(
           Math.max(
             minAdaptiveDpr,
-            baseDpr *
-              (p.viewerRole === "pip" && pipHighQualityMode ? 0.9 : 0.74),
+            baseDpr * (p.viewerRole === "pip" ? 0.88 : 0.74),
           ),
         );
         engineRef.current = engine;
@@ -753,7 +752,11 @@ export const BabylonViewer = memo(
         const allowEnvironmentMap =
           !p.lowPerformanceMode &&
           !ultraLowTier &&
-          !(p.viewerRole === "pip" && p.renderQuality !== "full") &&
+          !(
+            p.viewerRole === "pip" &&
+            p.renderQuality !== "full" &&
+            (p.deviceTier === "ultra-low" || p.deviceTier === "low")
+          ) &&
           !cachedDeviceProfile.disableEnvironmentMap;
         if (allowEnvironmentMap) {
           try {
@@ -833,8 +836,8 @@ export const BabylonViewer = memo(
         const baseTargetFps =
           p.viewerRole === "pip"
             ? p.renderQuality === "full"
-              ? 16
-              : 12
+              ? 30
+              : 24
             : p.deviceTier === "ultra-low"
               ? 16
               : p.deviceTier === "low"
@@ -844,7 +847,7 @@ export const BabylonViewer = memo(
                   : 52;
         const idleTargetFps =
           p.viewerRole === "pip"
-            ? 8
+            ? 14
             : p.deviceTier === "ultra-low"
               ? 8
               : p.deviceTier === "low"
@@ -959,7 +962,7 @@ export const BabylonViewer = memo(
 
         const markInteractionActive = () => {
           recentInteractionUntilRef.current =
-            performance.now() + (p.viewerRole === "pip" ? 350 : 700);
+            performance.now() + (p.viewerRole === "pip" ? 600 : 700);
         };
         recentInteractionUntilRef.current = performance.now() + 1200;
         const cameraMatrixObs = camera.onViewMatrixChangedObservable.add(
