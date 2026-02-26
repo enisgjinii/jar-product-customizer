@@ -1095,6 +1095,9 @@ export const TextureEditor = forwardRef<
             {/* Sticker Background (behind content) */}
             {(() => {
               if (!stickerMaterial) return null;
+              // Keep the 3D model clean before the user adds real content.
+              // The editor can still show guides/placeholders separately.
+              if (renderFor3DTexture && !hasVisibleDesignContent) return null;
               // Map materials to background colors
               // "Clear" means transparent (no rect)
               const mat = stickerMaterial.toLowerCase();
@@ -1867,6 +1870,7 @@ export const TextureEditor = forwardRef<
           {/* Watermark Overlay (exported into texture) */}
           {showWatermarkOverlay &&
             showEnhancedEffects &&
+            !renderFor3DTexture &&
             !hasVisibleDesignContent && (
               <Layer
                 ref={watermarkLayerRef}

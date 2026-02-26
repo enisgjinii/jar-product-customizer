@@ -410,15 +410,12 @@ function getTierLightBudget(
 }
 
 const RENDER_BASE_MODEL_ONLY = true;
-const HIDE_STUDIO_GROUND_ON_MOBILE = true;
+const SHOW_STUDIO_GROUND = false;
 const STUDIO_FLOOR_GRID_MESH_NAME = "__studio_floor_grid__";
 const STUDIO_SHADOW_BLOB_MESH_NAME = "__studio_shadow_blob__";
 
 function shouldShowStudioGround(viewerRole: BabylonViewerProps["viewerRole"]) {
-  if (viewerRole !== "main") return false;
-  if (!HIDE_STUDIO_GROUND_ON_MOBILE) return true;
-  if (typeof window === "undefined") return true;
-  return !window.matchMedia("(max-width: 1023px)").matches;
+  return SHOW_STUDIO_GROUND && viewerRole === "main";
 }
 
 function isStudioHelperMesh(mesh: AbstractMesh) {
