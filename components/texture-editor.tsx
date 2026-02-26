@@ -1958,9 +1958,7 @@ export const TextureEditor = forwardRef<
                       const wmH =
                         finalWmSize *
                         (watermarkImage.height / watermarkImage.width);
-                      const shouldFlipLogo = renderFor3DTexture
-                        ? pos.flipped
-                        : false;
+                      const shouldFlipLogo = false;
                       const logoOpacity = renderFor3DTexture
                         ? guideLogoOpacityFinal
                         : guideLogoOpacityFinal * (idx % 2 === 0 ? 0.9 : 0.68);

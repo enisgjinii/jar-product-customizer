@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { Check, Copy, Heart, Trash2 } from "lucide-react";
+import { Check, Copy, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -408,16 +408,6 @@ export function AdvancedColorPicker({
                   ) : (
                     <Copy className="h-3 w-3" />
                   )}
-                </Button>
-                <Button
-                  size="icon"
-                  variant="outline"
-                  className={`h-8 w-8 shrink-0 ${savedColors.includes(value) ? "bg-red-50 text-red-500 hover:text-red-600" : ""}`}
-                  onClick={handleSaveColor}
-                >
-                  <Heart
-                    className={`h-3 w-3 ${savedColors.includes(value) ? "fill-current" : ""}`}
-                  />
                 </Button>
               </div>
             </div>

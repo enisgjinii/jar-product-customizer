@@ -35,6 +35,7 @@ import type {
   UvBounds,
   Vec3,
 } from "@/types/customizer";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 /* ------------------------------------------------------------------ */
 /*  Babylon.js imports                                                 */
 /* ------------------------------------------------------------------ */
@@ -133,6 +134,7 @@ export interface BabylonViewerHandle {
   getCanvas: () => HTMLCanvasElement | null;
   getEngine: () => Engine | null;
   getScene: () => Scene | null;
+  resetCamera: () => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -195,6 +197,35 @@ function getMeshColor(mesh: AbstractMesh): string | undefined {
   if (mat instanceof PBRMaterial) return mat.albedoColor?.toHexString();
   if (mat instanceof StandardMaterial) return mat.diffuseColor?.toHexString();
   return undefined;
+}
+
+/** Extract UV min/max/center bounds from a mesh's UV set. */
+function extractMeshUvBounds(mesh: Mesh): UvBounds | null {
+  const uvData = mesh.getVerticesData(VertexBuffer.UVKind);
+  if (!uvData || uvData.length < 2) return null;
+  let minU = Infinity,
+    maxU = -Infinity,
+    minV = Infinity,
+    maxV = -Infinity;
+  for (let i = 0; i < uvData.length; i += 2) {
+    const u = uvData[i];
+    const v = uvData[i + 1];
+    if (u < minU) minU = u;
+    if (u > maxU) maxU = u;
+    if (v < minV) minV = v;
+    if (v > maxV) maxV = v;
+  }
+  // Clamp to [0,1] for safety
+  minU = Math.max(0, Math.min(1, minU));
+  maxU = Math.max(0, Math.min(1, maxU));
+  minV = Math.max(0, Math.min(1, minV));
+  maxV = Math.max(0, Math.min(1, maxV));
+  if (maxU - minU < 0.01 || maxV - minV < 0.01) return null;
+  return {
+    min: [minU, minV],
+    max: [maxU, maxV],
+    center: [(minU + maxU) / 2, (minV + maxV) / 2],
+  };
 }
 
 function safeDisposed(mat: PBRMaterial | null | undefined): boolean {
@@ -510,6 +541,15 @@ export const BabylonViewer = memo(
       const lastLabelTextureSignatureRef = useRef<string | null>(null);
       const lastCapTextureSignatureRef = useRef<string | null>(null);
       const recentInteractionUntilRef = useRef(0);
+      const panMaxDistanceRef = useRef(1.0);
+
+      // Tracks an in-progress hand-tool drag
+      const handDragRef = useRef<{
+        pointerId: number;
+        startX: number;
+        startY: number;
+        startTarget: Vector3;
+      } | null>(null);
 
       // Latest props — avoids re-creating closures
       const propsRef = useRef(props);
@@ -519,32 +559,26 @@ export const BabylonViewer = memo(
         (
           camera: ArcRotateCamera,
           activeTool: BabylonViewerProps["activeTool"],
-          deviceTier: BabylonViewerProps["deviceTier"],
+          _deviceTier: BabylonViewerProps["deviceTier"],
         ) => {
-          const panSensibility =
-            deviceTier === "ultra-low" ? 120 : deviceTier === "low" ? 80 : 50;
+          const canvas = canvasRef.current;
+          if (!canvas) return;
 
-          camera.panningSensibility =
-            activeTool === "hand" ? panSensibility : 0;
-
-          // ArcRotate defaults can still rotate while "hand" is selected.
-          // Force left-drag behavior to match the toolbar mode.
-          const pointerInput = camera.inputs.attached.pointers as
-            | {
-                buttons?: number[];
-                panningMouseButton?: number;
-              }
-            | undefined;
-
-          if (pointerInput) {
-            if (activeTool === "hand") {
-              pointerInput.panningMouseButton = 0; // left-drag pans camera target
-              // Keep left button registered; panningMouseButton remaps its action to pan.
-              pointerInput.buttons = [0, 1, 2];
-            } else {
-              pointerInput.panningMouseButton = 1;
-              pointerInput.buttons = [0, 1, 2]; // left-drag rotates/orbits model view
-            }
+          if (activeTool === "hand") {
+            // Fully detach Babylon's camera control.
+            // Our custom pointer/wheel listeners (below) own ALL input in hand mode.
+            camera.detachControl();
+            // Clear any orbit inertia so the model doesn't keep spinning.
+            camera.inertialAlphaOffset = 0;
+            camera.inertialBetaOffset = 0;
+            camera.inertialRadiusOffset = 0;
+          } else {
+            // Re-attach Babylon control for orbit (select mode).
+            camera.attachControl(canvas, true);
+            camera.panningSensibility = 0; // no babylon panning
+            camera.panningInertia = 0;
+            camera.angularSensibilityX = 500;
+            camera.angularSensibilityY = 500;
           }
         },
         [],
@@ -556,6 +590,23 @@ export const BabylonViewer = memo(
           getCanvas: () => canvasRef.current,
           getEngine: () => engineRef.current,
           getScene: () => sceneRef.current,
+          resetCamera: () => {
+            const camera = cameraRef.current;
+            if (!camera) return;
+            camera.alpha = Math.PI / 4;
+            camera.beta = Math.PI / 3;
+            if (loadedMeshesRef.current.length > 0) {
+              const cb = computeSceneBounds(loadedMeshesRef.current);
+              const fovY = camera.fov;
+              const eng = engineRef.current;
+              const aspect =
+                (eng?.getRenderWidth() ?? 1) / (eng?.getRenderHeight() ?? 1);
+              const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
+              const dForH = (cb.size.y * 0.5) / Math.tan(fovY * 0.5);
+              const dForW = (cb.size.x * 0.5) / Math.tan(fovX * 0.5);
+              camera.radius = Math.max(dForH, dForW, cb.size.z * 0.5) * 1.15;
+            }
+          },
         }),
         [],
       );
@@ -962,9 +1013,9 @@ export const BabylonViewer = memo(
             performance.now() + (p.viewerRole === "pip" ? 600 : 700);
         };
         recentInteractionUntilRef.current = performance.now() + 1200;
-        const cameraMatrixObs = camera.onViewMatrixChangedObservable.add(
-          markInteractionActive,
-        );
+        const cameraMatrixObs = camera.onViewMatrixChangedObservable.add(() => {
+          markInteractionActive();
+        });
         canvas.addEventListener("pointerdown", markInteractionActive, {
           passive: true,
         });
@@ -1349,7 +1400,9 @@ export const BabylonViewer = memo(
 
             if (capMeshFound && !props.disableCap) {
               const cbi = (capMeshFound as Mesh).getBoundingInfo();
+              const capUv = extractMeshUvBounds(capMeshFound as Mesh);
               propsRef.current.onCapTargetFound?.({
+                uvBounds: capUv ?? undefined,
                 size: cbi
                   ? toVec3(
                       cbi.boundingBox.maximumWorld.subtract(
@@ -1373,6 +1426,7 @@ export const BabylonViewer = memo(
 
             if (targetMesh) {
               const tbi = (targetMesh as Mesh).getBoundingInfo();
+              const mainUv = extractMeshUvBounds(targetMesh as Mesh);
               const tSize = tbi
                 ? tbi.boundingBox.maximumWorld.subtract(
                     tbi.boundingBox.minimumWorld,
@@ -1386,6 +1440,7 @@ export const BabylonViewer = memo(
               propsRef.current.onTargetFound?.({
                 center: toVec3(tCenter),
                 size: toVec3(tSize),
+                uvBounds: mainUv ?? undefined,
                 modelSize: toVec3(bounds.size),
                 modelUrl: props.modelUrl,
                 meshId: (targetMesh as Mesh).uniqueId.toString(),
@@ -1424,6 +1479,9 @@ export const BabylonViewer = memo(
               camera.minZ = Math.max(radius * 0.001, 0.0001);
               camera.lowerRadiusLimit = Math.max(radius * 0.5, 0.05);
               camera.upperRadiusLimit = radius * 3.2;
+
+              // Max pan travel = ~35% of the fit radius so the model stays on screen
+              panMaxDistanceRef.current = Math.max(radius * 0.35, 0.1);
             }
 
             // --- Apply initial customization (also needed in base-model mode) ---
@@ -2073,6 +2131,123 @@ export const BabylonViewer = memo(
           rootNode.scaling = s0;
         };
       }, [props.activeAnimation, props.isRecording]);
+
+      /* ============================================================ */
+      /*  HAND TOOL — custom pointer-delta pan                        */
+      /* ============================================================ */
+      useEffect(() => {
+        if (props.activeTool !== "hand") return;
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+
+        const onDown = (e: PointerEvent) => {
+          if (e.button !== 0) return;
+          const camera = cameraRef.current;
+          if (!camera) return;
+          canvas.setPointerCapture(e.pointerId);
+          handDragRef.current = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            startTarget: camera.target.clone(),
+          };
+        };
+
+        const onMove = (e: PointerEvent) => {
+          const drag = handDragRef.current;
+          if (!drag || drag.pointerId !== e.pointerId) return;
+          const camera = cameraRef.current;
+          if (!camera) return;
+
+          const rect = canvas.getBoundingClientRect();
+          const dx = e.clientX - drag.startX;
+          const dy = e.clientY - drag.startY;
+
+          // Scale: pixels → world units. 1 canvas-height = camera.radius worth of travel.
+          const panScale = camera.radius / Math.max(rect.height, 1);
+
+          // Extract camera right/up from view matrix (world-space)
+          const vm = camera.getViewMatrix(true);
+          // View matrix row 0 = right, row 1 = up (in camera space → world columns)
+          // To move camera target: subtract right * dx, add up * dy
+          const rx = vm.m[0];
+          const ry = vm.m[4];
+          const rz = vm.m[8];
+          const ux = vm.m[1];
+          const uy = vm.m[5];
+          const uz = vm.m[9];
+
+          // Negate dx so dragging right moves the view right (object goes left)
+          const wx = -dx * panScale * rx + dy * panScale * ux;
+          const wy = -dx * panScale * ry + dy * panScale * uy;
+          const wz = -dx * panScale * rz + dy * panScale * uz;
+
+          let nx = drag.startTarget.x + wx;
+          let ny = drag.startTarget.y + wy;
+          let nz = drag.startTarget.z + wz;
+
+          // Hard clamp: target can't drift farther than panMaxDistanceRef from origin
+          const maxPan = panMaxDistanceRef.current;
+          const distSq = nx * nx + ny * ny + nz * nz;
+          if (distSq > maxPan * maxPan) {
+            const scale = maxPan / Math.sqrt(distSq);
+            nx *= scale;
+            ny *= scale;
+            nz *= scale;
+          }
+
+          camera.target.set(nx, ny, nz);
+        };
+
+        const onUp = (e: PointerEvent) => {
+          if (
+            handDragRef.current &&
+            handDragRef.current.pointerId === e.pointerId
+          ) {
+            try {
+              canvas.releasePointerCapture(e.pointerId);
+            } catch (_) {
+              /* ignore */
+            }
+            handDragRef.current = null;
+          }
+        };
+
+        // Zoom via mouse-wheel (Babylon's wheel input is detached in hand mode)
+        const onWheel = (e: WheelEvent) => {
+          const camera = cameraRef.current;
+          if (!camera) return;
+          e.preventDefault();
+          const factor = e.deltaY > 0 ? 1.06 : 0.94;
+          const lo = camera.lowerRadiusLimit ?? 0.05;
+          const hi = camera.upperRadiusLimit ?? 9999;
+          camera.radius = Math.min(Math.max(camera.radius * factor, lo), hi);
+        };
+
+        canvas.addEventListener("pointerdown", onDown);
+        canvas.addEventListener("pointermove", onMove);
+        canvas.addEventListener("pointerup", onUp);
+        canvas.addEventListener("pointercancel", onUp);
+        canvas.addEventListener("wheel", onWheel, { passive: false });
+
+        return () => {
+          handDragRef.current = null;
+          canvas.removeEventListener("pointerdown", onDown);
+          canvas.removeEventListener("pointermove", onMove);
+          canvas.removeEventListener("pointerup", onUp);
+          canvas.removeEventListener("pointercancel", onUp);
+          canvas.removeEventListener("wheel", onWheel);
+          // Re-attach Babylon control when leaving hand mode
+          const camera = cameraRef.current;
+          if (camera && canvasRef.current) {
+            camera.attachControl(canvasRef.current, true);
+            camera.panningSensibility = 0;
+            camera.panningInertia = 0;
+            camera.angularSensibilityX = 500;
+            camera.angularSensibilityY = 500;
+          }
+        };
+      }, [props.activeTool]);
 
       /* ============================================================ */
       /*  MESH CLICK                                                   */

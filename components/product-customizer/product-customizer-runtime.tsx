@@ -634,6 +634,10 @@ export default function ProductCustomizer() {
     "select",
   );
   const [isDielineCanvasPanning, setIsDielineCanvasPanning] = useState(false);
+  const [dielinePreviewZoomAction, setDielinePreviewZoomAction] = useState<{
+    type: "in" | "out" | "reset";
+    timestamp: number;
+  } | null>(null);
   const [mobileEditorPanelOpen, setMobileEditorPanelOpen] = useState(false);
   const [uploadUrlInput, setUploadUrlInput] = useState("");
   const [isAddingUploadUrl, setIsAddingUploadUrl] = useState(false);
@@ -1297,6 +1301,8 @@ export default function ProductCustomizer() {
   const autoSaveTimeoutRef = useRef<number | null>(null);
   const pendingTextureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const textureUpdateRafRef = useRef<number | null>(null);
+  const pendingCapTextureCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const capTextureUpdateRafRef = useRef<number | null>(null);
   const layerHistoryPastRef = useRef<DesignLayer[][]>([]);
   const layerHistoryFutureRef = useRef<DesignLayer[][]>([]);
   const layerHistoryLastPushAtRef = useRef(0);
@@ -2589,6 +2595,49 @@ export default function ProductCustomizer() {
     };
   }, []);
 
+  const handleCapLayerUpdate = useCallback(
+    (id: string, updates: Partial<DesignLayer>) => {
+      setCapLayers((prev) =>
+        prev.map((layer) => {
+          if (layer.id !== id) return layer;
+          return { ...layer, ...updates };
+        }),
+      );
+    },
+    [],
+  );
+
+  const handleCapTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
+    pendingCapTextureCanvasRef.current = canvas;
+
+    if (typeof window === "undefined") {
+      setCapTextureCanvas(canvas);
+      return;
+    }
+
+    if (capTextureUpdateRafRef.current !== null) return;
+
+    capTextureUpdateRafRef.current = window.requestAnimationFrame(() => {
+      capTextureUpdateRafRef.current = null;
+      const nextCanvas = pendingCapTextureCanvasRef.current;
+      if (nextCanvas) {
+        setCapTextureCanvas(nextCanvas);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (
+        typeof window !== "undefined" &&
+        capTextureUpdateRafRef.current !== null
+      ) {
+        window.cancelAnimationFrame(capTextureUpdateRafRef.current);
+      }
+      capTextureUpdateRafRef.current = null;
+    };
+  }, []);
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) {
@@ -3077,6 +3126,37 @@ export default function ProductCustomizer() {
     () => layers.filter((layer) => layer.type === "text"),
     [layers],
   );
+
+  // ── Cap upload-editor derived data ──
+  const CAP_TEXTURE_SIZE = 512;
+
+  const capUploadEditorLayers = useMemo(
+    () => capLayers.map((layer) => ({ ...layer })),
+    [capLayers],
+  );
+
+  const handleCapUploadEditorLayerUpdate = useCallback(
+    (id: string, updates: Partial<DesignLayer>) => {
+      handleCapLayerUpdate(id, updates);
+    },
+    [handleCapLayerUpdate],
+  );
+
+  const capDielineEditorTargetSize = useMemo(() => {
+    const size = capTargetDims?.size;
+    return size ? { x: size.x, y: size.y, z: size.z } : null;
+  }, [capTargetDims]);
+
+  const capVisibleDielineSize = useMemo(() => {
+    // Cap is typically square; scale it to fit nicely alongside
+    const scale = Math.min(
+      dielineCanvasRect.width / CAP_TEXTURE_SIZE,
+      dielineCanvasRect.height / CAP_TEXTURE_SIZE,
+    );
+    const s = Math.max(0.1, scale * dielineZoom);
+    return Math.round(CAP_TEXTURE_SIZE * s);
+  }, [dielineCanvasRect.width, dielineCanvasRect.height, dielineZoom]);
+
   const hasPlacedDesignContent = useMemo(() => {
     const hasVisibleLayer = (layer: DesignLayer) => {
       if (layer.visible === false || (layer.opacity ?? 1) <= 0) return false;
@@ -3681,7 +3761,9 @@ export default function ProductCustomizer() {
                   Material Preview
                 </span>
                 <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium text-slate-500">
-                  Drag to orbit
+                  {dielineEditorTool === "hand"
+                    ? "Drag to pan"
+                    : "Drag to orbit"}
                 </span>
               </div>
               <div
@@ -3716,10 +3798,10 @@ export default function ProductCustomizer() {
                   onLayerSelect={NOOP}
                   onLayerRotate={NOOP}
                   globalMaterialOverride={isGlobalMaterialOverrideActive}
-                  activeTool="select"
+                  activeTool={dielineEditorTool}
                   activeAnimation="none"
                   isRecording={false}
-                  zoomAction={null}
+                  zoomAction={dielinePreviewZoomAction}
                   cameraViewAction={null}
                   onCameraPoseChange={undefined}
                   capRotationAngle={capRotationAngle}
@@ -5516,11 +5598,93 @@ export default function ProductCustomizer() {
                   </div>
                 </div>
 
+                {/* ── Cap / Top UV Map ── */}
+                {hasCap && (
+                  <div
+                    className={`relative flex w-full flex-col items-center ${
+                      isMobileViewport ? "mt-3" : "mt-6"
+                    }`}
+                  >
+                    <div className="mb-2 flex items-center gap-2">
+                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm">
+                        Cap / Top
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        width: capVisibleDielineSize,
+                        height: capVisibleDielineSize,
+                        overflow: "hidden",
+                        position: "relative",
+                        border: "1px solid #d1fae5",
+                        borderRadius: "0.75rem",
+                        backgroundColor: "white",
+                        boxShadow:
+                          "0 4px 6px -1px rgb(0 0 0 / 0.05), 0 20px 40px -12px rgb(15 23 42 / 0.15)",
+                      }}
+                    >
+                      <div className="grid h-full w-full place-items-center">
+                        <div
+                          className="relative shrink-0"
+                          style={{
+                            width: capVisibleDielineSize,
+                            height: capVisibleDielineSize,
+                          }}
+                        >
+                          <TextureEditor
+                            width={CAP_TEXTURE_SIZE}
+                            height={CAP_TEXTURE_SIZE}
+                            matchContainerSize
+                            layers={capUploadEditorLayers}
+                            selectedLayerId={selectedCapLayerId}
+                            onLayerSelect={setSelectedCapLayerId}
+                            onLayerUpdate={handleCapUploadEditorLayerUpdate}
+                            onLayerDelete={(id) =>
+                              setCapLayers((prev) =>
+                                prev.filter((l) => l.id !== id),
+                              )
+                            }
+                            onLayerDuplicate={(id) => {
+                              setCapLayers((prev) => {
+                                const src = prev.find((l) => l.id === id);
+                                if (!src) return prev;
+                                return [
+                                  ...prev,
+                                  {
+                                    ...src,
+                                    id: `cap-${Date.now()}`,
+                                    x: (src.x ?? 0) + 20,
+                                    y: (src.y ?? 0) + 20,
+                                  },
+                                ];
+                              });
+                            }}
+                            onTextureUpdate={handleCapTextureUpdate}
+                            uvBounds={capUvBounds ?? undefined}
+                            targetSize={capDielineEditorTargetSize}
+                            showWatermarkOverlay
+                            placeholderTextColor={mainAutoTextColor}
+                            watermarkUrl={mainWatermarkLogo}
+                            watermarkOpacity={0.14}
+                            stickerMaterial={
+                              customization.labelFinish.stickerMaterial
+                            }
+                            labelFinishes={customization.labelFinish.finishes}
+                            extraFinishes={
+                              customization.labelFinish.extraFinishes
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Floating Bottom Toolbar */}
                 <div
                   className={`no-scrollbar absolute left-1/2 z-40 flex -translate-x-1/2 touch-pan-x flex-nowrap items-center justify-center gap-0.5 overflow-x-auto border border-slate-200 bg-white/95 shadow-lg backdrop-blur-sm ${isMobileViewport ? "bottom-1.5 w-auto max-w-[calc(100%-1rem)] rounded-full px-2 py-1" : "bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] w-[calc(100%-0.75rem)] max-w-[calc(100%-0.75rem)] gap-1 rounded-2xl px-1.5 py-1 sm:bottom-4 sm:w-auto sm:max-w-none sm:justify-center sm:overflow-visible sm:rounded-full sm:px-2 sm:py-1.5"}`}
                 >
-                  {/* Tool Select */}
+                  {/* Rotate (orbit) */}
                   <button
                     type="button"
                     className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8 ${
@@ -5528,11 +5692,12 @@ export default function ProductCustomizer() {
                         ? "bg-slate-900 text-white"
                         : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                     }`}
-                    title="Select tool"
+                    title="Rotate / Orbit"
                     onClick={() => setDielineEditorTool("select")}
                   >
                     <MousePointer2 className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" />
                   </button>
+                  {/* Pan (move camera) */}
                   <button
                     type="button"
                     className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8 ${
@@ -5540,7 +5705,7 @@ export default function ProductCustomizer() {
                         ? "bg-slate-900 text-white"
                         : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                     }`}
-                    title="Hand tool"
+                    title="Pan / Move camera"
                     onClick={() => setDielineEditorTool("hand")}
                   >
                     <Hand className="h-3.5 w-3.5" />
@@ -5566,6 +5731,23 @@ export default function ProductCustomizer() {
                     onClick={handleRedoLayerHistory}
                   >
                     <Redo2 className="h-3.5 w-3.5" />
+                  </button>
+
+                  <div className="mx-1 h-5 w-px bg-slate-200 sm:mx-1.5" />
+
+                  {/* Reset Camera */}
+                  <button
+                    type="button"
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
+                    title="Reset camera"
+                    onClick={() =>
+                      setDielinePreviewZoomAction({
+                        type: "reset",
+                        timestamp: Date.now(),
+                      })
+                    }
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
                   </button>
 
                   <div className="mx-1 h-5 w-px bg-slate-200 sm:mx-1.5" />
@@ -6173,6 +6355,16 @@ export default function ProductCustomizer() {
             uvBounds={uvBounds}
             targetDims={targetDims}
             modelDims={modelDims}
+            hasCap={hasCap}
+            capLayers={capLayers}
+            selectedCapLayerId={selectedCapLayerId}
+            setSelectedCapLayerId={setSelectedCapLayerId}
+            handleCapLayerUpdate={handleCapLayerUpdate}
+            handleCapTextureUpdate={handleCapTextureUpdate}
+            capShowWatermarkOverlay={capShowWatermarkOverlay}
+            capUvBounds={capUvBounds}
+            capTargetDims={capTargetDims}
+            capEffectiveColor={capEffectiveColor}
           />
         )}
 

@@ -9,6 +9,7 @@ import {
   MousePointer2,
   Plus,
   Redo2,
+  RotateCcw,
   Undo2,
   X,
 } from "lucide-react";
@@ -85,12 +86,28 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     uvBounds,
     targetDims,
     modelDims,
+    // Cap-related props for hidden cap TextureEditor
+    hasCap,
+    capLayers,
+    selectedCapLayerId,
+    setSelectedCapLayerId,
+    handleCapLayerUpdate,
+    handleCapTextureUpdate,
+    capShowWatermarkOverlay,
+    capUvBounds,
+    capTargetDims,
+    capEffectiveColor,
   } = props;
 
   const hiddenEditorTargetSize = useMemo(() => {
     const size = targetDims?.size ?? modelDims;
     return size ? { x: size.x, y: size.y, z: size.z } : null;
   }, [modelDims, targetDims]);
+
+  const hiddenCapEditorTargetSize = useMemo(() => {
+    const size = capTargetDims?.size;
+    return size ? { x: size.x, y: size.y, z: size.z } : null;
+  }, [capTargetDims]);
   const showViewerChrome = true;
   const showStudioViewportBackdrop = useMemo(() => {
     if (!backgroundSettings || backgroundSettings.type !== "solid")
@@ -200,11 +217,11 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
         </ModelErrorBoundary>
 
         {isModelLoading && (
-          <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-white/80 backdrop-blur-sm transition-opacity duration-300">
-            <div className="flex flex-col items-center gap-3">
-              <div className="h-10 w-10 animate-spin rounded-full border-4 border-gray-200 border-t-blue-500" />
-              <span className="text-sm font-medium text-gray-600">
-                Loading Model…
+          <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-white/70 backdrop-blur-sm transition-opacity duration-300">
+            <div className="flex flex-col items-center gap-2.5">
+              <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-neutral-200 border-t-neutral-600" />
+              <span className="text-xs font-medium tracking-wide text-neutral-500">
+                Loading model…
               </span>
             </div>
           </div>
@@ -306,16 +323,16 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
               <button
                 type="button"
                 onClick={() => setIsCameraDockOpen((prev: boolean) => !prev)}
-                className={`group relative flex h-14 w-14 items-center justify-center rounded-full border shadow-[0_12px_24px_rgba(15,23,42,0.25)] transition-all ${
+                className={`group relative flex h-11 w-11 items-center justify-center rounded-xl border shadow-[0_2px_12px_rgba(0,0,0,0.08)] transition-all ${
                   isCameraDockOpen
-                    ? "border-foreground/20 bg-foreground text-background"
-                    : "border-border bg-background/95 text-foreground hover:bg-muted/50"
+                    ? "border-neutral-300 bg-neutral-900 text-white"
+                    : "border-neutral-200/60 bg-white/95 text-neutral-600 backdrop-blur-md hover:bg-neutral-50"
                 }`}
-                title={isCameraDockOpen ? "Hide views" : "Show views"}
+                title={isCameraDockOpen ? "Hide views" : "Camera views"}
               >
-                <Box className="h-5 w-5 transition-transform group-hover:scale-110" />
+                <Box className="h-4 w-4 transition-transform group-hover:scale-105" />
                 {savedCameraViews.length > 0 && (
-                  <span className="bg-primary text-primary-foreground absolute -top-1 -right-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1 text-[10px] font-bold">
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-neutral-900 px-1 text-[9px] font-bold text-white">
                     {savedCameraViews.length}
                   </span>
                 )}
@@ -331,49 +348,68 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
         )}
 
         {showViewerChrome && (
-          <div className="absolute top-20 right-4 z-20 hidden flex-col rounded-2xl bg-white p-2 shadow-lg md:flex">
+          <div className="absolute top-1/2 right-3 z-20 hidden -translate-y-1/2 flex-col items-center gap-0.5 rounded-xl border border-neutral-200/60 bg-white/95 p-1 shadow-[0_2px_12px_rgba(0,0,0,0.06)] backdrop-blur-md md:flex">
+            {/* Select */}
             <button
               onClick={() => setActiveTool("select")}
-              className={`rounded-xl p-3 transition-colors ${
+              className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition-all ${
                 activeTool === "select"
-                  ? "bg-gray-100 text-gray-900"
-                  : "text-gray-500 hover:bg-gray-50 hover:text-gray-700"
+                  ? "bg-neutral-900 text-white shadow-sm"
+                  : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
               }`}
               title="Select Tool (V)"
             >
-              <MousePointer2 className="h-5 w-5" />
+              <MousePointer2 className="h-4 w-4" />
             </button>
 
+            {/* Hand / Pan */}
             <button
               onClick={() => setActiveTool("hand")}
-              className={`rounded-xl p-3 transition-colors ${
+              className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition-all ${
                 activeTool === "hand"
-                  ? "bg-gray-100 text-gray-900"
-                  : "text-gray-500 hover:bg-gray-50 hover:text-gray-700"
+                  ? "bg-neutral-900 text-white shadow-sm"
+                  : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
               }`}
-              title="Hand Tool (H)"
+              title="Hand / Pan (H)"
             >
-              <Hand className="h-5 w-5" />
+              <Hand className="h-4 w-4" />
             </button>
 
-            <div className="mx-2 my-1 border-t border-gray-200" />
+            <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
 
+            {/* Undo */}
             <button
               onClick={handleUndoLayerHistory}
               disabled={!canUndoLayerHistory}
-              className="rounded-xl p-3 text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700 disabled:pointer-events-none disabled:opacity-30"
               title="Undo (Cmd+Z)"
             >
-              <Undo2 className="h-5 w-5" />
+              <Undo2 className="h-4 w-4" />
             </button>
 
+            {/* Redo */}
             <button
               onClick={handleRedoLayerHistory}
               disabled={!canRedoLayerHistory}
-              className="rounded-xl p-3 text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-600 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700 disabled:pointer-events-none disabled:opacity-30"
               title="Redo (Cmd+Shift+Z)"
             >
-              <Redo2 className="h-5 w-5" />
+              <Redo2 className="h-4 w-4" />
+            </button>
+
+            <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
+
+            {/* Reset Camera */}
+            <button
+              onClick={() => {
+                if (mainViewerRef?.current?.resetCamera) {
+                  mainViewerRef.current.resetCamera();
+                }
+              }}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700"
+              title="Reset Camera"
+            >
+              <RotateCcw className="h-4 w-4" />
             </button>
           </div>
         )}
@@ -402,6 +438,26 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
           extraFinishes={customization.labelFinish.extraFinishes}
           interactive={false}
         />
+        {/* Hidden Cap TextureEditor — generates cap texture for the 3D model */}
+        {hasCap && (
+          <TextureEditor
+            ref={undefined}
+            width={512}
+            height={512}
+            layers={capLayers ?? []}
+            selectedLayerId={selectedCapLayerId}
+            onLayerSelect={setSelectedCapLayerId ?? (() => {})}
+            onLayerUpdate={handleCapLayerUpdate ?? (() => {})}
+            onTextureUpdate={handleCapTextureUpdate ?? (() => {})}
+            uvOverlayUrl={undefined}
+            showWatermarkOverlay={capShowWatermarkOverlay ?? true}
+            watermarkOpacity={0.36}
+            surfaceColorHint={capEffectiveColor ?? customization.color}
+            uvBounds={capUvBounds ?? undefined}
+            targetSize={hiddenCapEditorTargetSize}
+            interactive={false}
+          />
+        )}
       </div>
     </>
   );

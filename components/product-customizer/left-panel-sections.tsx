@@ -706,24 +706,33 @@ export function BackgroundStepSection({
   handleBgImageUpload,
 }: BackgroundStepSectionProps) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <Tabs defaultValue="color" className="w-full">
-        <TabsList className="bg-muted/50 grid w-full grid-cols-3 rounded-xl p-1">
-          <TabsTrigger value="color" className="text-xs">
+        <TabsList className="grid h-8 w-full grid-cols-3 rounded-md bg-gray-100 p-0.5">
+          <TabsTrigger
+            value="color"
+            className="rounded-[6px] px-2 text-[10px] font-semibold data-[state=active]:bg-white"
+          >
             Color
           </TabsTrigger>
-          <TabsTrigger value="ai" className="text-xs">
+          <TabsTrigger
+            value="ai"
+            className="rounded-[6px] px-2 text-[10px] font-semibold data-[state=active]:bg-white"
+          >
             AI
           </TabsTrigger>
-          <TabsTrigger value="image" className="text-xs">
+          <TabsTrigger
+            value="image"
+            className="rounded-[6px] px-2 text-[10px] font-semibold data-[state=active]:bg-white"
+          >
             Image
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="color" className="mt-4 space-y-4">
-          <div className="space-y-3">
+        <TabsContent value="color" className="mt-2 space-y-2">
+          <div className="rounded-lg border border-gray-200 bg-white p-2">
             <AdvancedColorPicker
-              label="Solid Color"
+              label="Solid"
               value={
                 backgroundSettings.type === "solid"
                   ? backgroundSettings.value
@@ -734,80 +743,90 @@ export function BackgroundStepSection({
               }
             />
           </div>
-          <div className="space-y-3 pt-2">
-            <Label className="text-xs font-semibold">Preset Gradients</Label>
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-              {BACKGROUND_GRADIENT_PRESETS.map((grad) => (
-                <button
-                  key={grad}
-                  className="aspect-square w-full rounded-full border border-black/5 shadow-sm transition-transform hover:scale-110 hover:shadow-md"
-                  style={{ background: grad }}
-                  onClick={() =>
-                    setBackgroundSettings({ type: "gradient", value: grad })
-                  }
-                />
-              ))}
+
+          <div className="rounded-lg border border-gray-200 bg-white p-2">
+            <Label className="mb-1.5 block text-[10px] font-semibold text-gray-600">
+              Gradients
+            </Label>
+            <div className="grid grid-cols-5 gap-1.5">
+              {BACKGROUND_GRADIENT_PRESETS.map((grad) => {
+                const active =
+                  backgroundSettings.type === "gradient" &&
+                  backgroundSettings.value === grad;
+                return (
+                  <button
+                    key={grad}
+                    onClick={() =>
+                      setBackgroundSettings({ type: "gradient", value: grad })
+                    }
+                    className={`aspect-square rounded-md border transition ${
+                      active
+                        ? "border-black ring-1 ring-black/20"
+                        : "border-black/10 hover:border-black/30"
+                    }`}
+                    style={{ background: grad }}
+                  />
+                );
+              })}
             </div>
           </div>
         </TabsContent>
 
-        <TabsContent value="ai" className="mt-4 space-y-4">
-          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-            <div className="mb-2 flex items-center gap-2">
-              <Sparkles className="h-3.5 w-3.5 text-black" />
-              <span className="text-xs font-bold text-black">
-                AI Background
+        <TabsContent value="ai" className="mt-2 space-y-2">
+          <div className="rounded-lg border border-gray-200 bg-white p-2">
+            <div className="mb-1 flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3 text-gray-800" />
+              <span className="text-[10px] font-semibold text-gray-700">
+                AI Prompt
               </span>
             </div>
-            <p className="text-muted-foreground text-[10px]">
-              Describe a background texture or environment.
-            </p>
+            <textarea
+              className="min-h-[68px] w-full resize-none rounded-md border border-gray-200 bg-gray-50 px-2 py-1.5 text-[11px] text-gray-700 outline-none placeholder:text-gray-400 focus:border-gray-300"
+              placeholder="e.g. clean studio gradient"
+              value={bgAiPrompt}
+              onChange={(e) => setBgAiPrompt(e.target.value)}
+            />
+            <Button
+              className="mt-2 h-8 w-full rounded-md bg-black px-2 text-[11px] font-semibold text-white hover:bg-gray-800"
+              onClick={handleBgAiGenerate}
+              disabled={isBgAiGenerating || !bgAiPrompt}
+            >
+              {isBgAiGenerating ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Wand2 className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              Generate
+            </Button>
           </div>
-          <textarea
-            className="border-input placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[80px] w-full resize-none rounded-xl border bg-transparent px-3 py-2 text-xs shadow-sm focus-visible:ring-1 focus-visible:outline-none"
-            placeholder="e.g. Marble counter top with soft lighting..."
-            value={bgAiPrompt}
-            onChange={(e) => setBgAiPrompt(e.target.value)}
-          />
-          <Button
-            className="w-full bg-black text-white hover:bg-gray-800"
-            onClick={handleBgAiGenerate}
-            disabled={isBgAiGenerating || !bgAiPrompt}
-          >
-            {isBgAiGenerating ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Wand2 className="mr-2 h-4 w-4" />
-            )}
-            Generate Background
-          </Button>
         </TabsContent>
 
-        <TabsContent value="image" className="mt-4 space-y-4">
-          <div className="group relative overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-8 text-center transition-all hover:border-black hover:bg-gray-100">
+        <TabsContent value="image" className="mt-2 space-y-2">
+          <div className="group relative overflow-hidden rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3 text-center transition-colors hover:border-gray-400 hover:bg-gray-100">
             <input
               type="file"
               accept="image/*"
               onChange={handleBgImageUpload}
               className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
             />
-            <div className="flex flex-col items-center gap-3">
-              <div className="rounded-full bg-white p-3 shadow-sm ring-1 ring-gray-100">
-                <ImageIcon className="h-6 w-6 text-black" />
-              </div>
-              <p className="text-sm font-semibold text-gray-900">
-                Upload Background
+            <div className="flex items-center justify-center gap-2">
+              <ImageIcon className="h-4 w-4 text-gray-700" />
+              <p className="text-[11px] font-semibold text-gray-800">
+                Upload image
               </p>
             </div>
           </div>
+
           {backgroundSettings.type === "image" && (
-            <div className="relative mt-2 aspect-video overflow-hidden rounded-lg border">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={backgroundSettings.value}
-                className="h-full w-full object-cover"
-                alt="bg preview"
-              />
+            <div className="overflow-hidden rounded-lg border border-gray-200 bg-white p-1">
+              <div className="relative aspect-video overflow-hidden rounded-md">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={backgroundSettings.value}
+                  className="h-full w-full object-cover"
+                  alt="bg preview"
+                />
+              </div>
             </div>
           )}
         </TabsContent>

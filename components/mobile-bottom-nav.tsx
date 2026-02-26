@@ -72,7 +72,6 @@ export function MobileBottomNav({
     if (!activeStep) return;
     const scroller = navScrollerRef.current;
     if (!scroller) return;
-
     const activeButton = scroller.querySelector<HTMLButtonElement>(
       `button[data-step="${activeStep}"]`,
     );
@@ -91,17 +90,12 @@ export function MobileBottomNav({
   };
 
   return (
-    <motion.nav
-      initial={{ y: 100, opacity: 0 }}
-      animate={mounted ? { y: 0, opacity: 1 } : { y: 100, opacity: 0 }}
-      transition={
-        prefersReducedMotion
-          ? { duration: 0 }
-          : { type: "spring", stiffness: 300, damping: 30, delay: 0.12 }
-      }
-      className="pb-safe fixed right-0 bottom-0 left-0 z-50 md:hidden"
+    <nav
+      className={`pb-safe fixed right-0 bottom-0 left-0 z-50 transition-transform duration-300 md:hidden ${
+        mounted ? "translate-y-0" : "translate-y-full"
+      }`}
     >
-      {/* Cart bar - animated slide-in */}
+      {/* Cart bar */}
       <AnimatePresence>
         {showCart && onAddToCart && (
           <motion.div
@@ -113,64 +107,26 @@ export function MobileBottomNav({
                 ? { duration: 0 }
                 : { type: "spring", stiffness: 400, damping: 35 }
             }
-            className="overflow-hidden border-t border-gray-100 bg-white/95 backdrop-blur-lg"
+            className="overflow-hidden border-t border-neutral-100 bg-white"
           >
             <div className="px-3 py-2">
-              <motion.button
+              <button
                 type="button"
                 onClick={handleCartClick}
                 disabled={isAddingToCart}
-                whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
-                className={`flex min-h-11 w-full items-center justify-center gap-2.5 rounded-2xl px-3 py-2.5 text-sm font-bold text-white shadow-lg transition-colors duration-300 ${
+                className={`flex min-h-10 w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-white transition-colors ${
                   cartAdded && !isAddingToCart
-                    ? "bg-emerald-500 shadow-emerald-200"
-                    : "bg-gradient-to-r from-gray-900 to-black shadow-gray-300"
+                    ? "bg-emerald-500"
+                    : "bg-neutral-900 active:bg-neutral-800"
                 }`}
               >
-                <AnimatePresence mode="wait">
-                  {isAddingToCart ? (
-                    <motion.div
-                      key="loading"
-                      initial={{ scale: 0, rotate: -180 }}
-                      animate={{ scale: 1, rotate: 0 }}
-                      exit={{ scale: 0, rotate: 180 }}
-                      transition={
-                        prefersReducedMotion
-                          ? { duration: 0 }
-                          : { duration: 0.2 }
-                      }
-                    >
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    </motion.div>
-                  ) : cartAdded ? (
-                    <motion.div
-                      key="check"
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      exit={{ scale: 0 }}
-                      transition={{
-                        ...(prefersReducedMotion
-                          ? { duration: 0 }
-                          : {
-                              type: "spring" as const,
-                              stiffness: 500,
-                              damping: 25,
-                            }),
-                      }}
-                    >
-                      <Check className="h-4 w-4" />
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key="cart"
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      exit={{ scale: 0 }}
-                    >
-                      <ShoppingCart className="h-4 w-4" />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {isAddingToCart ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : cartAdded ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <ShoppingCart className="h-4 w-4" />
+                )}
                 <span>
                   {isAddingToCart
                     ? "Adding..."
@@ -179,91 +135,56 @@ export function MobileBottomNav({
                       : "Add to Cart"}
                 </span>
                 {cartPrice && !cartAdded && (
-                  <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 text-xs">
                     ${cartPrice}
                   </span>
                 )}
-              </motion.button>
+              </button>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Navigation tabs - staggered entrance */}
-      <div className="border-t border-gray-100 bg-white/95 backdrop-blur-xl">
+      {/* Navigation tabs */}
+      <div className="border-t border-neutral-200/60 bg-white/[0.97] backdrop-blur-xl">
         <div
           ref={navScrollerRef}
-          className="no-scrollbar flex snap-x snap-mandatory items-center gap-1 overflow-x-auto overscroll-x-contain px-1.5 py-1.5"
+          className="no-scrollbar flex snap-x snap-mandatory items-center gap-0.5 overflow-x-auto overscroll-x-contain px-1 py-1"
         >
-          {navItems.map((item, index) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeStep === item.id;
 
             return (
-              <motion.button
+              <button
                 key={item.id}
                 type="button"
                 data-step={item.id}
                 aria-label={item.label}
                 aria-pressed={isActive}
                 onClick={() => onStepChange(isActive ? "" : item.id)}
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{
-                  ...(prefersReducedMotion
-                    ? { duration: 0 }
-                    : {
-                        type: "spring" as const,
-                        stiffness: 400,
-                        damping: 30,
-                        delay: 0.03 * index + 0.2,
-                      }),
-                }}
-                whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
-                className={`group relative flex h-[52px] shrink-0 snap-center flex-col items-center justify-center gap-0.5 rounded-xl border px-2 transition-colors duration-200 ${
+                className={`relative flex h-12 shrink-0 snap-center flex-col items-center justify-center gap-0.5 rounded-lg px-2.5 transition-colors ${
                   isActive
-                    ? "min-w-[66px] border-gray-900 bg-gray-900 text-white shadow-sm"
-                    : "min-w-[54px] border-transparent text-gray-500 active:bg-gray-100"
+                    ? "min-w-[60px] bg-neutral-900 text-white"
+                    : "min-w-[50px] text-neutral-400 active:bg-neutral-100"
                 }`}
               >
-                <motion.div
-                  animate={
-                    isActive ? { scale: 1.15, y: -1 } : { scale: 1, y: 0 }
-                  }
-                  transition={
-                    prefersReducedMotion
-                      ? { duration: 0 }
-                      : { type: "spring", stiffness: 500, damping: 28 }
-                  }
-                >
-                  <Icon
-                    className={`h-[18px] w-[18px] ${isActive ? "text-white" : "text-gray-400"}`}
-                    strokeWidth={isActive ? 2.3 : 1.7}
-                  />
-                </motion.div>
+                <Icon
+                  className="h-[17px] w-[17px]"
+                  strokeWidth={isActive ? 2.2 : 1.6}
+                />
                 <span
-                  className={`text-[9px] font-semibold tracking-wide whitespace-nowrap ${
-                    isActive ? "text-white/90" : "text-gray-400"
+                  className={`text-[9px] font-medium tracking-wide whitespace-nowrap ${
+                    isActive ? "text-white/85" : "text-neutral-400"
                   }`}
                 >
                   {item.label}
                 </span>
-                {isActive && (
-                  <motion.span
-                    layoutId="activeNavIndicator"
-                    className="absolute -bottom-0.5 left-1/2 h-0.5 w-5 -translate-x-1/2 rounded-full bg-white/40"
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 400, damping: 30 }
-                    }
-                  />
-                )}
-              </motion.button>
+              </button>
             );
           })}
         </div>
       </div>
-    </motion.nav>
+    </nav>
   );
 }
