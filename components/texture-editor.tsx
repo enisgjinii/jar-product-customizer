@@ -1870,7 +1870,6 @@ export const TextureEditor = forwardRef<
           {/* Watermark Overlay (exported into texture) */}
           {showWatermarkOverlay &&
             showEnhancedEffects &&
-            !renderFor3DTexture &&
             !hasVisibleDesignContent && (
               <Layer
                 ref={watermarkLayerRef}
