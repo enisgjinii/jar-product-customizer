@@ -30,6 +30,8 @@ interface DesignLayer {
   y: number;
   rotation: number;
   scale: number;
+  scaleX?: number;
+  scaleY?: number;
   imageAspect?: number;
   color?: string;
   fontSize?: number;
@@ -1185,8 +1187,8 @@ export const TextureEditor = forwardRef<
                 x: layer.x,
                 y: layer.y,
                 rotation: layer.rotation,
-                scaleX: layer.scale,
-                scaleY: layer.scale,
+                scaleX: layer.scaleX ?? layer.scale,
+                scaleY: layer.scaleY ?? layer.scale,
                 draggable: interactive && !layer.locked,
                 ref: (node: Konva.Node | null) => {
                   if (node) {
@@ -1234,10 +1236,12 @@ export const TextureEditor = forwardRef<
                 onTransform: interactive
                   ? (e: any) => {
                       const node = e.target;
-                      const newScaleX = node.scaleX();
-                      const newScaleY = node.scaleY();
-                      const newScale =
-                        (Math.abs(newScaleX) + Math.abs(newScaleY)) / 2;
+                      const liveScaleX = node.scaleX();
+                      const liveScaleY = node.scaleY();
+                      // Geometric mean as the legacy uniform-scale value
+                      const newScale = Math.sqrt(
+                        Math.abs(liveScaleX) * Math.abs(liveScaleY),
+                      );
                       const updates = {
                         x: node.x(),
                         y: node.y(),
@@ -1252,7 +1256,11 @@ export const TextureEditor = forwardRef<
                       ) {
                         return;
                       }
-                      onLayerUpdate(layer.id, updates);
+                      onLayerUpdate(layer.id, {
+                        ...updates,
+                        scaleX: liveScaleX,
+                        scaleY: liveScaleY,
+                      });
                     }
                   : undefined,
                 onTransformStart: interactive
@@ -1264,20 +1272,23 @@ export const TextureEditor = forwardRef<
                   ? (e: any) => {
                       setInteractionMode(false);
                       const node = e.target;
-                      const newScaleX = node.scaleX();
-                      const newScaleY = node.scaleY();
-                      // Use average of scaleX/scaleY for uniform scale
-                      const newScale =
-                        (Math.abs(newScaleX) + Math.abs(newScaleY)) / 2;
+                      const finalScaleX = node.scaleX();
+                      const finalScaleY = node.scaleY();
+                      // Geometric mean for backward-compat uniform scale
+                      const finalScale = Math.sqrt(
+                        Math.abs(finalScaleX) * Math.abs(finalScaleY),
+                      );
                       onLayerUpdate(layer.id, {
                         x: node.x(),
                         y: node.y(),
                         rotation: node.rotation(),
-                        scale: newScale,
+                        scale: finalScale,
+                        scaleX: finalScaleX,
+                        scaleY: finalScaleY,
                       });
-                      // Reset node scale since we store it in layer.scale
-                      node.scaleX(newScale);
-                      node.scaleY(newScale);
+                      // Keep node in sync so no flicker on re-render
+                      node.scaleX(finalScaleX);
+                      node.scaleY(finalScaleY);
                       clearInteractionUpdateState(`transform:${layer.id}`);
                       scheduleTextureExport(true);
                     }
@@ -2067,16 +2078,24 @@ export const TextureEditor = forwardRef<
               <KonvaTransformer
                 ref={transformerRef}
                 rotateEnabled={true}
-                keepRatio={true}
+                // For image layers allow non-uniform (horizontal/vertical) stretch;
+                // for text we keep ratio so corners scale proportionally.
+                keepRatio={
+                  layers.find((l) => l.id === selectedLayerId)?.type !== "image"
+                }
                 centeredScaling={true}
-                enabledAnchors={[
-                  "top-left",
-                  "top-right",
-                  "middle-left",
-                  "middle-right",
-                  "bottom-left",
-                  "bottom-right",
-                ]}
+                enabledAnchors={
+                  layers.find((l) => l.id === selectedLayerId)?.type === "image"
+                    ? [
+                        "top-left",
+                        "top-right",
+                        "middle-left",
+                        "middle-right",
+                        "bottom-left",
+                        "bottom-right",
+                      ]
+                    : ["top-left", "top-right", "bottom-left", "bottom-right"]
+                }
                 anchorSize={14}
                 anchorCornerRadius={3}
                 anchorStroke="#3b82f6"

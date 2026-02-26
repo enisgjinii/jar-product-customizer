@@ -59,6 +59,8 @@ interface DesignLayer {
   y: number;
   rotation: number;
   scale: number;
+  scaleX?: number;
+  scaleY?: number;
   color?: string;
   fontSize?: number;
   fontFamily?: string;

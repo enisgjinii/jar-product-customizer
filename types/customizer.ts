@@ -33,6 +33,9 @@ export interface DesignLayer {
   y: number;
   rotation: number;
   scale: number;
+  /** Independent per-axis scale used when the image is stretched non-uniformly. */
+  scaleX?: number;
+  scaleY?: number;
   imageAspect?: number;
   color?: string;
   fontSize?: number;
