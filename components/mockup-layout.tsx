@@ -143,20 +143,12 @@ export function MockupLayout({
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex flex-1 overflow-hidden">
           {/* 3D Viewer canvas */}
-          <motion.div
-            animate={{
-              y: isMobile && isPanelOpen ? "-8vh" : "0vh",
-            }}
-            transition={
-              prefersReducedMotion
-                ? { duration: 0 }
-                : { type: "spring", stiffness: 300, damping: 32 }
-            }
+          <div
             className="relative flex flex-1 items-center justify-center overflow-hidden"
             style={getBackgroundStyle()}
           >
             {children}
-          </motion.div>
+          </div>
 
           {/* Desktop floating left panel */}
           {leftPanel && !hideChrome && (

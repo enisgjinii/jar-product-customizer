@@ -107,6 +107,7 @@ import {
   ModelsStepSection,
 } from "@/components/product-customizer/left-panel-sections";
 import { ProductCustomizerMainViewerArea } from "@/components/product-customizer/main-viewer-area";
+import { MobileDielineEditor } from "@/components/product-customizer/mobile-dieline-editor";
 import { PerfDebugHud } from "@/components/product-customizer/perf-debug-hud";
 import { ShopifyFloatingCartButton } from "@/components/product-customizer/shopify-floating-cart-button";
 import { TextureEditor } from "@/components/texture-editor";
@@ -1301,6 +1302,8 @@ export default function ProductCustomizer() {
     if (!isUploadDielineMode || !isMobileViewport) return;
     // Mobile starts from a fitted view
     setDielineZoom(1);
+    setMobileEditorPanelOpen(false);
+    setDielineEditorTool("select");
   }, [currentCategory, isMobileViewport, isUploadDielineMode]);
   const [customPalette, setCustomPalette] = useState<
     Array<{ name: string; hex: string; isFavorite?: boolean }>
@@ -3070,11 +3073,6 @@ export default function ProductCustomizer() {
     return Math.max(384, Math.round(TEXTURE_SIZE / aspect));
   }, [TEXTURE_SIZE, currentDielineDims.height, currentDielineDims.width]);
 
-  const editorYScale = useMemo(
-    () => editorTextureHeight / TEXTURE_SIZE,
-    [editorTextureHeight, TEXTURE_SIZE],
-  );
-
   const dielineCanvasScale = useMemo(() => {
     const baseScale = Math.min(
       dielineCanvasRect.width / TEXTURE_SIZE,
@@ -3106,8 +3104,8 @@ export default function ProductCustomizer() {
 
   const mobileDielineDrawHeight = useMemo(() => {
     if (!isMobileViewport) return visibleDielineHeight;
-    const preferred = Math.round(dielineCanvasRect.height * 0.72);
-    return Math.max(220, Math.min(420, preferred));
+    const preferred = Math.round(dielineCanvasRect.height * 0.96);
+    return Math.max(240, Math.min(620, preferred));
   }, [dielineCanvasRect.height, isMobileViewport, visibleDielineHeight]);
 
   const mobileDielineDrawWidth = useMemo(() => {
@@ -3115,8 +3113,8 @@ export default function ProductCustomizer() {
     const fromHeight = Math.round(
       mobileDielineDrawHeight * mobileDielineAspect,
     );
-    const minInteractiveWidth = Math.round(dielineCanvasRect.width * 0.96);
-    const maxInteractiveWidth = Math.round(dielineCanvasRect.width * 1.08);
+    const minInteractiveWidth = Math.round(dielineCanvasRect.width * 0.98);
+    const maxInteractiveWidth = Math.round(dielineCanvasRect.width * 1.05);
     return Math.max(
       minInteractiveWidth,
       Math.min(maxInteractiveWidth, fromHeight),
@@ -3172,23 +3170,15 @@ export default function ProductCustomizer() {
   }, [modelDims, targetDims]);
 
   const uploadEditorLayers = useMemo(
-    () =>
-      layers.map((layer) => ({
-        ...layer,
-        y: (layer.y ?? 0) * editorYScale,
-      })),
-    [layers, editorYScale],
+    () => layers.map((layer) => ({ ...layer })),
+    [layers],
   );
 
   const handleUploadEditorLayerUpdate = useCallback(
     (id: string, updates: Partial<DesignLayer>) => {
-      const normalizedUpdates = { ...updates };
-      if (typeof normalizedUpdates.y === "number") {
-        normalizedUpdates.y = normalizedUpdates.y / editorYScale;
-      }
-      handleLayerUpdate(id, normalizedUpdates);
+      handleLayerUpdate(id, updates);
     },
-    [editorYScale, handleLayerUpdate],
+    [handleLayerUpdate],
   );
 
   const selectedEditorLayer = useMemo(
@@ -5022,26 +5012,19 @@ export default function ProductCustomizer() {
             }}
             className={`flex flex-col ${isMobileViewport ? "bg-[#f0f4f8]" : "bg-[#e8edf3]"}`}
           >
-            {/* ─── Top Header Bar ─── */}
-            <div
-              className={`sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 backdrop-blur-sm ${isMobileViewport ? "px-2 py-1.5" : "px-3 py-2 sm:px-4"}`}
-            >
-              <button
-                type="button"
-                onClick={() => setIsDielineEditorOpen(false)}
-                className={`flex items-center gap-1 rounded-lg font-semibold text-slate-600 transition-colors hover:bg-slate-100 ${isMobileViewport ? "px-2 py-1 text-[11px]" : "px-3 py-1.5 text-xs"}`}
-              >
-                <ChevronLeft
-                  className={isMobileViewport ? "h-3.5 w-3.5" : "h-4 w-4"}
-                />
-                Back
-              </button>
-              {isMobileViewport && (
-                <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[9px] font-semibold text-blue-600">
-                  {currentDielineDims.width}×{currentDielineDims.height}mm
-                </span>
-              )}
-            </div>
+            {/* ─── Top Header Bar (desktop only) ─── */}
+            {!isMobileViewport && (
+              <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur-sm sm:px-4">
+                <button
+                  type="button"
+                  onClick={() => setIsDielineEditorOpen(false)}
+                  className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Back
+                </button>
+              </div>
+            )}
             {/* ─── Body: sidebar + canvas ─── */}
             <div
               className={`min-h-0 flex-1 gap-2 overflow-x-hidden sm:gap-2 sm:p-2 md:gap-3 md:p-3 lg:p-4 ${
@@ -5485,191 +5468,90 @@ export default function ProductCustomizer() {
 
               {/* ─── Canvas Area + PiP Preview ─── */}
               {isMobileViewport ? (
-                <div
-                  ref={dielineCanvasContainerRef}
-                  onWheel={handleDielineCanvasWheel}
-                  className="relative min-h-0 flex-1 overflow-hidden px-1.5 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+4.1rem)]"
-                  style={{
-                    backgroundColor: "#f0f4f8",
-                    backgroundImage:
-                      "radial-gradient(circle, #cbd5e1 0.5px, transparent 0.5px)",
-                    backgroundSize: "14px 14px",
-                  }}
-                >
-                  {showDielinePreview3D && (
-                    <div className="absolute top-2 right-2 z-50 w-[112px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
-                      <div className="relative aspect-[4/5] w-full">
-                        <BabylonViewer
-                          className="absolute inset-0"
-                          modelUrl={modelUrl}
-                          printAreaMeshName={activePrintAreaMeshName}
-                          disableCap={isCapDisabled}
-                          customization={customization}
-                          textureCanvas={textureCanvas}
-                          capTextureCanvas={capTextureCanvas}
-                          onCapPresenceChange={NOOP}
-                          onCapTargetFound={NOOP}
-                          onTargetFound={NOOP}
-                          requestUvOverlay={false}
-                          meshColorOverrides={meshColorOverrides}
-                          onMeshSelect={NOOP}
-                          onMeshesReady={NOOP}
-                          currentCategory={currentCategory}
-                          autoRotate={dielinePreviewAutoRotate}
-                          layers={EMPTY_DESIGN_LAYERS}
-                          selectedLayerId={null}
-                          onLayerUpdate={NOOP}
-                          onLayerDelete={NOOP}
-                          onLayerDuplicate={NOOP}
-                          onLayerSelect={NOOP}
-                          onLayerRotate={NOOP}
-                          globalMaterialOverride={
-                            isGlobalMaterialOverrideActive
-                          }
-                          activeTool="select"
-                          activeAnimation="none"
-                          isRecording={false}
-                          zoomAction={null}
-                          cameraViewAction={null}
-                          onCameraPoseChange={undefined}
-                          capRotationAngle={capRotationAngle}
-                          renderQuality={
-                            dielinePreviewUseHd ? "full" : "preview"
-                          }
-                          lowPerformanceMode={useReducedEffects}
-                          backgroundSettings={backgroundSettings}
-                          deviceTier={deviceTier}
-                          dpr={dielinePreviewEffectiveDpr}
-                          viewerRole="pip"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowDielinePreview3D(false)}
-                          className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="relative h-full w-full rounded-2xl border border-slate-200/80 bg-white/70 p-1.5 shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
-                    <div className="absolute top-2 left-2 z-20 flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 px-1.5 py-1 shadow-sm">
-                      <button
-                        type="button"
-                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
-                          dielineEditorTool === "select"
-                            ? "bg-slate-900 text-white"
-                            : "text-slate-500 hover:bg-slate-100"
-                        }`}
-                        title="Select"
-                        onClick={() => setDielineEditorTool("select")}
-                      >
-                        <MousePointer2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
-                          dielineEditorTool === "hand"
-                            ? "bg-slate-900 text-white"
-                            : "text-slate-500 hover:bg-slate-100"
-                        }`}
-                        title="Pan"
-                        onClick={() => setDielineEditorTool("hand")}
-                      >
-                        <Hand className="h-3.5 w-3.5" />
-                      </button>
-                      <div className="mx-0.5 h-4 w-px bg-slate-200" />
-                      <button
-                        type="button"
-                        className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100"
-                        title="Zoom out"
-                        onClick={() => adjustDielineZoom(-0.1)}
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="rounded-full px-2 py-1 text-[10px] font-semibold text-slate-600 transition-colors hover:bg-slate-100"
-                        title="Reset zoom"
-                        onClick={() => setDielineZoom(1)}
-                      >
-                        Fit
-                      </button>
-                      <button
-                        type="button"
-                        className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100"
-                        title="Zoom in"
-                        onClick={() => adjustDielineZoom(0.1)}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-
-                    <div
-                      ref={dielineCanvasScrollRef}
-                      className={`no-scrollbar h-full w-full overflow-x-auto overflow-y-hidden rounded-xl bg-white ${
-                        dielineEditorTool === "hand"
-                          ? isDielineCanvasPanning
-                            ? "cursor-grabbing"
-                            : "cursor-grab"
-                          : "cursor-default"
-                      }`}
-                    >
-                      <div className="flex h-full min-w-full items-center justify-center px-2">
-                        <div
-                          className="relative shrink-0"
-                          style={{
-                            width: mobileDielineDrawWidth,
-                            height: mobileDielineDrawHeight,
-                          }}
-                        >
-                          <TextureEditor
-                            ref={dielineEditorRef}
-                            width={TEXTURE_SIZE}
-                            height={editorTextureHeight}
-                            matchContainerSize
-                            fitMode="fill"
-                            layers={uploadEditorLayers}
-                            selectedLayerId={selectedLayerId}
-                            onLayerSelect={setSelectedLayerId}
-                            onLayerUpdate={handleUploadEditorLayerUpdate}
-                            onLayerDelete={removeLayer}
-                            onLayerDuplicate={duplicateLayer}
-                            onTextureUpdate={handleTextureUpdate}
-                            uvOverlayUrl={uvOverlayUrl || undefined}
-                            uvBounds={uvBounds}
-                            targetSize={dielineEditorTargetSize}
-                            showWatermarkOverlay
-                            placeholderTextColor={mainAutoTextColor}
-                            watermarkUrl={mainWatermarkLogo}
-                            watermarkOpacity={0.14}
-                            stickerMaterial={
-                              customization.labelFinish.stickerMaterial
-                            }
-                            labelFinishes={customization.labelFinish.finishes}
-                            extraFinishes={
-                              customization.labelFinish.extraFinishes
-                            }
-                          />
-                          {dielineEditorTool === "hand" && (
-                            <div
-                              className={`absolute inset-0 z-20 touch-none ${
-                                isDielineCanvasPanning
-                                  ? "cursor-grabbing"
-                                  : "cursor-grab"
-                              }`}
-                              onPointerDown={handleDielinePanPointerDown}
-                              onPointerMove={handleDielinePanPointerMove}
-                              onPointerUp={handleDielinePanPointerUp}
-                              onPointerCancel={handleDielinePanPointerCancel}
-                            />
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <MobileDielineEditor
+                  dielineCanvasContainerRef={dielineCanvasContainerRef}
+                  dielineCanvasScrollRef={dielineCanvasScrollRef}
+                  dielineEditorRef={dielineEditorRef}
+                  handleDielineCanvasWheel={handleDielineCanvasWheel}
+                  TEXTURE_SIZE={TEXTURE_SIZE}
+                  uploadEditorLayers={uploadEditorLayers}
+                  selectedLayerId={selectedLayerId}
+                  setSelectedLayerId={setSelectedLayerId}
+                  handleUploadEditorLayerUpdate={handleUploadEditorLayerUpdate}
+                  removeLayer={removeLayer}
+                  duplicateLayer={duplicateLayer}
+                  handleTextureUpdate={handleTextureUpdate}
+                  uvOverlayUrl={uvOverlayUrl || undefined}
+                  uvBounds={uvBounds}
+                  dielineEditorTargetSize={dielineEditorTargetSize}
+                  mainAutoTextColor={mainAutoTextColor}
+                  mainWatermarkLogo={mainWatermarkLogo}
+                  customization={customization}
+                  mobileDielineDrawWidth={mobileDielineDrawWidth}
+                  mobileDielineDrawHeight={mobileDielineDrawHeight}
+                  dielineEditorTool={dielineEditorTool}
+                  setDielineEditorTool={setDielineEditorTool}
+                  isDielineCanvasPanning={isDielineCanvasPanning}
+                  handleDielinePanPointerDown={handleDielinePanPointerDown}
+                  handleDielinePanPointerMove={handleDielinePanPointerMove}
+                  handleDielinePanPointerUp={handleDielinePanPointerUp}
+                  handleDielinePanPointerCancel={handleDielinePanPointerCancel}
+                  dielineZoom={dielineZoom}
+                  setDielineZoom={setDielineZoom}
+                  adjustDielineZoom={adjustDielineZoom}
+                  canUndoLayerHistory={canUndoLayerHistory}
+                  canRedoLayerHistory={canRedoLayerHistory}
+                  handleUndoLayerHistory={handleUndoLayerHistory}
+                  handleRedoLayerHistory={handleRedoLayerHistory}
+                  showDielinePreview3D={showDielinePreview3D}
+                  setShowDielinePreview3D={setShowDielinePreview3D}
+                  modelUrl={modelUrl}
+                  activePrintAreaMeshName={activePrintAreaMeshName}
+                  isCapDisabled={isCapDisabled}
+                  textureCanvas={textureCanvas}
+                  capTextureCanvas={capTextureCanvas}
+                  meshColorOverrides={meshColorOverrides}
+                  currentCategory={currentCategory}
+                  dielinePreviewAutoRotate={dielinePreviewAutoRotate}
+                  isGlobalMaterialOverrideActive={
+                    isGlobalMaterialOverrideActive
+                  }
+                  dielinePreviewEffectiveDpr={dielinePreviewEffectiveDpr}
+                  dielinePreviewUseHd={dielinePreviewUseHd}
+                  useReducedEffects={useReducedEffects}
+                  backgroundSettings={backgroundSettings}
+                  deviceTier={deviceTier}
+                  capRotationAngle={capRotationAngle}
+                  currentDielineDims={currentDielineDims}
+                  setIsDielineEditorOpen={setIsDielineEditorOpen}
+                  editorSidebarTab={editorSidebarTab}
+                  setEditorSidebarTab={setEditorSidebarTab}
+                  mobileEditorPanelOpen={mobileEditorPanelOpen}
+                  setMobileEditorPanelOpen={setMobileEditorPanelOpen}
+                  handleAddImageRequest={handleAddImageRequest}
+                  handlePasteImageFromClipboard={handlePasteImageFromClipboard}
+                  uploadUrlInput={uploadUrlInput}
+                  setUploadUrlInput={setUploadUrlInput}
+                  handleAddImageFromUrl={handleAddImageFromUrl}
+                  isAddingUploadUrl={isAddingUploadUrl}
+                  dielineEditorImageLayers={dielineEditorImageLayers}
+                  clearUploadedImageLayers={clearUploadedImageLayers}
+                  removeUploadedImageLayer={removeUploadedImageLayer}
+                  handleAddTextRequest={handleAddTextRequest}
+                  selectedEditorLayer={selectedEditorLayer}
+                  hasSelectedEditorLayer={hasSelectedEditorLayer}
+                  quickLayerActions={quickLayerActions}
+                  dielineEditorTextLayers={dielineEditorTextLayers}
+                  aiPrompt={aiPrompt}
+                  setAiPrompt={setAiPrompt}
+                  handleAiGenerate={handleAiGenerate}
+                  isAiGenerating={isAiGenerating}
+                  aiGeneratedImage={aiGeneratedImage}
+                  handleApplyAiImage={handleApplyAiImage}
+                  handleSaveAiImage={handleSaveAiImage}
+                  savedAiImages={savedAiImages}
+                  addImageLayer={addImageLayer}
+                />
               ) : (
                 <div
                   ref={dielineCanvasContainerRef}
@@ -5824,8 +5706,9 @@ export default function ProductCustomizer() {
                             <TextureEditor
                               ref={dielineEditorRef}
                               width={TEXTURE_SIZE}
-                              height={editorTextureHeight}
+                              height={TEXTURE_SIZE}
                               matchContainerSize
+                              fitMode="fill"
                               layers={uploadEditorLayers}
                               selectedLayerId={selectedLayerId}
                               onLayerSelect={setSelectedLayerId}
@@ -6061,500 +5944,6 @@ export default function ProductCustomizer() {
                 </div>
               )}
 
-              {/* ─── Mobile Floating Tab Bar + Bottom Sheet ─── */}
-              {isMobileViewport && (
-                <>
-                  {/* Floating tab bar at the bottom */}
-                  <div
-                    className="fixed inset-x-0 bottom-0 z-[100001] flex items-center justify-around border-t border-slate-200/80 bg-white px-1 py-1"
-                    style={{
-                      paddingBottom: "env(safe-area-inset-bottom, 0px)",
-                    }}
-                  >
-                    {[
-                      { id: "uploads" as const, icon: Upload, label: "Media" },
-                      { id: "elements" as const, icon: Type, label: "Layers" },
-                      {
-                        id: "inspirations" as const,
-                        icon: Sparkles,
-                        label: "Concepts",
-                      },
-                    ].map((tab) => (
-                      <button
-                        key={tab.id}
-                        onClick={() => {
-                          setEditorSidebarTab(tab.id);
-                          setMobileEditorPanelOpen(true);
-                        }}
-                        className={`flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-semibold transition-colors ${
-                          mobileEditorPanelOpen && editorSidebarTab === tab.id
-                            ? "bg-slate-900 text-white"
-                            : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
-                        }`}
-                      >
-                        <tab.icon className="h-4 w-4" />
-                        <span>{tab.label}</span>
-                      </button>
-                    ))}
-                    {/* 3D PiP toggle */}
-                    <button
-                      type="button"
-                      onClick={() => setShowDielinePreview3D((prev) => !prev)}
-                      className={`flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-semibold transition-colors ${
-                        showDielinePreview3D
-                          ? "bg-slate-900 text-white"
-                          : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
-                      }`}
-                    >
-                      <Eye className="h-4 w-4" />
-                      <span>3D</span>
-                    </button>
-                  </div>
-
-                  {/* Bottom sheet panel */}
-                  <AnimatePresence>
-                    {mobileEditorPanelOpen && (
-                      <>
-                        <motion.button
-                          type="button"
-                          aria-label="Close panel"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          transition={{ duration: 0.16 }}
-                          onClick={() => setMobileEditorPanelOpen(false)}
-                          className="fixed inset-0 z-[100000] bg-black/20"
-                        />
-                        <motion.div
-                          initial={{ y: "100%" }}
-                          animate={{ y: 0 }}
-                          exit={{ y: "100%" }}
-                          transition={{
-                            type: "spring",
-                            stiffness: 350,
-                            damping: 32,
-                          }}
-                          className="fixed inset-x-0 bottom-0 z-[100001] flex flex-col"
-                          style={{ maxHeight: "60svh" }}
-                        >
-                          {/* Handle bar */}
-                          <div className="flex items-center justify-center rounded-t-2xl bg-white pt-2 pb-1 shadow-[0_-8px_30px_rgba(0,0,0,0.08)]">
-                            <div className="h-1 w-10 rounded-full bg-slate-300" />
-                          </div>
-                          {/* Sheet header */}
-                          <div className="flex items-center justify-between border-b border-slate-100 bg-white px-3 py-2">
-                            <div className="flex items-center gap-2">
-                              {[
-                                {
-                                  id: "uploads" as const,
-                                  icon: Upload,
-                                  label: "Media",
-                                },
-                                {
-                                  id: "elements" as const,
-                                  icon: Type,
-                                  label: "Layers",
-                                },
-                                {
-                                  id: "inspirations" as const,
-                                  icon: Sparkles,
-                                  label: "Concepts",
-                                },
-                              ].map((tab) => (
-                                <button
-                                  key={tab.id}
-                                  onClick={() => setEditorSidebarTab(tab.id)}
-                                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                                    editorSidebarTab === tab.id
-                                      ? "bg-slate-900 text-white"
-                                      : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                                  }`}
-                                >
-                                  <tab.icon className="h-3 w-3" />
-                                  {tab.label}
-                                </button>
-                              ))}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setMobileEditorPanelOpen(false)}
-                              className="rounded-full p-1 hover:bg-slate-100"
-                            >
-                              <X className="h-4 w-4 text-slate-500" />
-                            </button>
-                          </div>
-                          {/* Sheet content */}
-                          <div
-                            className="flex-1 overflow-y-auto bg-white px-3 pb-4"
-                            style={{
-                              paddingBottom:
-                                "calc(env(safe-area-inset-bottom, 0px) + 4rem)",
-                            }}
-                          >
-                            {/* ── Uploads Tab ── */}
-                            {editorSidebarTab === "uploads" && (
-                              <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-2">
-                                <div className="space-y-2">
-                                  <div className="grid grid-cols-2 gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={handleAddImageRequest}
-                                      className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-2 py-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800"
-                                    >
-                                      <Upload className="h-3.5 w-3.5" />
-                                      Upload
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={handlePasteImageFromClipboard}
-                                      className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 py-2.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-                                    >
-                                      <Copy className="h-3.5 w-3.5" />
-                                      Paste
-                                    </button>
-                                  </div>
-                                  <div className="flex items-center gap-1.5">
-                                    <Input
-                                      value={uploadUrlInput}
-                                      onChange={(event) =>
-                                        setUploadUrlInput(event.target.value)
-                                      }
-                                      placeholder="Paste image URL"
-                                      className="h-9 text-[11px]"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={handleAddImageFromUrl}
-                                      disabled={
-                                        isAddingUploadUrl ||
-                                        !uploadUrlInput.trim()
-                                      }
-                                      className="flex h-9 w-9 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                      title="Add image URL"
-                                    >
-                                      {isAddingUploadUrl ? (
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                      ) : (
-                                        <Plus className="h-3.5 w-3.5" />
-                                      )}
-                                    </button>
-                                  </div>
-                                  <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5">
-                                    <span className="text-[10px] font-medium text-slate-500">
-                                      Uploaded images
-                                    </span>
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                                        {dielineEditorImageLayers.length}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={clearUploadedImageLayers}
-                                        disabled={
-                                          dielineEditorImageLayers.length === 0
-                                        }
-                                        className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-45"
-                                      >
-                                        Clear
-                                      </button>
-                                    </div>
-                                  </div>
-                                </div>
-                                {/* Layer thumbnails */}
-                                <div className="mt-2 pb-2">
-                                  {dielineEditorImageLayers.length === 0 ? (
-                                    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 p-6 text-center">
-                                      <ImageIcon className="h-7 w-7 text-slate-300" />
-                                      <p className="text-[11px] text-slate-400">
-                                        Upload, paste, or import by URL
-                                      </p>
-                                    </div>
-                                  ) : (
-                                    <div className="grid grid-cols-4 gap-1.5">
-                                      {dielineEditorImageLayers.map((layer) => (
-                                        <div
-                                          key={layer.id}
-                                          className="group relative"
-                                        >
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setSelectedLayerId(layer.id);
-                                              setMobileEditorPanelOpen(false);
-                                            }}
-                                            className={`group relative aspect-square w-full overflow-hidden rounded-lg border-2 transition-all ${
-                                              selectedLayerId === layer.id
-                                                ? "border-slate-900 ring-2 ring-slate-200"
-                                                : "border-slate-200 hover:border-slate-300"
-                                            }`}
-                                          >
-                                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                                            <img
-                                              src={layer.content}
-                                              alt={layer.name || "Layer"}
-                                              className="h-full w-full object-cover"
-                                            />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={(event) => {
-                                              event.stopPropagation();
-                                              removeUploadedImageLayer(
-                                                layer.id,
-                                              );
-                                            }}
-                                            className="absolute top-0.5 right-0.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-white/70 bg-black/65 text-white shadow-sm"
-                                            title="Remove image"
-                                          >
-                                            <X className="h-3 w-3" />
-                                          </button>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* ── Elements Tab ── */}
-                            {editorSidebarTab === "elements" && (
-                              <div className="flex flex-col gap-2 pt-2">
-                                <div className="grid grid-cols-2 gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      handleAddTextRequest();
-                                      setMobileEditorPanelOpen(false);
-                                    }}
-                                    className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-2 py-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800"
-                                  >
-                                    <Type className="h-3.5 w-3.5" />
-                                    Add Text
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      handleAddImageRequest();
-                                      setMobileEditorPanelOpen(false);
-                                    }}
-                                    className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 py-2.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-                                  >
-                                    <ImageIcon className="h-3.5 w-3.5" />
-                                    Add Image
-                                  </button>
-                                </div>
-                                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2">
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[10px] font-semibold tracking-wide text-slate-500 uppercase">
-                                      Active Layer
-                                    </span>
-                                    <span className="text-[10px] font-semibold text-slate-400">
-                                      {hasSelectedEditorLayer
-                                        ? "Selected"
-                                        : "None"}
-                                    </span>
-                                  </div>
-                                  <p className="mt-1 truncate text-[11px] font-medium text-slate-700">
-                                    {selectedEditorLayer
-                                      ? selectedEditorLayer.name ||
-                                        selectedEditorLayer.content ||
-                                        selectedEditorLayer.type
-                                      : "Select a layer on the canvas"}
-                                  </p>
-                                </div>
-                                {/* Quick Features */}
-                                <div className="rounded-xl border border-slate-200 bg-white p-2">
-                                  <span className="mb-1.5 block text-[11px] font-semibold text-slate-700">
-                                    Quick Features
-                                  </span>
-                                  <div className="grid grid-cols-3 gap-1">
-                                    {quickLayerActions.map((action) => (
-                                      <button
-                                        key={action.id}
-                                        type="button"
-                                        onClick={action.onClick}
-                                        disabled={action.disabled}
-                                        className={`flex items-center gap-1 rounded-md border px-1.5 py-1.5 text-[10px] font-medium transition ${
-                                          action.tone === "danger"
-                                            ? "border-red-200 text-red-600 hover:bg-red-50"
-                                            : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                                        } disabled:cursor-not-allowed disabled:opacity-45`}
-                                      >
-                                        <action.icon className="h-3 w-3" />
-                                        <span className="truncate">
-                                          {action.label}
-                                        </span>
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                                {/* Text Layers */}
-                                {dielineEditorTextLayers.length > 0 && (
-                                  <div className="rounded-xl border border-slate-200 bg-white p-2">
-                                    <span className="mb-1.5 block text-[11px] font-semibold text-slate-700">
-                                      Text Layers (
-                                      {dielineEditorTextLayers.length})
-                                    </span>
-                                    <div className="space-y-1">
-                                      {dielineEditorTextLayers.map((layer) => (
-                                        <button
-                                          key={layer.id}
-                                          onClick={() => {
-                                            setSelectedLayerId(layer.id);
-                                            setMobileEditorPanelOpen(false);
-                                          }}
-                                          className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-[11px] transition-all ${
-                                            selectedLayerId === layer.id
-                                              ? "border-slate-300 bg-slate-50"
-                                              : "border-slate-200 hover:border-slate-300"
-                                          }`}
-                                        >
-                                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-slate-100 text-[9px] font-bold text-slate-500">
-                                            Aa
-                                          </span>
-                                          <span className="truncate text-slate-700">
-                                            {layer.name ||
-                                              layer.content ||
-                                              "Text"}
-                                          </span>
-                                        </button>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-
-                            {/* ── Concepts Tab ── */}
-                            {editorSidebarTab === "inspirations" && (
-                              <div className="flex flex-col gap-2 pt-2">
-                                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5">
-                                  <p className="mb-1 text-[11px] font-semibold text-slate-700">
-                                    AI Concept Studio
-                                  </p>
-                                  <textarea
-                                    value={aiPrompt}
-                                    onChange={(event) =>
-                                      setAiPrompt(event.target.value)
-                                    }
-                                    placeholder="Example: luxury minimal black and gold cannabis label"
-                                    className="h-16 w-full resize-none rounded-md border border-slate-200 bg-white p-2 text-[11px] text-slate-700 ring-slate-200 transition outline-none focus:ring-1"
-                                  />
-                                  <div className="mt-2 flex flex-wrap items-center gap-1">
-                                    {[
-                                      "Luxury",
-                                      "Vintage",
-                                      "Bold Neon",
-                                      "Minimal",
-                                    ].map((preset) => (
-                                      <button
-                                        key={preset}
-                                        type="button"
-                                        onClick={() =>
-                                          setAiPrompt(
-                                            `${preset} product label design`,
-                                          )
-                                        }
-                                        className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-50"
-                                      >
-                                        {preset}
-                                      </button>
-                                    ))}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={handleAiGenerate}
-                                    disabled={
-                                      !aiPrompt.trim() || isAiGenerating
-                                    }
-                                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-3 py-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-55"
-                                  >
-                                    {isAiGenerating ? (
-                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                    ) : (
-                                      <Wand2 className="h-3.5 w-3.5" />
-                                    )}
-                                    {isAiGenerating
-                                      ? "Generating..."
-                                      : "Generate AI Image"}
-                                  </button>
-                                </div>
-                                {aiGeneratedImage && (
-                                  <div className="rounded-xl border border-slate-200 bg-white p-2">
-                                    <p className="mb-2 text-[11px] font-semibold text-slate-700">
-                                      Latest AI Result
-                                    </p>
-                                    <div className="overflow-hidden rounded-lg border border-slate-200">
-                                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                                      <img
-                                        src={aiGeneratedImage}
-                                        alt="AI inspiration"
-                                        className="h-28 w-full object-cover"
-                                      />
-                                    </div>
-                                    <div className="mt-2 grid grid-cols-2 gap-1.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          handleApplyAiImage();
-                                          setMobileEditorPanelOpen(false);
-                                        }}
-                                        className="rounded-md bg-slate-900 px-2 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800"
-                                      >
-                                        Apply to Dieline
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={handleSaveAiImage}
-                                        className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-                                      >
-                                        Save
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
-                                {savedAiImages.length > 0 && (
-                                  <div className="rounded-xl border border-slate-200 bg-white p-2">
-                                    <div className="mb-1 flex items-center justify-between">
-                                      <p className="text-[11px] font-semibold text-slate-700">
-                                        Saved Concepts
-                                      </p>
-                                      <span className="text-[10px] font-medium text-slate-400">
-                                        {savedAiImages.length}
-                                      </span>
-                                    </div>
-                                    <div className="grid grid-cols-3 gap-1.5">
-                                      {savedAiImages.slice(0, 9).map((item) => (
-                                        <button
-                                          key={item.id}
-                                          type="button"
-                                          onClick={() => {
-                                            addImageLayer(item.imageData);
-                                            setMobileEditorPanelOpen(false);
-                                          }}
-                                          className="overflow-hidden rounded-md border border-slate-200 transition hover:scale-[1.02] hover:border-slate-300"
-                                          title={item.prompt}
-                                        >
-                                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                                          <img
-                                            src={item.imageData}
-                                            alt={item.prompt}
-                                            className="h-16 w-full object-cover"
-                                          />
-                                        </button>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </motion.div>
-                      </>
-                    )}
-                  </AnimatePresence>
-                </>
-              )}
               {!isMobileViewport && renderDielineRightDock("panel")}
             </div>
           </div>
