@@ -46,6 +46,7 @@ interface TextureEditorProps {
   width: number;
   height: number;
   matchContainerSize?: boolean;
+  fitMode?: "contain" | "fill";
   layers: DesignLayer[];
   selectedLayerId: string | null;
   onLayerSelect: (id: string | null) => void;
@@ -179,6 +180,7 @@ export const TextureEditor = forwardRef<
       width,
       height,
       matchContainerSize = false,
+      fitMode = "contain",
       layers,
       selectedLayerId,
       onLayerSelect,
@@ -292,14 +294,28 @@ export const TextureEditor = forwardRef<
 
     const stageWidth = matchContainerSize ? stageSize.width : width;
     const stageHeight = matchContainerSize ? stageSize.height : height;
-    const viewportScale = matchContainerSize
+    const containScale = matchContainerSize
       ? Math.min(stageWidth / width, stageHeight / height)
       : 1;
+    const viewportScaleX = matchContainerSize
+      ? fitMode === "fill"
+        ? stageWidth / width
+        : containScale
+      : 1;
+    const viewportScaleY = matchContainerSize
+      ? fitMode === "fill"
+        ? stageHeight / height
+        : containScale
+      : 1;
     const viewportOffsetX = matchContainerSize
-      ? (stageWidth - width * viewportScale) / 2
+      ? fitMode === "fill"
+        ? 0
+        : (stageWidth - width * containScale) / 2
       : 0;
     const viewportOffsetY = matchContainerSize
-      ? (stageHeight - height * viewportScale) / 2
+      ? fitMode === "fill"
+        ? 0
+        : (stageHeight - height * containScale) / 2
       : 0;
 
     const noisePattern = React.useMemo(() => {
@@ -764,16 +780,33 @@ export const TextureEditor = forwardRef<
 
     const getExportCanvas = useCallback(() => {
       if (!stageRef.current) return null;
-      const safeScale = Math.max(viewportScale, 1e-6);
-      return stageRef.current.toCanvas({
+      const safeScaleX = Math.max(viewportScaleX, 1e-6);
+      const safeScaleY = Math.max(viewportScaleY, 1e-6);
+      const sourceCanvas = stageRef.current.toCanvas({
         x: viewportOffsetX,
         y: viewportOffsetY,
-        width: width * safeScale,
-        height: height * safeScale,
-        pixelRatio: 1 / safeScale,
+        width: width * safeScaleX,
+        height: height * safeScaleY,
+        pixelRatio: 1,
         mimeType: "image/png",
       } as any);
-    }, [height, viewportOffsetX, viewportOffsetY, viewportScale, width]);
+      const out = document.createElement("canvas");
+      out.width = Math.max(1, Math.round(width));
+      out.height = Math.max(1, Math.round(height));
+      const ctx = out.getContext("2d");
+      if (!ctx) return sourceCanvas;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(sourceCanvas, 0, 0, out.width, out.height);
+      return out;
+    }, [
+      height,
+      viewportOffsetX,
+      viewportOffsetY,
+      viewportScaleX,
+      viewportScaleY,
+      width,
+    ]);
 
     useImperativeHandle(
       ref,
@@ -1047,19 +1080,26 @@ export const TextureEditor = forwardRef<
       () => ({
         x: viewportOffsetX,
         y: viewportOffsetY,
-        scaleX: viewportScale,
-        scaleY: viewportScale,
+        scaleX: viewportScaleX,
+        scaleY: viewportScaleY,
       }),
-      [viewportOffsetX, viewportOffsetY, viewportScale],
+      [viewportOffsetX, viewportOffsetY, viewportScaleX, viewportScaleY],
     );
     const uvLayerViewportProps = React.useMemo(
       () => ({
         x: viewportOffsetX,
-        y: viewportOffsetY + height * viewportScale,
-        scaleX: (width / 1024) * viewportScale,
-        scaleY: (-height / 1024) * viewportScale,
+        y: viewportOffsetY + height * viewportScaleY,
+        scaleX: (width / 1024) * viewportScaleX,
+        scaleY: (-height / 1024) * viewportScaleY,
       }),
-      [viewportOffsetX, viewportOffsetY, viewportScale, width, height],
+      [
+        viewportOffsetX,
+        viewportOffsetY,
+        viewportScaleX,
+        viewportScaleY,
+        width,
+        height,
+      ],
     );
 
     return (

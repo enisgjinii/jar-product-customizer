@@ -191,6 +191,14 @@ function isCapRotationMesh(name?: string): boolean {
   return true;
 }
 
+function getAutoFramePaddingMultiplier(
+  renderWidth: number,
+  renderHeight: number,
+): number {
+  const isMobilePortrait = renderWidth <= 768 && renderHeight > renderWidth;
+  return isMobilePortrait ? 1.2 : 1.15;
+}
+
 function getMeshColor(mesh: AbstractMesh): string | undefined {
   const mat = mesh.material;
   if (!mat) return undefined;
@@ -601,10 +609,15 @@ export const BabylonViewer = memo(
               const eng = engineRef.current;
               const aspect =
                 (eng?.getRenderWidth() ?? 1) / (eng?.getRenderHeight() ?? 1);
+              const framePadding = getAutoFramePaddingMultiplier(
+                eng?.getRenderWidth() ?? 1,
+                eng?.getRenderHeight() ?? 1,
+              );
               const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
               const dForH = (cb.size.y * 0.5) / Math.tan(fovY * 0.5);
               const dForW = (cb.size.x * 0.5) / Math.tan(fovX * 0.5);
-              camera.radius = Math.max(dForH, dForW, cb.size.z * 0.5) * 1.15;
+              camera.radius =
+                Math.max(dForH, dForW, cb.size.z * 0.5) * framePadding;
             }
           },
         }),
@@ -1469,11 +1482,15 @@ export const BabylonViewer = memo(
               const eng = engineRef.current;
               const aspect =
                 (eng?.getRenderWidth() ?? 1) / (eng?.getRenderHeight() ?? 1);
+              const framePadding = getAutoFramePaddingMultiplier(
+                eng?.getRenderWidth() ?? 1,
+                eng?.getRenderHeight() ?? 1,
+              );
               const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
 
               const dForH = halfY / Math.tan(fovY * 0.5);
               const dForW = halfX / Math.tan(fovX * 0.5);
-              const radius = Math.max(dForH, dForW, halfZ) * 1.15;
+              const radius = Math.max(dForH, dForW, halfZ) * framePadding;
 
               camera.radius = radius;
               camera.minZ = Math.max(radius * 0.001, 0.0001);
@@ -1924,10 +1941,15 @@ export const BabylonViewer = memo(
               const eng = engineRef.current;
               const aspect =
                 (eng?.getRenderWidth() ?? 1) / (eng?.getRenderHeight() ?? 1);
+              const framePadding = getAutoFramePaddingMultiplier(
+                eng?.getRenderWidth() ?? 1,
+                eng?.getRenderHeight() ?? 1,
+              );
               const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
               const dForH = (cb.size.y * 0.5) / Math.tan(fovY * 0.5);
               const dForW = (cb.size.x * 0.5) / Math.tan(fovX * 0.5);
-              camera.radius = Math.max(dForH, dForW, cb.size.z * 0.5) * 1.15;
+              camera.radius =
+                Math.max(dForH, dForW, cb.size.z * 0.5) * framePadding;
             }
             break;
         }

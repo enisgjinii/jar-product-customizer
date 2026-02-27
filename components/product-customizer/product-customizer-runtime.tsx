@@ -699,11 +699,22 @@ export default function ProductCustomizer() {
           : isMobile
             ? 0
             : 56;
-      const availableW = Math.max(280, rect.width - reservedRight);
-      const availableH = Math.max(180, rect.height - (isMobile ? 24 : 64));
+      const minMobileWidth = 220;
+      const minDesktopWidth = 280;
+      const minMobileHeight = 200;
+      const minDesktopHeight = 180;
+      const availableW = Math.max(
+        isMobile ? minMobileWidth : minDesktopWidth,
+        rect.width - reservedRight,
+      );
+      const availableH = Math.max(
+        isMobile ? minMobileHeight : minDesktopHeight,
+        rect.height - (isMobile ? 16 : 64),
+      );
 
-      let nextWidth = Math.min(1040, availableW, availableH * aspect);
-      nextWidth = Math.max(200, nextWidth);
+      const maxEditorWidth = isMobile ? Math.max(180, rect.width - 4) : 1040;
+      let nextWidth = Math.min(maxEditorWidth, availableW, availableH * aspect);
+      nextWidth = Math.max(isMobile ? 170 : 200, nextWidth);
       let nextHeight = nextWidth / aspect;
 
       if (nextHeight > availableH) {
@@ -2147,16 +2158,28 @@ export default function ProductCustomizer() {
     [modelUrl, targetDims, uvOverlayUrl, uvBounds, modelDims, dielineEdgesUrl],
   );
 
-  const defaultLayerCenter = useMemo(() => {
-    // Center layers in the middle of the UV area (label region)
-    if (uvBounds) {
-      return {
-        x: ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE,
-        y: ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE,
-      };
+  const getMainLabelCenter = useCallback(() => {
+    if (!uvBounds) {
+      return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 };
     }
-    return { x: TEXTURE_SIZE / 2, y: TEXTURE_SIZE / 2 };
+
+    const uvCenterX = ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE;
+    const uvCenterY = ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE;
+    const uvWidthNorm = Math.max(0, uvBounds.max[0] - uvBounds.min[0]);
+    const seamShiftedCenter =
+      uvWidthNorm >= 0.72 &&
+      (uvCenterX < TEXTURE_SIZE * 0.28 || uvCenterX > TEXTURE_SIZE * 0.72);
+
+    return {
+      x: seamShiftedCenter ? TEXTURE_SIZE / 2 : uvCenterX,
+      y: uvCenterY,
+    };
   }, [TEXTURE_SIZE, uvBounds]);
+
+  const defaultLayerCenter = useMemo(
+    () => getMainLabelCenter(),
+    [getMainLabelCenter],
+  );
 
   useEffect(() => {
     if (!uvBounds) return;
@@ -2396,12 +2419,7 @@ export default function ProductCustomizer() {
           const uvH = uvBounds
             ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
             : TEXTURE_SIZE;
-          const centerX = uvBounds
-            ? ((uvBounds.min[0] + uvBounds.max[0]) / 2) * TEXTURE_SIZE
-            : TEXTURE_SIZE / 2;
-          const centerY = uvBounds
-            ? ((uvBounds.min[1] + uvBounds.max[1]) / 2) * TEXTURE_SIZE
-            : TEXTURE_SIZE / 2;
+          const { x: centerX, y: centerY } = getMainLabelCenter();
 
           let baseW = IMAGE_BASE_SIZE;
           let baseH = IMAGE_BASE_SIZE;
@@ -2431,6 +2449,7 @@ export default function ProductCustomizer() {
       TEXTURE_SIZE,
       IMAGE_BASE_SIZE,
       FIT_TO_LABEL_CONTAIN_RATIO,
+      getMainLabelCenter,
       clampLayerPosition,
     ],
   );
@@ -3080,19 +3099,72 @@ export default function ProductCustomizer() {
     [editorTextureHeight, dielineCanvasScale],
   );
 
+  const mobileDielineAspect = useMemo(
+    () => TEXTURE_SIZE / Math.max(editorTextureHeight, 1),
+    [TEXTURE_SIZE, editorTextureHeight],
+  );
+
+  const mobileDielineDrawHeight = useMemo(() => {
+    if (!isMobileViewport) return visibleDielineHeight;
+    const preferred = Math.round(dielineCanvasRect.height * 0.72);
+    return Math.max(220, Math.min(420, preferred));
+  }, [dielineCanvasRect.height, isMobileViewport, visibleDielineHeight]);
+
+  const mobileDielineDrawWidth = useMemo(() => {
+    if (!isMobileViewport) return visibleDielineWidth;
+    const fromHeight = Math.round(
+      mobileDielineDrawHeight * mobileDielineAspect,
+    );
+    const minInteractiveWidth = Math.round(dielineCanvasRect.width * 0.96);
+    const maxInteractiveWidth = Math.round(dielineCanvasRect.width * 1.08);
+    return Math.max(
+      minInteractiveWidth,
+      Math.min(maxInteractiveWidth, fromHeight),
+    );
+  }, [
+    dielineCanvasRect.width,
+    isMobileViewport,
+    mobileDielineAspect,
+    mobileDielineDrawHeight,
+    visibleDielineWidth,
+  ]);
+
+  const recenterDielineViewport = useCallback(() => {
+    if (!isUploadDielineMode) return;
+    const viewport = dielineCanvasScrollRef.current;
+    if (!viewport) return;
+    const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+    const maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+    viewport.scrollLeft = Math.round(maxLeft / 2);
+    viewport.scrollTop = Math.round(maxTop / 2);
+  }, [isUploadDielineMode]);
+
   useEffect(() => {
     if (!isUploadDielineMode) return;
     const viewport = dielineCanvasScrollRef.current;
     if (!viewport) return;
-    const centerScroll = () => {
-      const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
-      const maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
-      viewport.scrollLeft = Math.round(maxLeft / 2);
-      viewport.scrollTop = Math.round(maxTop / 2);
+
+    let raf = window.requestAnimationFrame(recenterDielineViewport);
+    const resizeObserver = new ResizeObserver(() => {
+      window.cancelAnimationFrame(raf);
+      raf = window.requestAnimationFrame(recenterDielineViewport);
+    });
+    resizeObserver.observe(viewport);
+
+    return () => {
+      window.cancelAnimationFrame(raf);
+      resizeObserver.disconnect();
     };
-    const raf = window.requestAnimationFrame(centerScroll);
-    return () => window.cancelAnimationFrame(raf);
-  }, [isUploadDielineMode, visibleDielineWidth, visibleDielineHeight]);
+  }, [
+    isUploadDielineMode,
+    visibleDielineWidth,
+    visibleDielineHeight,
+    mobileDielineDrawWidth,
+    mobileDielineDrawHeight,
+    mobileEditorPanelOpen,
+    showDielinePreview3D,
+    recenterDielineViewport,
+  ]);
 
   const dielineEditorTargetSize = useMemo(() => {
     const size = targetDims?.size ?? modelDims;
@@ -5412,135 +5484,131 @@ export default function ProductCustomizer() {
               )}
 
               {/* ─── Canvas Area + PiP Preview ─── */}
-              <div
-                ref={dielineCanvasContainerRef}
-                onWheel={handleDielineCanvasWheel}
-                className={`relative flex justify-center overflow-hidden sm:min-h-[280px] sm:pt-9 sm:pb-2 md:order-none md:min-h-0 md:flex-1 md:items-center md:pb-2 lg:px-4 ${
-                  isMobileViewport
-                    ? "min-h-0 flex-1 items-center px-1 pt-2 pb-14"
-                    : "order-2 min-h-[50svh] items-start rounded-2xl border border-slate-200 p-2 pt-7 pb-[4.5rem]"
-                }`}
-                style={{
-                  backgroundColor: "#f0f4f8",
-                  backgroundImage:
-                    "radial-gradient(circle, #cbd5e1 0.5px, transparent 0.5px)",
-                  backgroundSize: isMobileViewport ? "16px 16px" : "20px 20px",
-                }}
-              >
-                {/* Floating 3D PiP Preview (mobile only) */}
-                {isMobileViewport && showDielinePreview3D && (
-                  <div className="absolute top-2 right-2 z-50 w-[120px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
-                    <div className="relative aspect-[4/5] w-full">
-                      <BabylonViewer
-                        className="absolute inset-0"
-                        modelUrl={modelUrl}
-                        printAreaMeshName={activePrintAreaMeshName}
-                        disableCap={isCapDisabled}
-                        customization={customization}
-                        textureCanvas={textureCanvas}
-                        capTextureCanvas={capTextureCanvas}
-                        onCapPresenceChange={NOOP}
-                        onCapTargetFound={NOOP}
-                        onTargetFound={NOOP}
-                        requestUvOverlay={false}
-                        meshColorOverrides={meshColorOverrides}
-                        onMeshSelect={NOOP}
-                        onMeshesReady={NOOP}
-                        currentCategory={currentCategory}
-                        autoRotate={dielinePreviewAutoRotate}
-                        layers={EMPTY_DESIGN_LAYERS}
-                        selectedLayerId={null}
-                        onLayerUpdate={NOOP}
-                        onLayerDelete={NOOP}
-                        onLayerDuplicate={NOOP}
-                        onLayerSelect={NOOP}
-                        onLayerRotate={NOOP}
-                        globalMaterialOverride={isGlobalMaterialOverrideActive}
-                        activeTool="select"
-                        activeAnimation="none"
-                        isRecording={false}
-                        zoomAction={null}
-                        cameraViewAction={null}
-                        onCameraPoseChange={undefined}
-                        capRotationAngle={capRotationAngle}
-                        renderQuality={dielinePreviewUseHd ? "full" : "preview"}
-                        lowPerformanceMode={useReducedEffects}
-                        backgroundSettings={backgroundSettings}
-                        deviceTier={deviceTier}
-                        dpr={dielinePreviewEffectiveDpr}
-                        viewerRole="pip"
-                      />
-                      {/* Toggle PiP visibility */}
-                      <button
-                        type="button"
-                        onClick={() => setShowDielinePreview3D(false)}
-                        className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between px-1.5 py-1">
-                      <span className="text-[8px] font-semibold text-slate-500">
-                        Live 3D
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDielinePreviewAutoRotate((prev) => !prev)
-                        }
-                        className={`flex h-4 w-4 items-center justify-center rounded-full transition-colors ${
-                          dielinePreviewAutoRotate
-                            ? "bg-slate-800 text-white"
-                            : "bg-slate-100 text-slate-500"
-                        }`}
-                      >
-                        <RotateCw
-                          className={`h-2.5 w-2.5 ${dielinePreviewAutoRotate ? "animate-spin [animation-duration:2.4s]" : ""}`}
-                        />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Dieline dimension labels */}
+              {isMobileViewport ? (
                 <div
-                  className={`relative flex w-full justify-center ${
-                    isMobileViewport
-                      ? "mt-0 items-center"
-                      : "mt-1 items-start sm:mt-5 md:mt-4 md:items-center"
-                  }`}
+                  ref={dielineCanvasContainerRef}
+                  onWheel={handleDielineCanvasWheel}
+                  className="relative min-h-0 flex-1 overflow-hidden px-1.5 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+4.1rem)]"
+                  style={{
+                    backgroundColor: "#f0f4f8",
+                    backgroundImage:
+                      "radial-gradient(circle, #cbd5e1 0.5px, transparent 0.5px)",
+                    backgroundSize: "14px 14px",
+                  }}
                 >
-                  {/* Width label (top) — hidden on mobile since it's in the header */}
-                  {!isMobileViewport && (
-                    <div className="absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
-                      <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
-                        ← {currentDielineDims.width}mm →
-                      </span>
+                  {showDielinePreview3D && (
+                    <div className="absolute top-2 right-2 z-50 w-[112px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                      <div className="relative aspect-[4/5] w-full">
+                        <BabylonViewer
+                          className="absolute inset-0"
+                          modelUrl={modelUrl}
+                          printAreaMeshName={activePrintAreaMeshName}
+                          disableCap={isCapDisabled}
+                          customization={customization}
+                          textureCanvas={textureCanvas}
+                          capTextureCanvas={capTextureCanvas}
+                          onCapPresenceChange={NOOP}
+                          onCapTargetFound={NOOP}
+                          onTargetFound={NOOP}
+                          requestUvOverlay={false}
+                          meshColorOverrides={meshColorOverrides}
+                          onMeshSelect={NOOP}
+                          onMeshesReady={NOOP}
+                          currentCategory={currentCategory}
+                          autoRotate={dielinePreviewAutoRotate}
+                          layers={EMPTY_DESIGN_LAYERS}
+                          selectedLayerId={null}
+                          onLayerUpdate={NOOP}
+                          onLayerDelete={NOOP}
+                          onLayerDuplicate={NOOP}
+                          onLayerSelect={NOOP}
+                          onLayerRotate={NOOP}
+                          globalMaterialOverride={
+                            isGlobalMaterialOverrideActive
+                          }
+                          activeTool="select"
+                          activeAnimation="none"
+                          isRecording={false}
+                          zoomAction={null}
+                          cameraViewAction={null}
+                          onCameraPoseChange={undefined}
+                          capRotationAngle={capRotationAngle}
+                          renderQuality={
+                            dielinePreviewUseHd ? "full" : "preview"
+                          }
+                          lowPerformanceMode={useReducedEffects}
+                          backgroundSettings={backgroundSettings}
+                          deviceTier={deviceTier}
+                          dpr={dielinePreviewEffectiveDpr}
+                          viewerRole="pip"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowDielinePreview3D(false)}
+                          className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
                   )}
-                  {/* Height label (right) */}
-                  <div className="absolute top-1/2 -right-14 z-10 hidden -translate-y-1/2 rotate-90 whitespace-nowrap sm:block">
-                    <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
-                      ← {currentDielineDims.height}mm →
-                    </span>
-                  </div>
-                  {/* Main Canvas Container */}
-                  <div
-                    style={{
-                      width: dielineCanvasRect.width,
-                      height: dielineCanvasRect.height,
-                      overflow: "hidden",
-                      position: "relative",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: "0.75rem",
-                      backgroundColor: "white",
-                      boxShadow:
-                        "0 4px 6px -1px rgb(0 0 0 / 0.05), 0 20px 40px -12px rgb(15 23 42 / 0.15)",
-                    }}
-                  >
+
+                  <div className="relative h-full w-full rounded-2xl border border-slate-200/80 bg-white/70 p-1.5 shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
+                    <div className="absolute top-2 left-2 z-20 flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 px-1.5 py-1 shadow-sm">
+                      <button
+                        type="button"
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                          dielineEditorTool === "select"
+                            ? "bg-slate-900 text-white"
+                            : "text-slate-500 hover:bg-slate-100"
+                        }`}
+                        title="Select"
+                        onClick={() => setDielineEditorTool("select")}
+                      >
+                        <MousePointer2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                          dielineEditorTool === "hand"
+                            ? "bg-slate-900 text-white"
+                            : "text-slate-500 hover:bg-slate-100"
+                        }`}
+                        title="Pan"
+                        onClick={() => setDielineEditorTool("hand")}
+                      >
+                        <Hand className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="mx-0.5 h-4 w-px bg-slate-200" />
+                      <button
+                        type="button"
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100"
+                        title="Zoom out"
+                        onClick={() => adjustDielineZoom(-0.1)}
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-full px-2 py-1 text-[10px] font-semibold text-slate-600 transition-colors hover:bg-slate-100"
+                        title="Reset zoom"
+                        onClick={() => setDielineZoom(1)}
+                      >
+                        Fit
+                      </button>
+                      <button
+                        type="button"
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100"
+                        title="Zoom in"
+                        onClick={() => adjustDielineZoom(0.1)}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
                     <div
                       ref={dielineCanvasScrollRef}
-                      className={`no-scrollbar relative h-full w-full overflow-auto ${
+                      className={`no-scrollbar h-full w-full overflow-x-auto overflow-y-hidden rounded-xl bg-white ${
                         dielineEditorTool === "hand"
                           ? isDielineCanvasPanning
                             ? "cursor-grabbing"
@@ -5548,12 +5616,12 @@ export default function ProductCustomizer() {
                           : "cursor-default"
                       }`}
                     >
-                      <div className="grid min-h-full min-w-full place-items-start p-0.5 sm:place-items-center sm:p-1.5">
+                      <div className="flex h-full min-w-full items-center justify-center px-2">
                         <div
                           className="relative shrink-0"
                           style={{
-                            width: visibleDielineWidth,
-                            height: visibleDielineHeight,
+                            width: mobileDielineDrawWidth,
+                            height: mobileDielineDrawHeight,
                           }}
                         >
                           <TextureEditor
@@ -5561,6 +5629,7 @@ export default function ProductCustomizer() {
                             width={TEXTURE_SIZE}
                             height={editorTextureHeight}
                             matchContainerSize
+                            fitMode="fill"
                             layers={uploadEditorLayers}
                             selectedLayerId={selectedLayerId}
                             onLayerSelect={setSelectedLayerId}
@@ -5601,199 +5670,396 @@ export default function ProductCustomizer() {
                     </div>
                   </div>
                 </div>
+              ) : (
+                <div
+                  ref={dielineCanvasContainerRef}
+                  onWheel={handleDielineCanvasWheel}
+                  className={`relative flex justify-center overflow-hidden sm:min-h-[280px] sm:pt-9 sm:pb-2 md:order-none md:min-h-0 md:flex-1 md:items-center md:pb-2 lg:px-4 ${
+                    isMobileViewport
+                      ? "min-h-0 flex-1 items-center px-1 pt-2 pb-14"
+                      : "order-2 min-h-[50svh] items-start rounded-2xl border border-slate-200 p-2 pt-7 pb-[4.5rem]"
+                  }`}
+                  style={{
+                    backgroundColor: "#f0f4f8",
+                    backgroundImage:
+                      "radial-gradient(circle, #cbd5e1 0.5px, transparent 0.5px)",
+                    backgroundSize: isMobileViewport
+                      ? "16px 16px"
+                      : "20px 20px",
+                  }}
+                >
+                  {/* Floating 3D PiP Preview (mobile only) */}
+                  {isMobileViewport && showDielinePreview3D && (
+                    <div className="absolute top-2 right-2 z-50 w-[120px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                      <div className="relative aspect-[4/5] w-full">
+                        <BabylonViewer
+                          className="absolute inset-0"
+                          modelUrl={modelUrl}
+                          printAreaMeshName={activePrintAreaMeshName}
+                          disableCap={isCapDisabled}
+                          customization={customization}
+                          textureCanvas={textureCanvas}
+                          capTextureCanvas={capTextureCanvas}
+                          onCapPresenceChange={NOOP}
+                          onCapTargetFound={NOOP}
+                          onTargetFound={NOOP}
+                          requestUvOverlay={false}
+                          meshColorOverrides={meshColorOverrides}
+                          onMeshSelect={NOOP}
+                          onMeshesReady={NOOP}
+                          currentCategory={currentCategory}
+                          autoRotate={dielinePreviewAutoRotate}
+                          layers={EMPTY_DESIGN_LAYERS}
+                          selectedLayerId={null}
+                          onLayerUpdate={NOOP}
+                          onLayerDelete={NOOP}
+                          onLayerDuplicate={NOOP}
+                          onLayerSelect={NOOP}
+                          onLayerRotate={NOOP}
+                          globalMaterialOverride={
+                            isGlobalMaterialOverrideActive
+                          }
+                          activeTool="select"
+                          activeAnimation="none"
+                          isRecording={false}
+                          zoomAction={null}
+                          cameraViewAction={null}
+                          onCameraPoseChange={undefined}
+                          capRotationAngle={capRotationAngle}
+                          renderQuality={
+                            dielinePreviewUseHd ? "full" : "preview"
+                          }
+                          lowPerformanceMode={useReducedEffects}
+                          backgroundSettings={backgroundSettings}
+                          deviceTier={deviceTier}
+                          dpr={dielinePreviewEffectiveDpr}
+                          viewerRole="pip"
+                        />
+                        {/* Toggle PiP visibility */}
+                        <button
+                          type="button"
+                          onClick={() => setShowDielinePreview3D(false)}
+                          className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between px-1.5 py-1">
+                        <span className="text-[8px] font-semibold text-slate-500">
+                          Live 3D
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDielinePreviewAutoRotate((prev) => !prev)
+                          }
+                          className={`flex h-4 w-4 items-center justify-center rounded-full transition-colors ${
+                            dielinePreviewAutoRotate
+                              ? "bg-slate-800 text-white"
+                              : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          <RotateCw
+                            className={`h-2.5 w-2.5 ${dielinePreviewAutoRotate ? "animate-spin [animation-duration:2.4s]" : ""}`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
-                {/* ── Cap / Top UV Map ── */}
-                {hasCap && (
+                  {/* Dieline dimension labels */}
                   <div
-                    className={`relative flex w-full flex-col items-center ${
-                      isMobileViewport ? "mt-3" : "mt-6"
+                    className={`relative flex w-full justify-center ${
+                      isMobileViewport
+                        ? "mt-0 items-center"
+                        : "mt-1 items-start sm:mt-5 md:mt-4 md:items-center"
                     }`}
                   >
-                    <div className="mb-2 flex items-center gap-2">
-                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm">
-                        Cap / Top
+                    {/* Width label (top) — hidden on mobile since it's in the header */}
+                    {!isMobileViewport && (
+                      <div className="absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
+                        <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
+                          ← {currentDielineDims.width}mm →
+                        </span>
+                      </div>
+                    )}
+                    {/* Height label (right) */}
+                    <div className="absolute top-1/2 -right-14 z-10 hidden -translate-y-1/2 rotate-90 whitespace-nowrap sm:block">
+                      <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
+                        ← {currentDielineDims.height}mm →
                       </span>
                     </div>
+                    {/* Main Canvas Container */}
                     <div
                       style={{
-                        width: capVisibleDielineSize,
-                        height: capVisibleDielineSize,
+                        width: dielineCanvasRect.width,
+                        height: dielineCanvasRect.height,
                         overflow: "hidden",
                         position: "relative",
-                        border: "1px solid #d1fae5",
+                        border: "1px solid #e2e8f0",
                         borderRadius: "0.75rem",
                         backgroundColor: "white",
                         boxShadow:
                           "0 4px 6px -1px rgb(0 0 0 / 0.05), 0 20px 40px -12px rgb(15 23 42 / 0.15)",
                       }}
                     >
-                      <div className="grid h-full w-full place-items-center">
-                        <div
-                          className="relative shrink-0"
-                          style={{
-                            width: capVisibleDielineSize,
-                            height: capVisibleDielineSize,
-                          }}
-                        >
-                          <TextureEditor
-                            width={CAP_TEXTURE_SIZE}
-                            height={CAP_TEXTURE_SIZE}
-                            matchContainerSize
-                            layers={capUploadEditorLayers}
-                            selectedLayerId={selectedCapLayerId}
-                            onLayerSelect={setSelectedCapLayerId}
-                            onLayerUpdate={handleCapUploadEditorLayerUpdate}
-                            onLayerDelete={(id) =>
-                              setCapLayers((prev) =>
-                                prev.filter((l) => l.id !== id),
-                              )
-                            }
-                            onLayerDuplicate={(id) => {
-                              setCapLayers((prev) => {
-                                const src = prev.find((l) => l.id === id);
-                                if (!src) return prev;
-                                return [
-                                  ...prev,
-                                  {
-                                    ...src,
-                                    id: `cap-${Date.now()}`,
-                                    x: (src.x ?? 0) + 20,
-                                    y: (src.y ?? 0) + 20,
-                                  },
-                                ];
-                              });
+                      <div
+                        ref={dielineCanvasScrollRef}
+                        className={`no-scrollbar relative h-full w-full overflow-auto ${
+                          dielineEditorTool === "hand"
+                            ? isDielineCanvasPanning
+                              ? "cursor-grabbing"
+                              : "cursor-grab"
+                            : "cursor-default"
+                        }`}
+                      >
+                        <div className="grid min-h-full min-w-full place-items-center p-0.5 sm:p-1.5">
+                          <div
+                            className="relative shrink-0"
+                            style={{
+                              width: visibleDielineWidth,
+                              height: visibleDielineHeight,
                             }}
-                            onTextureUpdate={handleCapTextureUpdate}
-                            uvBounds={capUvBounds ?? undefined}
-                            targetSize={capDielineEditorTargetSize}
-                            showWatermarkOverlay
-                            placeholderTextColor={mainAutoTextColor}
-                            watermarkUrl={mainWatermarkLogo}
-                            watermarkOpacity={0.14}
-                            stickerMaterial={
-                              customization.labelFinish.stickerMaterial
-                            }
-                            labelFinishes={customization.labelFinish.finishes}
-                            extraFinishes={
-                              customization.labelFinish.extraFinishes
-                            }
-                          />
+                          >
+                            <TextureEditor
+                              ref={dielineEditorRef}
+                              width={TEXTURE_SIZE}
+                              height={editorTextureHeight}
+                              matchContainerSize
+                              layers={uploadEditorLayers}
+                              selectedLayerId={selectedLayerId}
+                              onLayerSelect={setSelectedLayerId}
+                              onLayerUpdate={handleUploadEditorLayerUpdate}
+                              onLayerDelete={removeLayer}
+                              onLayerDuplicate={duplicateLayer}
+                              onTextureUpdate={handleTextureUpdate}
+                              uvOverlayUrl={uvOverlayUrl || undefined}
+                              uvBounds={uvBounds}
+                              targetSize={dielineEditorTargetSize}
+                              showWatermarkOverlay
+                              placeholderTextColor={mainAutoTextColor}
+                              watermarkUrl={mainWatermarkLogo}
+                              watermarkOpacity={0.14}
+                              stickerMaterial={
+                                customization.labelFinish.stickerMaterial
+                              }
+                              labelFinishes={customization.labelFinish.finishes}
+                              extraFinishes={
+                                customization.labelFinish.extraFinishes
+                              }
+                            />
+                            {dielineEditorTool === "hand" && (
+                              <div
+                                className={`absolute inset-0 z-20 touch-none ${
+                                  isDielineCanvasPanning
+                                    ? "cursor-grabbing"
+                                    : "cursor-grab"
+                                }`}
+                                onPointerDown={handleDielinePanPointerDown}
+                                onPointerMove={handleDielinePanPointerMove}
+                                onPointerUp={handleDielinePanPointerUp}
+                                onPointerCancel={handleDielinePanPointerCancel}
+                              />
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
-                )}
 
-                {/* Floating Bottom Toolbar */}
-                <div
-                  className={`no-scrollbar absolute left-1/2 z-40 flex -translate-x-1/2 touch-pan-x flex-nowrap items-center justify-center gap-0.5 overflow-x-auto border border-slate-200 bg-white/95 shadow-lg backdrop-blur-sm ${isMobileViewport ? "bottom-1.5 w-auto max-w-[calc(100%-1rem)] rounded-full px-2 py-1" : "bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] w-[calc(100%-0.75rem)] max-w-[calc(100%-0.75rem)] gap-1 rounded-2xl px-1.5 py-1 sm:bottom-4 sm:w-auto sm:max-w-none sm:justify-center sm:overflow-visible sm:rounded-full sm:px-2 sm:py-1.5"}`}
-                >
-                  {/* Rotate (orbit) */}
-                  <button
-                    type="button"
-                    className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8 ${
-                      dielineEditorTool === "select"
-                        ? "bg-slate-900 text-white"
-                        : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    }`}
-                    title="Rotate / Orbit"
-                    onClick={() => setDielineEditorTool("select")}
-                  >
-                    <MousePointer2 className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" />
-                  </button>
-                  {/* Pan (move camera) */}
-                  <button
-                    type="button"
-                    className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8 ${
-                      dielineEditorTool === "hand"
-                        ? "bg-slate-900 text-white"
-                        : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    }`}
-                    title="Pan / Move camera"
-                    onClick={() => setDielineEditorTool("hand")}
-                  >
-                    <Hand className="h-3.5 w-3.5" />
-                  </button>
+                  {/* ── Cap / Top UV Map ── */}
+                  {hasCap && (
+                    <div
+                      className={`relative flex w-full flex-col items-center ${
+                        isMobileViewport ? "mt-3" : "mt-6"
+                      }`}
+                    >
+                      <div className="mb-2 flex items-center gap-2">
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm">
+                          Cap / Top
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          width: capVisibleDielineSize,
+                          height: capVisibleDielineSize,
+                          overflow: "hidden",
+                          position: "relative",
+                          border: "1px solid #d1fae5",
+                          borderRadius: "0.75rem",
+                          backgroundColor: "white",
+                          boxShadow:
+                            "0 4px 6px -1px rgb(0 0 0 / 0.05), 0 20px 40px -12px rgb(15 23 42 / 0.15)",
+                        }}
+                      >
+                        <div className="grid h-full w-full place-items-center">
+                          <div
+                            className="relative shrink-0"
+                            style={{
+                              width: capVisibleDielineSize,
+                              height: capVisibleDielineSize,
+                            }}
+                          >
+                            <TextureEditor
+                              width={CAP_TEXTURE_SIZE}
+                              height={CAP_TEXTURE_SIZE}
+                              matchContainerSize
+                              layers={capUploadEditorLayers}
+                              selectedLayerId={selectedCapLayerId}
+                              onLayerSelect={setSelectedCapLayerId}
+                              onLayerUpdate={handleCapUploadEditorLayerUpdate}
+                              onLayerDelete={(id) =>
+                                setCapLayers((prev) =>
+                                  prev.filter((l) => l.id !== id),
+                                )
+                              }
+                              onLayerDuplicate={(id) => {
+                                setCapLayers((prev) => {
+                                  const src = prev.find((l) => l.id === id);
+                                  if (!src) return prev;
+                                  return [
+                                    ...prev,
+                                    {
+                                      ...src,
+                                      id: `cap-${Date.now()}`,
+                                      x: (src.x ?? 0) + 20,
+                                      y: (src.y ?? 0) + 20,
+                                    },
+                                  ];
+                                });
+                              }}
+                              onTextureUpdate={handleCapTextureUpdate}
+                              uvBounds={capUvBounds ?? undefined}
+                              targetSize={capDielineEditorTargetSize}
+                              showWatermarkOverlay
+                              placeholderTextColor={mainAutoTextColor}
+                              watermarkUrl={mainWatermarkLogo}
+                              watermarkOpacity={0.14}
+                              stickerMaterial={
+                                customization.labelFinish.stickerMaterial
+                              }
+                              labelFinishes={customization.labelFinish.finishes}
+                              extraFinishes={
+                                customization.labelFinish.extraFinishes
+                              }
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
-                  <div className="mx-1 h-5 w-px bg-slate-200 sm:mx-1.5" />
+                  {/* Floating Bottom Toolbar */}
+                  <div
+                    className={`no-scrollbar absolute left-1/2 z-40 flex -translate-x-1/2 touch-pan-x flex-nowrap items-center justify-center gap-0.5 overflow-x-auto border border-slate-200 bg-white/95 shadow-lg backdrop-blur-sm ${isMobileViewport ? "bottom-1.5 w-auto max-w-[calc(100%-1rem)] rounded-full px-2 py-1" : "bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] w-[calc(100%-0.75rem)] max-w-[calc(100%-0.75rem)] gap-1 rounded-2xl px-1.5 py-1 sm:bottom-4 sm:w-auto sm:max-w-none sm:justify-center sm:overflow-visible sm:rounded-full sm:px-2 sm:py-1.5"}`}
+                  >
+                    {/* Rotate (orbit) */}
+                    <button
+                      type="button"
+                      className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8 ${
+                        dielineEditorTool === "select"
+                          ? "bg-slate-900 text-white"
+                          : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      }`}
+                      title="Rotate / Orbit"
+                      onClick={() => setDielineEditorTool("select")}
+                    >
+                      <MousePointer2 className="h-3.5 w-3.5 sm:h-3.5 sm:w-3.5" />
+                    </button>
+                    {/* Pan (move camera) */}
+                    <button
+                      type="button"
+                      className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8 ${
+                        dielineEditorTool === "hand"
+                          ? "bg-slate-900 text-white"
+                          : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      }`}
+                      title="Pan / Move camera"
+                      onClick={() => setDielineEditorTool("hand")}
+                    >
+                      <Hand className="h-3.5 w-3.5" />
+                    </button>
 
-                  {/* Undo / Redo */}
-                  <button
-                    type="button"
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:w-8"
-                    title="Undo"
-                    disabled={!canUndoLayerHistory}
-                    onClick={handleUndoLayerHistory}
-                  >
-                    <Undo2 className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:w-8"
-                    title="Redo"
-                    disabled={!canRedoLayerHistory}
-                    onClick={handleRedoLayerHistory}
-                  >
-                    <Redo2 className="h-3.5 w-3.5" />
-                  </button>
+                    <div className="mx-1 h-5 w-px bg-slate-200 sm:mx-1.5" />
 
-                  <div className="mx-1 h-5 w-px bg-slate-200 sm:mx-1.5" />
+                    {/* Undo / Redo */}
+                    <button
+                      type="button"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:w-8"
+                      title="Undo"
+                      disabled={!canUndoLayerHistory}
+                      onClick={handleUndoLayerHistory}
+                    >
+                      <Undo2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:w-8"
+                      title="Redo"
+                      disabled={!canRedoLayerHistory}
+                      onClick={handleRedoLayerHistory}
+                    >
+                      <Redo2 className="h-3.5 w-3.5" />
+                    </button>
 
-                  {/* Reset Camera */}
-                  <button
-                    type="button"
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
-                    title="Reset camera"
-                    onClick={() =>
-                      setDielinePreviewZoomAction({
-                        type: "reset",
-                        timestamp: Date.now(),
-                      })
-                    }
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  </button>
+                    <div className="mx-1 h-5 w-px bg-slate-200 sm:mx-1.5" />
 
-                  <div className="mx-1 h-5 w-px bg-slate-200 sm:mx-1.5" />
+                    {/* Reset Camera */}
+                    <button
+                      type="button"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
+                      title="Reset camera"
+                      onClick={() =>
+                        setDielinePreviewZoomAction({
+                          type: "reset",
+                          timestamp: Date.now(),
+                        })
+                      }
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </button>
 
-                  {/* Zoom Controls */}
-                  <button
-                    type="button"
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
-                    title="Zoom out"
-                    onClick={() => adjustDielineZoom(-0.1)}
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="hidden min-w-[3rem] text-center text-[10px] font-semibold text-slate-600 sm:block sm:text-[11px]">
-                    {Math.round(dielineZoom * 100)}%
-                  </span>
-                  <button
-                    type="button"
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:hidden"
-                    title="Reset zoom"
-                    onClick={() => setDielineZoom(1)}
-                  >
-                    <Box className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
-                    title="Zoom in"
-                    onClick={() => adjustDielineZoom(0.1)}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    className="hidden rounded-full px-2 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:block sm:text-[11px]"
-                    title="Reset zoom"
-                    onClick={() => setDielineZoom(1)}
-                  >
-                    Fit
-                  </button>
+                    <div className="mx-1 h-5 w-px bg-slate-200 sm:mx-1.5" />
+
+                    {/* Zoom Controls */}
+                    <button
+                      type="button"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
+                      title="Zoom out"
+                      onClick={() => adjustDielineZoom(-0.1)}
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="hidden min-w-[3rem] text-center text-[10px] font-semibold text-slate-600 sm:block sm:text-[11px]">
+                      {Math.round(dielineZoom * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:hidden"
+                      title="Reset zoom"
+                      onClick={() => setDielineZoom(1)}
+                    >
+                      <Box className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:h-8 sm:w-8"
+                      title="Zoom in"
+                      onClick={() => adjustDielineZoom(0.1)}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      className="hidden rounded-full px-2 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 sm:block sm:text-[11px]"
+                      title="Reset zoom"
+                      onClick={() => setDielineZoom(1)}
+                    >
+                      Fit
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* ─── Mobile Floating Tab Bar + Bottom Sheet ─── */}
               {isMobileViewport && (
