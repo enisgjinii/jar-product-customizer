@@ -53,8 +53,16 @@ export function MockupLayout({
 
   useEffect(() => {
     if (!leftPanel) return;
-    setIsPanelOpen(Boolean(activeStep));
-  }, [activeStep, leftPanel]);
+    if (!isMobile) {
+      setIsPanelOpen(Boolean(activeStep));
+    }
+  }, [activeStep, leftPanel, isMobile]);
+
+  useEffect(() => {
+    if (isMobile) {
+      setIsPanelOpen(false);
+    }
+  }, [isMobile]);
 
   const handleStepChange = (id: string) => {
     onStepChange(id);
