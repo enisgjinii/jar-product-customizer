@@ -1141,9 +1141,10 @@ export default function ProductCustomizer() {
       const placement = getCapPlacement();
       const baseW = aspect >= 1 ? 512 : 512 * aspect;
       const baseH = aspect >= 1 ? 512 / aspect : 512;
-      const coverScale =
-        Math.min(placement.width / baseW, placement.height / baseH) * 0.95;
-      const scale = Math.max(0.6, Math.min(2.5, coverScale));
+      const fitScale =
+        Math.min(placement.width / baseW, placement.height / baseH) *
+        AUTO_IMAGE_CONTAIN_RATIO;
+      const scale = Math.max(0.05, Math.min(2.5, fitScale));
       const newLayer: DesignLayer = {
         id: crypto.randomUUID(),
         type: "image",
@@ -1709,6 +1710,8 @@ export default function ProductCustomizer() {
 
   // Design/Texture Layers State
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
+  const AUTO_IMAGE_CONTAIN_RATIO = 0.82;
+  const FIT_TO_LABEL_CONTAIN_RATIO = 0.9;
   const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(
     null,
   );
@@ -2314,12 +2317,12 @@ export default function ProductCustomizer() {
         const aspect = img.width / Math.max(1, img.height);
         const baseW = aspect >= 1 ? IMAGE_BASE_SIZE : IMAGE_BASE_SIZE * aspect;
         const baseH = aspect >= 1 ? IMAGE_BASE_SIZE / aspect : IMAGE_BASE_SIZE;
-        // Scale to fit nicely in the available area (50-70% of UV bounds or canvas)
-        const targetFit = 0.6;
+        // Auto-fit the uploaded image to the label area while preserving aspect ratio.
+        const targetFit = AUTO_IMAGE_CONTAIN_RATIO;
         const fitScaleW = (uvW * targetFit) / baseW;
         const fitScaleH = (uvH * targetFit) / baseH;
         const scale = Math.max(
-          0.3,
+          0.05,
           Math.min(3, Math.min(fitScaleW, fitScaleH)),
         );
         const newLayer: DesignLayer = clampLayerPosition({
@@ -2349,6 +2352,7 @@ export default function ProductCustomizer() {
       img.src = url;
     },
     [
+      AUTO_IMAGE_CONTAIN_RATIO,
       IMAGE_BASE_SIZE,
       TEXTURE_SIZE,
       applyLayersChange,
@@ -2408,9 +2412,10 @@ export default function ProductCustomizer() {
             baseH = aspect >= 1 ? IMAGE_BASE_SIZE / aspect : IMAGE_BASE_SIZE;
           }
 
-          // Cover the dieline area while preserving aspect ratio (no stretching).
-          const coverScale = Math.max(uvW / baseW, uvH / baseH) * 1.02;
-          const scale = Math.max(0.5, Math.min(4, coverScale));
+          // Fit inside the label area while preserving aspect ratio.
+          const containScale =
+            Math.min(uvW / baseW, uvH / baseH) * FIT_TO_LABEL_CONTAIN_RATIO;
+          const scale = Math.max(0.05, Math.min(4, containScale));
 
           return clampLayerPosition({
             ...layer,
@@ -2426,6 +2431,7 @@ export default function ProductCustomizer() {
       uvBounds,
       TEXTURE_SIZE,
       IMAGE_BASE_SIZE,
+      FIT_TO_LABEL_CONTAIN_RATIO,
       clampLayerPosition,
     ],
   );
