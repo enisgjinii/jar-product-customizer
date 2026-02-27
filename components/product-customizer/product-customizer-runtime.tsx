@@ -973,7 +973,6 @@ export default function ProductCustomizer() {
 
   const mainWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
   const capWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
-  const uiLogoSrc = useMemo(() => "/PackTHC Logo - DARK.png", []);
 
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
@@ -3937,7 +3936,6 @@ export default function ProductCustomizer() {
       <MockupLayout
         activeStep={currentStep.id}
         backgroundSettings={backgroundSettings}
-        logoSrc={uiLogoSrc}
         hideChrome={isUploadDielineMode}
         showCart={Boolean(shopifyProduct.title || shopifyProduct.handle)}
         onAddToCart={handleAddToCart}

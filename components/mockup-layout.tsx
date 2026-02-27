@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import Image from "next/image";
-
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 
@@ -21,7 +19,6 @@ interface MockupLayoutProps {
   children: React.ReactNode;
   leftPanel?: React.ReactNode;
   backgroundSettings?: BackgroundSettings;
-  logoSrc?: string;
   hideChrome?: boolean;
   showCart?: boolean;
   onAddToCart?: () => void;
@@ -35,7 +32,6 @@ export function MockupLayout({
   children,
   leftPanel,
   backgroundSettings,
-  logoSrc,
   hideChrome,
   showCart,
   onAddToCart,
@@ -137,19 +133,6 @@ export function MockupLayout({
 
       {/* Main content */}
       <div className="relative flex flex-1 flex-col">
-        {/* Mobile header */}
-        {!hideChrome && (
-          <div className="flex h-11 items-center justify-center border-b border-neutral-200/60 bg-white md:hidden">
-            <Image
-              src={logoSrc ?? "/PackTHC Logo - DARK.png"}
-              alt="PackTHC"
-              width={24}
-              height={24}
-              className="h-5 w-auto object-contain"
-            />
-          </div>
-        )}
-
         <div className="relative flex flex-1 overflow-hidden">
           {/* 3D Viewer canvas */}
           <motion.div
