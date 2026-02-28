@@ -3104,21 +3104,34 @@ export default function ProductCustomizer() {
 
   const mobileDielineDrawHeight = useMemo(() => {
     if (!isMobileViewport) return visibleDielineHeight;
-    const preferred = Math.round(dielineCanvasRect.height * 0.96);
-    return Math.max(240, Math.min(620, preferred));
-  }, [dielineCanvasRect.height, isMobileViewport, visibleDielineHeight]);
+    // "Contain-fit" — compute width first, derive height from aspect ratio
+    const availableW = Math.max(1, dielineCanvasRect.width - 24); // subtract canvas padding
+    const availableH = Math.max(1, dielineCanvasRect.height - 24);
+    // Try width-first: fill available width, derive height
+    const heightFromWidth = Math.round(availableW / mobileDielineAspect);
+    if (heightFromWidth <= availableH) {
+      // Height fits — use it (but enforce a minimum so tiny labels are still usable)
+      return Math.max(120, heightFromWidth);
+    }
+    // Height overflows — switch to height-first fit
+    return Math.max(120, Math.round(availableH * 0.92));
+  }, [
+    dielineCanvasRect.width,
+    dielineCanvasRect.height,
+    isMobileViewport,
+    mobileDielineAspect,
+    visibleDielineHeight,
+  ]);
 
   const mobileDielineDrawWidth = useMemo(() => {
     if (!isMobileViewport) return visibleDielineWidth;
-    const fromHeight = Math.round(
+    // Derive width from the height to keep the correct aspect ratio
+    const availableW = Math.max(1, dielineCanvasRect.width - 24);
+    const widthFromHeight = Math.round(
       mobileDielineDrawHeight * mobileDielineAspect,
     );
-    const minInteractiveWidth = Math.round(dielineCanvasRect.width * 0.98);
-    const maxInteractiveWidth = Math.round(dielineCanvasRect.width * 1.05);
-    return Math.max(
-      minInteractiveWidth,
-      Math.min(maxInteractiveWidth, fromHeight),
-    );
+    // Never exceed the available container width on mobile
+    return Math.min(availableW, widthFromHeight);
   }, [
     dielineCanvasRect.width,
     isMobileViewport,
@@ -3998,7 +4011,7 @@ export default function ProductCustomizer() {
       <MockupLayout
         activeStep={currentStep.id}
         backgroundSettings={backgroundSettings}
-        hideChrome={isUploadDielineMode}
+        hideChrome={isDielineEditorOpen}
         showCart={Boolean(shopifyProduct.title || shopifyProduct.handle)}
         onAddToCart={handleAddToCart}
         isAddingToCart={isAddingToCart}
@@ -5540,7 +5553,10 @@ export default function ProductCustomizer() {
                   handleAddTextRequest={handleAddTextRequest}
                   selectedEditorLayer={selectedEditorLayer}
                   hasSelectedEditorLayer={hasSelectedEditorLayer}
+                  selectedEditorLayerIsText={selectedEditorLayerIsText}
+                  selectedEditorLayerIsImage={selectedEditorLayerIsImage}
                   quickLayerActions={quickLayerActions}
+                  textFeatureActions={textFeatureActions}
                   dielineEditorTextLayers={dielineEditorTextLayers}
                   aiPrompt={aiPrompt}
                   setAiPrompt={setAiPrompt}

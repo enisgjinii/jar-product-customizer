@@ -5,6 +5,7 @@ import React, { type RefObject, useState } from "react";
 import type {
   CustomizationState,
   DesignLayer,
+  DeviceTier,
   DielineFeatureAction,
   UvBounds,
 } from "@/types/customizer";
@@ -95,9 +96,9 @@ export interface MobileDielineEditorProps {
 
   /* ── 3D PiP Preview ── */
   showDielinePreview3D: boolean;
-  setShowDielinePreview3D: (v: boolean) => void;
+  setShowDielinePreview3D: (v: boolean | ((prev: boolean) => boolean)) => void;
   modelUrl: string;
-  activePrintAreaMeshName: string | null;
+  activePrintAreaMeshName: string | null | undefined;
   isCapDisabled: boolean;
   textureCanvas: HTMLCanvasElement | null;
   capTextureCanvas: HTMLCanvasElement | null;
@@ -109,7 +110,7 @@ export interface MobileDielineEditorProps {
   dielinePreviewUseHd: boolean;
   useReducedEffects: boolean;
   backgroundSettings: any;
-  deviceTier: string;
+  deviceTier: DeviceTier;
   capRotationAngle: number;
 
   /* ── Dieline info ── */
@@ -137,7 +138,10 @@ export interface MobileDielineEditorProps {
   handleAddTextRequest: () => void;
   selectedEditorLayer: DesignLayer | null;
   hasSelectedEditorLayer: boolean;
+  selectedEditorLayerIsText: boolean;
+  selectedEditorLayerIsImage: boolean;
   quickLayerActions: DielineFeatureAction[];
+  textFeatureActions: DielineFeatureAction[];
   dielineEditorTextLayers: DesignLayer[];
 
   /* ── AI Concepts tab ── */
@@ -228,6 +232,9 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
     selectedEditorLayer,
     hasSelectedEditorLayer,
     quickLayerActions,
+    textFeatureActions,
+    selectedEditorLayerIsText,
+    selectedEditorLayerIsImage,
     dielineEditorTextLayers,
     aiPrompt,
     setAiPrompt,
@@ -261,17 +268,17 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#f5f7fa]">
       {/* ─── 1. Status Bar ─── */}
-      <div className="z-30 flex shrink-0 items-center justify-between px-3 py-2.5">
+      <div className="z-30 flex shrink-0 items-center justify-between border-b border-slate-200/50 bg-white/80 px-3.5 py-2 backdrop-blur-sm">
         <button
           type="button"
           onClick={() => setIsDielineEditorOpen(false)}
-          className="flex h-9 w-9 items-center justify-center rounded-xl bg-white shadow-sm active:scale-95"
+          className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 transition-colors active:scale-95 active:bg-slate-200"
         >
-          <ChevronLeft className="h-5 w-5 text-slate-700" />
+          <ChevronLeft className="h-4.5 w-4.5 text-slate-700" />
         </button>
 
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 tabular-nums shadow-sm">
+        <div className="flex items-center gap-1.5">
+          <span className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 tabular-nums">
             {currentDielineDims.width}×{currentDielineDims.height}mm
           </span>
         </div>
@@ -279,10 +286,10 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
         <button
           type="button"
           onClick={() => setShowDielinePreview3D((prev) => !prev)}
-          className={`flex h-9 w-9 items-center justify-center rounded-xl shadow-sm active:scale-95 ${
+          className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors active:scale-95 ${
             showDielinePreview3D
               ? "bg-slate-900 text-white"
-              : "bg-white text-slate-500"
+              : "bg-slate-100 text-slate-500"
           }`}
         >
           {showDielinePreview3D ? (
@@ -299,20 +306,20 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
         onWheel={handleDielineCanvasWheel}
         className="relative min-h-0 flex-1 overflow-hidden"
         style={{
-          background: "#eef2f7",
+          background: "#f0f3f8",
           backgroundImage:
-            "radial-gradient(circle, #c8d1dc 0.6px, transparent 0.6px)",
-          backgroundSize: "16px 16px",
+            "radial-gradient(circle, #c5ceda 0.5px, transparent 0.5px)",
+          backgroundSize: "14px 14px",
         }}
       >
         {/* 3D PiP Preview */}
         {showDielinePreview3D && (
-          <div className="absolute top-2 right-2 z-50 w-[96px] overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-lg ring-1 ring-black/5">
+          <div className="absolute top-3 right-3 z-50 w-[90px] overflow-hidden rounded-2xl border border-white/80 bg-white shadow-[0_4px_20px_rgba(15,23,42,0.12)] ring-1 ring-black/5">
             <div className="relative aspect-[4/5] w-full">
               <BabylonViewer
                 className="absolute inset-0"
                 modelUrl={modelUrl}
-                printAreaMeshName={activePrintAreaMeshName}
+                printAreaMeshName={activePrintAreaMeshName ?? undefined}
                 disableCap={isCapDisabled}
                 customization={customization}
                 textureCanvas={textureCanvas}
@@ -360,8 +367,8 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
         )}
 
         {/* Canvas wrapper */}
-        <div className="absolute inset-0 flex items-center justify-center p-2">
-          <div className="h-full w-full overflow-hidden rounded-2xl border border-white/60 bg-white/60 shadow-[0_2px_12px_rgba(15,23,42,0.06)]">
+        <div className="absolute inset-0 flex items-center justify-center p-3">
+          <div className="h-full w-full overflow-hidden rounded-2xl border border-white/70 bg-white shadow-[0_1px_8px_rgba(15,23,42,0.04)]">
             <div
               ref={dielineCanvasScrollRef}
               className={`no-scrollbar h-full w-full overflow-x-auto overflow-y-hidden ${
@@ -423,9 +430,187 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
           </div>
         </div>
 
+        {/* ─── 2b. Floating Selected Layer Controls ─── */}
+        <AnimatePresence>
+          {hasSelectedEditorLayer && (
+            <motion.div
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 20, opacity: 0 }}
+              transition={{ type: "spring", stiffness: 400, damping: 30 }}
+              className="absolute inset-x-0 bottom-14 z-40 flex flex-col gap-2 px-3 pb-2"
+            >
+              {/* Text-specific controls — only when text layer is selected */}
+              {selectedEditorLayerIsText && (
+                <div className="flex flex-col gap-2">
+                  {/* Font row */}
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-[0_4px_20px_rgba(15,23,42,0.08)] backdrop-blur-md">
+                    <span className="shrink-0 px-1 text-[10px] font-bold tracking-widest text-slate-400 uppercase">
+                      Font
+                    </span>
+                    <div className="mx-1 h-4 w-px shrink-0 bg-slate-200" />
+                    {textFeatureActions
+                      .filter(
+                        (a) =>
+                          a.id.startsWith("font-") &&
+                          !a.id.startsWith("font-plus") &&
+                          !a.id.startsWith("font-minus"),
+                      )
+                      .map((action) => (
+                        <button
+                          key={action.id}
+                          type="button"
+                          onClick={action.onClick}
+                          disabled={action.disabled}
+                          className="shrink-0 rounded-xl border border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-700 transition-colors active:bg-slate-200 disabled:opacity-30"
+                        >
+                          {action.label}
+                        </button>
+                      ))}
+                  </div>
+
+                  {/* Formatting row */}
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-[0_4px_20px_rgba(15,23,42,0.08)] backdrop-blur-md">
+                    <span className="shrink-0 px-1 text-[10px] font-bold tracking-widest text-slate-400 uppercase">
+                      Color
+                    </span>
+                    <div className="mx-1 h-4 w-px shrink-0 bg-slate-200" />
+                    {textFeatureActions
+                      .filter((a) => a.id.startsWith("color-"))
+                      .map((action) => {
+                        const colorMap: Record<string, string> = {
+                          "color-black": "#111827",
+                          "color-white": "#ffffff",
+                          "color-gold": "#d4a017",
+                          "color-navy": "#0f172a",
+                        };
+                        return (
+                          <button
+                            key={action.id}
+                            type="button"
+                            onClick={action.onClick}
+                            disabled={action.disabled}
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition-all active:scale-110 disabled:opacity-30 ${
+                              action.id === "color-white"
+                                ? "border-slate-200"
+                                : "border-transparent ring-1 ring-slate-200"
+                            }`}
+                            title={action.label}
+                            style={{
+                              backgroundColor: colorMap[action.id] || "#888",
+                            }}
+                          />
+                        );
+                      })}
+                    <div className="mx-1 h-4 w-px shrink-0 bg-slate-200" />
+                    {/* Text case */}
+                    {textFeatureActions
+                      .filter((a) => a.id.startsWith("text-"))
+                      .map((action) => (
+                        <button
+                          key={action.id}
+                          type="button"
+                          onClick={action.onClick}
+                          disabled={action.disabled}
+                          className="shrink-0 rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[10px] font-medium text-slate-600 transition-colors active:bg-slate-200 disabled:opacity-30"
+                        >
+                          {action.label === "UPPERCASE"
+                            ? "AA"
+                            : action.label === "lowercase"
+                              ? "aa"
+                              : "Aa"}
+                        </button>
+                      ))}
+                    <div className="mx-1 h-4 w-px shrink-0 bg-slate-200" />
+                    {/* Font size buttons */}
+                    <div className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-100 bg-slate-50 p-0.5">
+                      {textFeatureActions
+                        .filter((a) => a.id === "font-minus")
+                        .map((action) => (
+                          <button
+                            key={action.id}
+                            type="button"
+                            onClick={action.onClick}
+                            disabled={action.disabled}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 transition-colors active:bg-slate-200 disabled:opacity-30"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                        ))}
+                      <div className="h-3.5 w-px bg-slate-200" />
+                      {textFeatureActions
+                        .filter((a) => a.id === "font-plus")
+                        .map((action) => (
+                          <button
+                            key={action.id}
+                            type="button"
+                            onClick={action.onClick}
+                            disabled={action.disabled}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 transition-colors active:bg-slate-200 disabled:opacity-30"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Quick layer actions row */}
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-[0_4px_20px_rgba(15,23,42,0.08)] backdrop-blur-md">
+                {quickLayerActions
+                  .filter((a) =>
+                    [
+                      "duplicate",
+                      "delete",
+                      "bring-forward",
+                      "send-backward",
+                      "center-both",
+                      "fit-label",
+                      "scale-up",
+                      "scale-down",
+                      "rotate-left",
+                      "rotate-right",
+                      "rotate-quarter",
+                      "lock-toggle",
+                      "visibility-toggle",
+                    ].includes(a.id),
+                  )
+                  .map((action) => (
+                    <button
+                      key={action.id}
+                      type="button"
+                      onClick={action.onClick}
+                      disabled={action.disabled}
+                      className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:opacity-30 ${
+                        action.tone === "danger"
+                          ? "bg-red-50 text-red-600 active:bg-red-100"
+                          : action.id === "duplicate"
+                            ? "bg-slate-50 text-slate-700 active:bg-slate-200"
+                            : "text-slate-600 active:bg-slate-100"
+                      }`}
+                      title={action.label}
+                    >
+                      <action.icon
+                        className={`${
+                          ["duplicate", "delete"].includes(action.id)
+                            ? "h-3.5 w-3.5"
+                            : "h-4 w-4"
+                        }`}
+                      />
+                      {["duplicate", "delete", "bring-forward"].includes(
+                        action.id,
+                      ) && <span>{action.label}</span>}
+                    </button>
+                  ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* ─── 3. Floating Mini Toolbar (overlaid at bottom of canvas) ─── */}
-        <div className="absolute inset-x-0 bottom-2 z-40 flex justify-center px-4">
-          <div className="flex items-center gap-0.5 rounded-full border border-slate-200/70 bg-white/95 px-2 py-1 shadow-lg backdrop-blur-md">
+        <div className="absolute inset-x-0 bottom-3 z-40 flex justify-center px-5">
+          <div className="flex items-center gap-0.5 rounded-full border border-slate-200/60 bg-white/95 px-1.5 py-1 shadow-[0_2px_16px_rgba(15,23,42,0.10)] backdrop-blur-md">
             {/* Select tool */}
             <button
               type="button"
@@ -504,7 +689,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
 
       {/* ─── 4. Bottom Tab Bar ─── */}
       <div
-        className="z-50 flex shrink-0 items-stretch border-t border-slate-200/80 bg-white"
+        className="relative z-50 flex shrink-0 items-stretch border-t border-slate-100 bg-white"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         {(
@@ -524,12 +709,16 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
               key={tab.id}
               type="button"
               onClick={() => handleTabPress(tab.id)}
-              className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2.5 transition-colors ${
+              className={`relative flex flex-1 flex-col items-center justify-center gap-1 py-3 transition-colors ${
                 isActive
                   ? "text-slate-900"
                   : "text-slate-400 active:text-slate-600"
               }`}
             >
+              {/* Active indicator line */}
+              {isActive && (
+                <div className="absolute top-0 right-4 left-4 h-0.5 rounded-full bg-slate-900" />
+              )}
               <div
                 className={`flex h-8 w-8 items-center justify-center rounded-xl transition-all ${
                   isActive
@@ -539,7 +728,9 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
               >
                 <tab.icon className="h-4 w-4" />
               </div>
-              <span className="text-[10px] font-semibold">{tab.label}</span>
+              <span className="text-[10px] font-semibold tracking-wide">
+                {tab.label}
+              </span>
             </button>
           );
         })}
@@ -571,13 +762,13 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
               style={{ maxHeight: "55svh" }}
             >
               {/* Drag handle + header */}
-              <div className="rounded-t-2xl bg-white pt-2 shadow-[0_-6px_24px_rgba(0,0,0,0.06)]">
+              <div className="rounded-t-3xl bg-white pt-2.5 shadow-[0_-8px_32px_rgba(15,23,42,0.08)]">
                 {/* Handle */}
                 <div className="flex justify-center pb-2">
-                  <div className="h-1 w-9 rounded-full bg-slate-300" />
+                  <div className="h-1 w-10 rounded-full bg-slate-200" />
                 </div>
                 {/* Tab pills */}
-                <div className="flex items-center justify-between px-3 pb-2">
+                <div className="flex items-center justify-between px-3.5 pb-2.5">
                   <div className="flex items-center gap-1.5">
                     {(
                       [
@@ -625,7 +816,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
 
               {/* Content */}
               <div
-                className="flex-1 overflow-y-auto bg-white px-3 pb-4"
+                className="flex-1 overflow-y-auto bg-white px-3.5 pb-4"
                 style={{
                   paddingBottom:
                     "calc(env(safe-area-inset-bottom, 0px) + 1rem)",
