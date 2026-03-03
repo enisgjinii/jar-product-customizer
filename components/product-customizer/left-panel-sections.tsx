@@ -16,7 +16,6 @@ import {
   Play,
   Plus,
   Search,
-  ShoppingCart,
   Sparkles,
   Trash2,
   Video,
@@ -1090,8 +1089,6 @@ export function ExportStepSection({
   setVideoFormat,
   handlePreviewVideo,
   handleExportVideo,
-  handleAddToCart,
-  isAddingToCart,
   isDielinePreviewOpen,
   setIsDielinePreviewOpen,
   modelDims,
@@ -1235,19 +1232,6 @@ export function ExportStepSection({
           ))}
         </div>
       </div>
-
-      <Button
-        onClick={handleAddToCart}
-        disabled={isAddingToCart || isRecording}
-        className="h-12 w-full rounded-xl bg-black text-sm font-semibold text-white shadow-lg shadow-gray-200 transition-all hover:scale-[1.02] hover:bg-gray-900"
-      >
-        {isAddingToCart ? (
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-        ) : (
-          <ShoppingCart className="mr-2 h-4 w-4" />
-        )}
-        Add to Cart
-      </Button>
 
       <button
         type="button"
