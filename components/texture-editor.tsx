@@ -840,6 +840,13 @@ export const TextureEditor = forwardRef<
         { time: number; x: number; y: number; rotation: number; scale: number }
       >
     >(new Map());
+    const transformSessionRef = useRef<{
+      layerId: string;
+      startScaleX: number;
+      startScaleY: number;
+      aspectRatio: number;
+      activeAnchor: string | null;
+    } | null>(null);
 
     // Reusable export function
     const exportTexture = useCallback(() => {
@@ -1101,6 +1108,11 @@ export const TextureEditor = forwardRef<
         height,
       ],
     );
+    const selectedLayer = React.useMemo(
+      () => layers.find((layer) => layer.id === selectedLayerId) ?? null,
+      [layers, selectedLayerId],
+    );
+    const isSelectedImageLayer = selectedLayer?.type === "image";
 
     return (
       <div
@@ -1276,8 +1288,59 @@ export const TextureEditor = forwardRef<
                 onTransform: interactive
                   ? (e: any) => {
                       const node = e.target;
-                      const liveScaleX = node.scaleX();
-                      const liveScaleY = node.scaleY();
+                      let liveScaleX = node.scaleX();
+                      let liveScaleY = node.scaleY();
+
+                      if (layer.type === "image") {
+                        const tr = transformerRef.current;
+                        const activeAnchor =
+                          tr?.getActiveAnchor?.() ??
+                          transformSessionRef.current?.activeAnchor ??
+                          null;
+                        const existingSession =
+                          transformSessionRef.current?.layerId === layer.id
+                            ? transformSessionRef.current
+                            : null;
+                        const startScaleX =
+                          existingSession?.startScaleX ?? liveScaleX;
+                        const startScaleY =
+                          existingSession?.startScaleY ?? liveScaleY;
+                        const aspectRatio =
+                          existingSession?.aspectRatio ??
+                          Math.max(
+                            1e-6,
+                            Math.abs(startScaleX) /
+                              Math.max(Math.abs(startScaleY), 1e-6),
+                          );
+
+                        if (
+                          activeAnchor === "middle-left" ||
+                          activeAnchor === "middle-right"
+                        ) {
+                          liveScaleY = startScaleY;
+                          node.scaleY(liveScaleY);
+                        } else if (
+                          activeAnchor === "top-left" ||
+                          activeAnchor === "top-right" ||
+                          activeAnchor === "bottom-left" ||
+                          activeAnchor === "bottom-right"
+                        ) {
+                          const ySign = liveScaleY < 0 ? -1 : 1;
+                          const constrainedAbsY =
+                            Math.max(Math.abs(liveScaleX), 1e-6) / aspectRatio;
+                          liveScaleY = ySign * constrainedAbsY;
+                          node.scaleY(liveScaleY);
+                        }
+
+                        transformSessionRef.current = {
+                          layerId: layer.id,
+                          startScaleX,
+                          startScaleY,
+                          aspectRatio,
+                          activeAnchor,
+                        };
+                      }
+
                       // Geometric mean as the legacy uniform-scale value
                       const newScale = Math.sqrt(
                         Math.abs(liveScaleX) * Math.abs(liveScaleY),
@@ -1304,16 +1367,73 @@ export const TextureEditor = forwardRef<
                     }
                   : undefined,
                 onTransformStart: interactive
-                  ? () => {
+                  ? (e: any) => {
                       setInteractionMode(true);
+                      if (layer.type === "image") {
+                        const node = e.target;
+                        const startScaleX = node.scaleX();
+                        const startScaleY = node.scaleY();
+                        transformSessionRef.current = {
+                          layerId: layer.id,
+                          startScaleX,
+                          startScaleY,
+                          aspectRatio:
+                            Math.max(1e-6, Math.abs(startScaleX)) /
+                            Math.max(1e-6, Math.abs(startScaleY)),
+                          activeAnchor:
+                            transformerRef.current?.getActiveAnchor?.() ?? null,
+                        };
+                      } else {
+                        transformSessionRef.current = null;
+                      }
                     }
                   : undefined,
                 onTransformEnd: interactive
                   ? (e: any) => {
                       setInteractionMode(false);
                       const node = e.target;
-                      const finalScaleX = node.scaleX();
-                      const finalScaleY = node.scaleY();
+                      let finalScaleX = node.scaleX();
+                      let finalScaleY = node.scaleY();
+
+                      if (layer.type === "image") {
+                        const activeAnchor =
+                          transformerRef.current?.getActiveAnchor?.() ??
+                          transformSessionRef.current?.activeAnchor ??
+                          null;
+                        const session =
+                          transformSessionRef.current?.layerId === layer.id
+                            ? transformSessionRef.current
+                            : null;
+                        const startScaleY = session?.startScaleY ?? finalScaleY;
+                        const aspectRatio =
+                          session?.aspectRatio ??
+                          Math.max(
+                            1e-6,
+                            Math.abs(finalScaleX) /
+                              Math.max(Math.abs(finalScaleY), 1e-6),
+                          );
+
+                        if (
+                          activeAnchor === "middle-left" ||
+                          activeAnchor === "middle-right"
+                        ) {
+                          finalScaleY = startScaleY;
+                        } else if (
+                          activeAnchor === "top-left" ||
+                          activeAnchor === "top-right" ||
+                          activeAnchor === "bottom-left" ||
+                          activeAnchor === "bottom-right"
+                        ) {
+                          const ySign = finalScaleY < 0 ? -1 : 1;
+                          finalScaleY =
+                            ySign *
+                            (Math.max(Math.abs(finalScaleX), 1e-6) /
+                              aspectRatio);
+                        }
+
+                        node.scaleY(finalScaleY);
+                      }
+
                       // Geometric mean for backward-compat uniform scale
                       const finalScale = Math.sqrt(
                         Math.abs(finalScaleX) * Math.abs(finalScaleY),
@@ -1329,6 +1449,7 @@ export const TextureEditor = forwardRef<
                       // Keep node in sync so no flicker on re-render
                       node.scaleX(finalScaleX);
                       node.scaleY(finalScaleY);
+                      transformSessionRef.current = null;
                       clearInteractionUpdateState(`transform:${layer.id}`);
                       scheduleTextureExport(true);
                     }
@@ -2118,14 +2239,13 @@ export const TextureEditor = forwardRef<
               <KonvaTransformer
                 ref={transformerRef}
                 rotateEnabled={true}
-                // For image layers allow non-uniform (horizontal/vertical) stretch;
-                // for text we keep ratio so corners scale proportionally.
-                keepRatio={
-                  layers.find((l) => l.id === selectedLayerId)?.type !== "image"
-                }
-                centeredScaling={true}
+                // Match reference controls for image layers:
+                // 6 resize anchors (corners + left/right middle) + top-center rotate.
+                // Corners scale proportionally; middle left/right allow horizontal stretch.
+                keepRatio={!isSelectedImageLayer}
+                centeredScaling={false}
                 enabledAnchors={
-                  layers.find((l) => l.id === selectedLayerId)?.type === "image"
+                  isSelectedImageLayer
                     ? [
                         "top-left",
                         "top-right",

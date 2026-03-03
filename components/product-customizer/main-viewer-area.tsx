@@ -235,11 +235,82 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
           renderDpr={renderDpr}
         />
 
+        {isUploading && (
+          <div className="bg-background/80 absolute inset-0 flex items-center justify-center">
+            <Loader2 className="text-primary h-8 w-8 animate-spin" />
+          </div>
+        )}
+
         {showViewerChrome && (
-          <div className="pointer-events-none absolute right-4 bottom-4 z-[61] hidden xl:block">
-            <div className="pointer-events-auto relative">
+          <div className="absolute top-1/2 right-3 z-20 hidden -translate-y-1/2 flex-col items-center gap-0.5 rounded-xl border border-neutral-200/60 bg-white/95 p-1 shadow-[0_2px_12px_rgba(0,0,0,0.06)] backdrop-blur-md md:flex">
+            {/* Select */}
+            <button
+              onClick={() => setActiveTool("select")}
+              className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition-all ${
+                activeTool === "select"
+                  ? "bg-neutral-900 text-white shadow-sm"
+                  : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
+              }`}
+              title="Select Tool (V)"
+            >
+              <MousePointer2 className="h-4 w-4" />
+            </button>
+
+            {/* Hand / Pan */}
+            <button
+              onClick={() => setActiveTool("hand")}
+              className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition-all ${
+                activeTool === "hand"
+                  ? "bg-neutral-900 text-white shadow-sm"
+                  : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
+              }`}
+              title="Hand / Pan (H)"
+            >
+              <Hand className="h-4 w-4" />
+            </button>
+
+            <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
+
+            {/* Undo */}
+            <button
+              onClick={handleUndoLayerHistory}
+              disabled={!canUndoLayerHistory}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700 disabled:pointer-events-none disabled:opacity-30"
+              title="Undo (Cmd+Z)"
+            >
+              <Undo2 className="h-4 w-4" />
+            </button>
+
+            {/* Redo */}
+            <button
+              onClick={handleRedoLayerHistory}
+              disabled={!canRedoLayerHistory}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700 disabled:pointer-events-none disabled:opacity-30"
+              title="Redo (Cmd+Shift+Z)"
+            >
+              <Redo2 className="h-4 w-4" />
+            </button>
+
+            <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
+
+            {/* Reset Camera */}
+            <button
+              onClick={() => {
+                if (mainViewerRef?.current?.resetCamera) {
+                  mainViewerRef.current.resetCamera();
+                }
+              }}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700"
+              title="Reset Camera"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+
+            <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
+
+            <div className="relative">
               {isCameraDockOpen && (
-                <div className="border-border/80 bg-background/95 absolute right-0 bottom-16 w-[280px] overflow-hidden rounded-2xl border shadow-[0_16px_34px_rgba(15,23,42,0.2)] backdrop-blur-sm">
+                <div className="border-border/80 bg-background/95 absolute right-full bottom-0 mr-3 w-[280px] overflow-hidden rounded-2xl border shadow-[0_16px_34px_rgba(15,23,42,0.2)] backdrop-blur-sm">
                   <div className="border-border/70 flex items-center justify-between border-b px-3 py-2.5">
                     <span className="text-foreground text-xs font-semibold tracking-wide">
                       Camera Views
@@ -323,10 +394,10 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
               <button
                 type="button"
                 onClick={() => setIsCameraDockOpen((prev: boolean) => !prev)}
-                className={`group relative flex h-11 w-11 items-center justify-center rounded-xl border shadow-[0_2px_12px_rgba(0,0,0,0.08)] transition-all ${
+                className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition-all ${
                   isCameraDockOpen
-                    ? "border-neutral-300 bg-neutral-900 text-white"
-                    : "border-neutral-200/60 bg-white/95 text-neutral-600 backdrop-blur-md hover:bg-neutral-50"
+                    ? "bg-neutral-900 text-white shadow-sm"
+                    : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
                 }`}
                 title={isCameraDockOpen ? "Hide views" : "Camera views"}
               >
@@ -338,79 +409,6 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
                 )}
               </button>
             </div>
-          </div>
-        )}
-
-        {isUploading && (
-          <div className="bg-background/80 absolute inset-0 flex items-center justify-center">
-            <Loader2 className="text-primary h-8 w-8 animate-spin" />
-          </div>
-        )}
-
-        {showViewerChrome && (
-          <div className="absolute top-1/2 right-3 z-20 hidden -translate-y-1/2 flex-col items-center gap-0.5 rounded-xl border border-neutral-200/60 bg-white/95 p-1 shadow-[0_2px_12px_rgba(0,0,0,0.06)] backdrop-blur-md md:flex">
-            {/* Select */}
-            <button
-              onClick={() => setActiveTool("select")}
-              className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition-all ${
-                activeTool === "select"
-                  ? "bg-neutral-900 text-white shadow-sm"
-                  : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
-              }`}
-              title="Select Tool (V)"
-            >
-              <MousePointer2 className="h-4 w-4" />
-            </button>
-
-            {/* Hand / Pan */}
-            <button
-              onClick={() => setActiveTool("hand")}
-              className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition-all ${
-                activeTool === "hand"
-                  ? "bg-neutral-900 text-white shadow-sm"
-                  : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
-              }`}
-              title="Hand / Pan (H)"
-            >
-              <Hand className="h-4 w-4" />
-            </button>
-
-            <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
-
-            {/* Undo */}
-            <button
-              onClick={handleUndoLayerHistory}
-              disabled={!canUndoLayerHistory}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700 disabled:pointer-events-none disabled:opacity-30"
-              title="Undo (Cmd+Z)"
-            >
-              <Undo2 className="h-4 w-4" />
-            </button>
-
-            {/* Redo */}
-            <button
-              onClick={handleRedoLayerHistory}
-              disabled={!canRedoLayerHistory}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700 disabled:pointer-events-none disabled:opacity-30"
-              title="Redo (Cmd+Shift+Z)"
-            >
-              <Redo2 className="h-4 w-4" />
-            </button>
-
-            <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
-
-            {/* Reset Camera */}
-            <button
-              onClick={() => {
-                if (mainViewerRef?.current?.resetCamera) {
-                  mainViewerRef.current.resetCamera();
-                }
-              }}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700"
-              title="Reset Camera"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </button>
           </div>
         )}
       </div>
