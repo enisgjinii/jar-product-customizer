@@ -1666,7 +1666,16 @@ export const BabylonViewer = memo(
             shellMatRef.current = mat;
           }
 
-          const useOpaqueComposite = !isLikelyDedicatedPrintSurfaceMesh(target);
+          const isDedicatedPrintSurface =
+            isLikelyDedicatedPrintSurfaceMesh(target);
+          // Check whether there is actual user-uploaded content (text/image layers).
+          // When only the watermark/placeholder is shown, skip the opaque white
+          // fill so the jar body colour shows through instead of a white rectangle.
+          const currentLayers = propsRef.current.layers ?? [];
+          const hasUserContent = currentLayers.some(
+            (l) => typeof l.content === "string" && l.content.trim().length > 0,
+          );
+          const useOpaqueComposite = !isDedicatedPrintSurface && hasUserContent;
           // Body-mesh fallback targets need an opaque composite to prevent cutout
           // artifacts. Dedicated label meshes should preserve alpha.
           if (useOpaqueComposite) {
@@ -1679,8 +1688,12 @@ export const BabylonViewer = memo(
           lastLabelTextureSignatureRef.current = canvasSignature ?? null;
           shellMeshRef.current = target;
 
-          // Keep material neutral so texture pixels are not tinted by package color.
-          mat.albedoColor = new Color3(1, 1, 1);
+          // When there is user content, keep material white so texture pixels
+          // are not tinted. When only the watermark is visible, use the body
+          // colour so the placeholder blends naturally with the jar.
+          mat.albedoColor = hasUserContent
+            ? new Color3(1, 1, 1)
+            : compositeBaseColor;
           mat.albedoTexture = tex;
           mat.albedoTexture.hasAlpha = !useOpaqueComposite;
           mat.useAlphaFromAlbedoTexture = !useOpaqueComposite;

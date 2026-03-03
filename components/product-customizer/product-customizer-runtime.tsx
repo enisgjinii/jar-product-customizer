@@ -3708,41 +3708,31 @@ export default function ProductCustomizer() {
       }
     >
       <div
-        className={`overflow-hidden border border-slate-200 bg-white/95 backdrop-blur-md ${
+        className={`overflow-hidden bg-white/95 backdrop-blur-md ${
           layout === "mobile"
             ? "rounded-xl shadow-[0_6px_18px_rgba(15,23,42,0.08)]"
-            : "rounded-2xl shadow-xl"
+            : "rounded-2xl shadow-lg"
         }`}
       >
         <div
-          className={`flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/70 ${
-            layout === "mobile" ? "px-2 py-1.5" : "px-2.5 py-2"
+          className={`flex items-center justify-between gap-2 bg-white/70 ${
+            layout === "mobile" ? "px-2.5 py-1.5" : "px-3 py-2"
           }`}
         >
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-700">
-                3D Preview
-              </span>
-              <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-600">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                Live
-              </span>
-            </div>
-            <p className="truncate text-[10px] text-slate-500">
-              {cleanCategoryName(currentCategory) || "Package model"} ·{" "}
-              {dielinePreviewUseHd ? "HD" : "Balanced"}
-            </p>
+            <span className="text-[11px] font-semibold text-slate-700">
+              3D Preview
+            </span>
           </div>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setDielinePreviewHdMode((prev) => !prev)}
               disabled={!dielinePreviewCanUseHd || useReducedEffects}
-              className={`rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors ${
+              className={`rounded-md px-2 py-1 text-[10px] font-semibold transition-colors ${
                 dielinePreviewUseHd
-                  ? "border-sky-200 bg-sky-50 text-sky-700"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  ? "bg-sky-50 text-sky-700"
+                  : "text-slate-500 hover:bg-slate-100"
               } disabled:cursor-not-allowed disabled:opacity-45`}
               title={
                 dielinePreviewCanUseHd
@@ -3755,10 +3745,10 @@ export default function ProductCustomizer() {
             <button
               type="button"
               onClick={() => setDielinePreviewAutoRotate((prev) => !prev)}
-              className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors ${
+              className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
                 dielinePreviewAutoRotate
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-500 hover:bg-slate-100"
               }`}
               title={
                 dielinePreviewAutoRotate ? "Stop rotation" : "Rotate preview"
@@ -3782,7 +3772,7 @@ export default function ProductCustomizer() {
                 setShowDielinePreview3D((prev) => !prev);
               }}
               disabled={hasPlacedDesignContent}
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
               title={
                 hasPlacedDesignContent
                   ? "3D preview stays visible while reviewing placed designs"
@@ -3800,75 +3790,53 @@ export default function ProductCustomizer() {
           </div>
         </div>
 
-        <div
-          className={`${layout === "mobile" ? "space-y-1.5 p-1.5" : "space-y-2 p-2"}`}
-        >
-          {showDielinePreview3D && (
-            <div
-              className={`border border-slate-200 bg-white/80 ${
-                layout === "mobile" ? "rounded-lg p-1" : "rounded-xl p-1.5"
-              }`}
-            >
-              <div className="mb-1 flex items-center justify-between gap-2 px-1">
-                <span className="text-[10px] font-semibold text-slate-600">
-                  Material Preview
-                </span>
-                <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium text-slate-500">
-                  {dielineEditorTool === "hand"
-                    ? "Drag to pan"
-                    : "Drag to orbit"}
-                </span>
-              </div>
-              <div
-                className={`relative w-full overflow-hidden rounded-lg border border-slate-200 bg-gradient-to-b from-slate-50 via-white to-slate-100 ${
-                  layout === "mobile" ? "h-28" : "aspect-[5/4]"
-                }`}
-              >
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-white/85 to-transparent" />
-                <div className="pointer-events-none absolute inset-x-6 bottom-3 h-6 rounded-full bg-slate-300/30 blur-xl" />
-                <BabylonViewer
-                  className="absolute inset-0"
-                  modelUrl={modelUrl}
-                  printAreaMeshName={activePrintAreaMeshName}
-                  disableCap={isCapDisabled}
-                  customization={customization}
-                  textureCanvas={textureCanvas}
-                  capTextureCanvas={capTextureCanvas}
-                  onCapPresenceChange={NOOP}
-                  onCapTargetFound={NOOP}
-                  onTargetFound={NOOP}
-                  requestUvOverlay={false}
-                  meshColorOverrides={meshColorOverrides}
-                  onMeshSelect={NOOP}
-                  onMeshesReady={NOOP}
-                  currentCategory={currentCategory}
-                  autoRotate={dielinePreviewAutoRotate}
-                  layers={EMPTY_DESIGN_LAYERS}
-                  selectedLayerId={null}
-                  onLayerUpdate={NOOP}
-                  onLayerDelete={NOOP}
-                  onLayerDuplicate={NOOP}
-                  onLayerSelect={NOOP}
-                  onLayerRotate={NOOP}
-                  globalMaterialOverride={isGlobalMaterialOverrideActive}
-                  activeTool={dielineEditorTool}
-                  activeAnimation="none"
-                  isRecording={false}
-                  zoomAction={dielinePreviewZoomAction}
-                  cameraViewAction={null}
-                  onCameraPoseChange={undefined}
-                  capRotationAngle={capRotationAngle}
-                  renderQuality={dielinePreviewUseHd ? "full" : "preview"}
-                  lowPerformanceMode={useReducedEffects}
-                  backgroundSettings={backgroundSettings}
-                  deviceTier={deviceTier}
-                  dpr={dielinePreviewEffectiveDpr}
-                  viewerRole="pip"
-                />
-              </div>
-            </div>
-          )}
-        </div>
+        {showDielinePreview3D && (
+          <div
+            className={`relative w-full overflow-hidden bg-gradient-to-b from-slate-50 via-white to-slate-100 ${
+              layout === "mobile" ? "h-32" : "aspect-[5/4]"
+            }`}
+          >
+            <BabylonViewer
+              className="absolute inset-0"
+              modelUrl={modelUrl}
+              printAreaMeshName={activePrintAreaMeshName}
+              disableCap={isCapDisabled}
+              customization={customization}
+              textureCanvas={textureCanvas}
+              capTextureCanvas={capTextureCanvas}
+              onCapPresenceChange={NOOP}
+              onCapTargetFound={NOOP}
+              onTargetFound={NOOP}
+              requestUvOverlay={false}
+              meshColorOverrides={meshColorOverrides}
+              onMeshSelect={NOOP}
+              onMeshesReady={NOOP}
+              currentCategory={currentCategory}
+              autoRotate={dielinePreviewAutoRotate}
+              layers={EMPTY_DESIGN_LAYERS}
+              selectedLayerId={null}
+              onLayerUpdate={NOOP}
+              onLayerDelete={NOOP}
+              onLayerDuplicate={NOOP}
+              onLayerSelect={NOOP}
+              onLayerRotate={NOOP}
+              globalMaterialOverride={isGlobalMaterialOverrideActive}
+              activeTool={dielineEditorTool}
+              activeAnimation="none"
+              isRecording={false}
+              zoomAction={dielinePreviewZoomAction}
+              cameraViewAction={null}
+              onCameraPoseChange={undefined}
+              capRotationAngle={capRotationAngle}
+              renderQuality={dielinePreviewUseHd ? "full" : "preview"}
+              lowPerformanceMode={useReducedEffects}
+              backgroundSettings={backgroundSettings}
+              deviceTier={deviceTier}
+              dpr={dielinePreviewEffectiveDpr}
+              viewerRole="pip"
+            />
+          </div>
+        )}
       </div>
     </div>
   );
