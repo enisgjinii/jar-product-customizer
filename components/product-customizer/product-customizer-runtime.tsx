@@ -109,7 +109,6 @@ import {
 import { ProductCustomizerMainViewerArea } from "@/components/product-customizer/main-viewer-area";
 import { MobileDielineEditor } from "@/components/product-customizer/mobile-dieline-editor";
 import { PerfDebugHud } from "@/components/product-customizer/perf-debug-hud";
-import { ShopifyFloatingCartButton } from "@/components/product-customizer/shopify-floating-cart-button";
 import { TextureEditor } from "@/components/texture-editor";
 import {
   BabylonViewer,
@@ -629,7 +628,6 @@ export default function ProductCustomizer() {
   const [dielinePreviewAutoRotate, setDielinePreviewAutoRotate] =
     useState(false);
   const [dielinePreviewHdMode, setDielinePreviewHdMode] = useState(true);
-  const [showDielineColorPanel, setShowDielineColorPanel] = useState(true);
   const [dielineZoom, setDielineZoom] = useState(1);
   const [dielineEditorTool, setDielineEditorTool] = useState<"select" | "hand">(
     "select",
@@ -664,12 +662,6 @@ export default function ProductCustomizer() {
     const canRunHdPreview = deviceTier === "mid" || deviceTier === "high";
     if (!canRunHdPreview) setDielinePreviewHdMode(false);
   }, [deviceTier]);
-
-  useEffect(() => {
-    if (isMobileViewport) {
-      setShowDielineColorPanel(false);
-    }
-  }, [isMobileViewport]);
 
   // Removed automatic hiding of 3D preview on mobile
   // The 3D preview should remain visible at all times after placing design
@@ -770,13 +762,23 @@ export default function ProductCustomizer() {
     });
   }, []);
 
+  const applyDielineWheelZoom = useCallback((rawDeltaY: number) => {
+    const zoomFactor = Math.exp(-rawDeltaY * 0.0015);
+    setDielineZoom((prev) => {
+      const next = Math.max(0.6, Math.min(1.8, prev * zoomFactor));
+      return Number(next.toFixed(3));
+    });
+  }, []);
+
   const handleDielineCanvasWheel = useCallback(
     (event: React.WheelEvent<HTMLDivElement>) => {
-      if (!(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
-      adjustDielineZoom(event.deltaY > 0 ? -0.05 : 0.05);
+      const modeMultiplier =
+        event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1;
+      const normalizedDelta = event.deltaY * modeMultiplier;
+      applyDielineWheelZoom(normalizedDelta);
     },
-    [adjustDielineZoom],
+    [applyDielineWheelZoom],
   );
 
   const handleDielinePanPointerDown = useCallback(
@@ -3070,7 +3072,7 @@ export default function ProductCustomizer() {
       1,
       currentDielineDims.width / Math.max(currentDielineDims.height, 1),
     );
-    return Math.max(384, Math.round(TEXTURE_SIZE / aspect));
+    return Math.max(96, Math.round(TEXTURE_SIZE / aspect));
   }, [TEXTURE_SIZE, currentDielineDims.height, currentDielineDims.width]);
 
   const dielineCanvasScale = useMemo(() => {
@@ -3273,35 +3275,6 @@ export default function ProductCustomizer() {
       deviceTier === "high" ? 1.25 : deviceTier === "mid" ? 1.1 : 0.95;
     return Math.min(hdCapByTier, Math.max(pipPreviewDpr, minimumHdDpr));
   }, [dielinePreviewUseHd, pipPreviewDpr, isMobileViewport, deviceTier]);
-  const dielinePreviewPaletteColors = useMemo(() => {
-    const raw = [
-      customization.color,
-      targetMeshInfo?.color,
-      capMeshInfo?.color,
-      "#ffffff",
-      "#1e293b",
-      "#0f766e",
-      "#b91c1c",
-      "#c2410c",
-      "#a16207",
-      "#4338ca",
-    ].filter(Boolean) as string[];
-
-    const seen = new Set<string>();
-    const unique: string[] = [];
-    for (const color of raw) {
-      const key = color.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push(color);
-    }
-    return unique;
-  }, [customization.color, targetMeshInfo?.color, capMeshInfo?.color]);
-  const activePackagePreviewColor = useMemo(() => {
-    const overrideValues = Object.values(meshColorOverrides).filter(Boolean);
-    return overrideValues[0] ?? customization.color;
-  }, [meshColorOverrides, customization.color]);
-
   const withSelectedEditorLayer = useCallback(
     (handler: (layer: DesignLayer) => void) => {
       if (!selectedLayerId) return;
@@ -3895,87 +3868,6 @@ export default function ProductCustomizer() {
               </div>
             </div>
           )}
-
-          <div
-            className={`overflow-hidden border border-slate-200 bg-white/80 ${
-              layout === "mobile" ? "rounded-lg" : "rounded-xl"
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => setShowDielineColorPanel((prev) => !prev)}
-              className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <Palette className="h-3.5 w-3.5 text-slate-400" />
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                    Package Color
-                  </p>
-                  <p className="truncate text-[10px] font-medium text-slate-600">
-                    Active: {activePackagePreviewColor}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span
-                  className="h-4 w-4 rounded-full border border-slate-200"
-                  style={{ backgroundColor: activePackagePreviewColor }}
-                />
-                {showDielineColorPanel ? (
-                  <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-                )}
-              </div>
-            </button>
-            {showDielineColorPanel && (
-              <div
-                className={`border-t border-slate-100 ${
-                  layout === "mobile" ? "px-2 py-1.5" : "px-2.5 py-2"
-                }`}
-              >
-                <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-6">
-                  {dielinePreviewPaletteColors.map((color) => {
-                    const colorKey = color.toLowerCase();
-                    const overrideValues = Object.values(meshColorOverrides);
-                    const isActive =
-                      overrideValues.length === 0
-                        ? customization.color.toLowerCase() === colorKey
-                        : overrideValues.every(
-                            (value) => value.toLowerCase() === colorKey,
-                          );
-
-                    return (
-                      <button
-                        key={color}
-                        onClick={() => {
-                          // In Upload & Design mode, mesh IDs may be unavailable,
-                          // so apply color as a global material override.
-                          setMeshColorOverrides({});
-                          updateCustomization(
-                            { color },
-                            { activateOverride: true },
-                          );
-                        }}
-                        className={`h-7 w-7 rounded-full border-2 transition-all hover:scale-105 sm:h-8 sm:w-8 ${
-                          isActive
-                            ? "border-slate-900 ring-2 ring-slate-200"
-                            : "border-slate-200 hover:border-slate-300"
-                        }`}
-                        style={{ backgroundColor: color }}
-                        title={color}
-                      />
-                    );
-                  })}
-                </div>
-                <p className="mt-1.5 text-[9px] text-slate-400">
-                  Applies a global package color for the 3D preview while you
-                  design the label.
-                </p>
-              </div>
-            )}
-          </div>
         </div>
       </div>
     </div>
@@ -3983,13 +3875,6 @@ export default function ProductCustomizer() {
 
   return (
     <>
-      {/* Banner removed – cart button kept for Shopify integration */}
-      <ShopifyFloatingCartButton
-        shopifyProduct={shopifyProduct}
-        isAddingToCart={isAddingToCart}
-        onAddToCart={handleAddToCart}
-      />
-
       {/* ── Global hidden file inputs (single instance for reliable ref) ── */}
       <input
         id="global-image-upload-main"
@@ -4012,7 +3897,7 @@ export default function ProductCustomizer() {
         activeStep={currentStep.id}
         backgroundSettings={backgroundSettings}
         hideChrome={isDielineEditorOpen}
-        showCart={Boolean(shopifyProduct.title || shopifyProduct.handle)}
+        showCart={false}
         onAddToCart={handleAddToCart}
         isAddingToCart={isAddingToCart}
         cartPrice={shopifyProduct.price}

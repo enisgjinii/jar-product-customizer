@@ -2240,7 +2240,10 @@ export const BabylonViewer = memo(
           const camera = cameraRef.current;
           if (!camera) return;
           e.preventDefault();
-          const factor = e.deltaY > 0 ? 1.06 : 0.94;
+          const modeMultiplier =
+            e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 120 : 1;
+          const normalizedDelta = e.deltaY * modeMultiplier;
+          const factor = Math.exp(normalizedDelta * 0.0012);
           const lo = camera.lowerRadiusLimit ?? 0.05;
           const hi = camera.upperRadiusLimit ?? 9999;
           camera.radius = Math.min(Math.max(camera.radius * factor, lo), hi);
