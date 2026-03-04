@@ -110,19 +110,21 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
   }, [capTargetDims]);
   const showViewerChrome = true;
   const showStudioViewportBackdrop = useMemo(() => {
-    if (!backgroundSettings || backgroundSettings.type !== "solid")
-      return false;
-    const value = String(backgroundSettings.value || "")
-      .trim()
-      .toLowerCase();
-    return [
-      "#fff",
-      "#ffffff",
-      "#f8fafc",
-      "#f5f5f5",
-      "white",
-      "rgb(255,255,255)",
-    ].includes(value);
+    // Always show the studio backdrop for a professional 3D-studio look
+    if (!backgroundSettings) return true;
+    if (backgroundSettings.type === "solid") {
+      const value = String(backgroundSettings.value || "")
+        .trim()
+        .toLowerCase();
+      // Hide only for dark / custom backgrounds
+      const isDark =
+        value === "#000" ||
+        value === "#000000" ||
+        value === "black" ||
+        value === "rgb(0,0,0)";
+      return !isDark;
+    }
+    return true;
   }, [backgroundSettings]);
 
   const forceLightWatermarkTheme = useMemo(() => {

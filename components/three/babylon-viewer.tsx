@@ -451,7 +451,7 @@ function getTierLightBudget(
 }
 
 const RENDER_BASE_MODEL_ONLY = true;
-const SHOW_STUDIO_GROUND = false;
+const SHOW_STUDIO_GROUND = true;
 const STUDIO_FLOOR_GRID_MESH_NAME = "__studio_floor_grid__";
 const STUDIO_SHADOW_BLOB_MESH_NAME = "__studio_shadow_blob__";
 
@@ -843,9 +843,10 @@ export const BabylonViewer = memo(
         }
 
         if (shouldShowStudioGround(p.viewerRole)) {
+          // Pacdora-style studio floor: subtle grey grid with soft edge fade
           const studioFloor = MeshBuilder.CreateGround(
             STUDIO_FLOOR_GRID_MESH_NAME,
-            { width: 64, height: 64, subdivisions: 2 },
+            { width: 80, height: 80, subdivisions: 2 },
             scene,
           );
           studioFloor.isPickable = false;
@@ -855,17 +856,21 @@ export const BabylonViewer = memo(
 
           const gridMat = new GridMaterial("studioFloorGridMaterial", scene);
           gridMat.backFaceCulling = false;
-          gridMat.mainColor = new Color3(0.91, 0.92, 0.94);
-          gridMat.lineColor = new Color3(1, 1, 1);
-          gridMat.opacity = 0.96;
-          gridMat.gridRatio = 1.2;
-          gridMat.majorUnitFrequency = 8;
-          gridMat.minorUnitVisibility = 0.28;
+          // Soft warm-grey base matching Pacdora look
+          gridMat.mainColor = new Color3(0.92, 0.93, 0.94);
+          gridMat.lineColor = new Color3(0.82, 0.84, 0.86);
+          gridMat.opacity = 0.88;
+          gridMat.gridRatio = 1.0;
+          gridMat.majorUnitFrequency = 10;
+          gridMat.minorUnitVisibility = 0.35;
+          // Smooth grid-edge fade-out for depth effect
+          gridMat.gridOffset = new Vector3(0.5, 0, 0.5);
           studioFloor.material = gridMat;
 
+          // Soft elliptical shadow blob beneath the model
           const shadowBlob = MeshBuilder.CreateDisc(
             STUDIO_SHADOW_BLOB_MESH_NAME,
-            { radius: 1, tessellation: 64 },
+            { radius: 1.2, tessellation: 72 },
             scene,
           );
           shadowBlob.isPickable = false;
@@ -881,7 +886,7 @@ export const BabylonViewer = memo(
           shadowBlobMat.diffuseColor = new Color3(0, 0, 0);
           shadowBlobMat.emissiveColor = new Color3(0, 0, 0);
           shadowBlobMat.specularColor = new Color3(0, 0, 0);
-          shadowBlobMat.alpha = 0.06;
+          shadowBlobMat.alpha = 0.09;
           shadowBlobMat.backFaceCulling = false;
           shadowBlob.material = shadowBlobMat;
 
