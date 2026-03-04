@@ -9,7 +9,6 @@ import {
   Download,
   Layers,
   MoreHorizontal,
-  Sparkles,
   Wallpaper,
   Wand2,
 } from "lucide-react";
@@ -104,14 +103,6 @@ export function SidebarNavigation({
             </span>
           </button>
         </nav>
-
-        {/* Bottom sparkle */}
-        <button
-          onClick={() => onStepChange("ai_design")}
-          className="mt-1 mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-md transition-transform hover:scale-105 active:scale-95"
-        >
-          <Sparkles className="h-4 w-4" />
-        </button>
       </aside>
     </motion.div>
   );

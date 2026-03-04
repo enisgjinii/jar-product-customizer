@@ -755,17 +755,19 @@ export default function ProductCustomizer() {
   const adjustDielineZoom = useCallback((delta: number) => {
     setDielineZoom((prev) => {
       const next = Math.max(
-        0.6,
-        Math.min(1.8, Number((prev + delta).toFixed(2))),
+        0.3,
+        Math.min(3, Number((prev + delta).toFixed(2))),
       );
       return next;
     });
   }, []);
 
   const applyDielineWheelZoom = useCallback((rawDeltaY: number) => {
-    const zoomFactor = Math.exp(-rawDeltaY * 0.0015);
+    // Clamp raw delta to prevent overshooting on high-resolution trackpads
+    const clamped = Math.max(-300, Math.min(300, rawDeltaY));
+    const zoomFactor = Math.exp(-clamped * 0.003);
     setDielineZoom((prev) => {
-      const next = Math.max(0.6, Math.min(1.8, prev * zoomFactor));
+      const next = Math.max(0.3, Math.min(3, prev * zoomFactor));
       return Number(next.toFixed(3));
     });
   }, []);
@@ -773,8 +775,10 @@ export default function ProductCustomizer() {
   const handleDielineCanvasWheel = useCallback(
     (event: React.WheelEvent<HTMLDivElement>) => {
       event.preventDefault();
+      event.stopPropagation();
+      // Normalize across deltaMode: 0 = pixels, 1 = lines, 2 = pages
       const modeMultiplier =
-        event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1;
+        event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? 400 : 1;
       const normalizedDelta = event.deltaY * modeMultiplier;
       applyDielineWheelZoom(normalizedDelta);
     },
@@ -5425,10 +5429,10 @@ export default function ProductCustomizer() {
                 <div
                   ref={dielineCanvasContainerRef}
                   onWheel={handleDielineCanvasWheel}
-                  className={`relative flex justify-center overflow-hidden sm:min-h-[280px] sm:pt-9 sm:pb-2 md:order-none md:min-h-0 md:flex-1 md:items-center md:pb-2 lg:px-4 ${
+                  className={`relative flex justify-center overflow-hidden md:order-none md:flex-1 md:items-center lg:px-4 ${
                     isMobileViewport
                       ? "min-h-0 flex-1 items-center px-1 pt-2 pb-14"
-                      : "order-2 min-h-[50svh] items-start rounded-2xl border border-slate-200 p-2 pt-7 pb-[4.5rem]"
+                      : "order-2 items-center rounded-2xl border border-slate-200 p-2 pt-4 pb-16"
                   }`}
                   style={{
                     backgroundColor: "#f0f4f8",
@@ -5540,11 +5544,11 @@ export default function ProductCustomizer() {
                         ← {currentDielineDims.height}mm →
                       </span>
                     </div>
-                    {/* Main Canvas Container */}
+                    {/* Main Canvas Container — height fits the artwork exactly */}
                     <div
                       style={{
-                        width: dielineCanvasRect.width,
-                        height: dielineCanvasRect.height,
+                        width: visibleDielineWidth,
+                        height: visibleDielineHeight,
                         overflow: "hidden",
                         position: "relative",
                         border: "1px solid #e2e8f0",
@@ -5564,7 +5568,7 @@ export default function ProductCustomizer() {
                             : "cursor-default"
                         }`}
                       >
-                        <div className="grid min-h-full min-w-full place-items-center p-0.5 sm:p-1.5">
+                        <div className="relative h-full w-full">
                           <div
                             className="relative shrink-0"
                             style={{

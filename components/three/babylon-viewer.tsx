@@ -35,6 +35,8 @@ import type {
   UvBounds,
   Vec3,
 } from "@/types/customizer";
+import { Animation } from "@babylonjs/core/Animations/animation";
+import { CubicEase, EasingFunction } from "@babylonjs/core/Animations/easing";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 /* ------------------------------------------------------------------ */
 /*  Babylon.js imports                                                 */
@@ -1969,25 +1971,106 @@ export const BabylonViewer = memo(
       }, [props.zoomAction]);
 
       /* ============================================================ */
-      /*  CAMERA VIEWS                                                 */
+      /*  CAMERA VIEWS  (smooth animated transition)                    */
       /* ============================================================ */
       useEffect(() => {
         const camera = cameraRef.current;
+        const scene = sceneRef.current;
         const action = props.cameraViewAction;
-        if (!camera || !action) return;
+        if (!camera || !scene || !action) return;
+
+        const ANIM_FPS = 60;
+        const ANIM_FRAMES = 40; // ~667 ms at 60 fps
+        const ease = new CubicEase();
+        ease.setEasingMode(EasingFunction.EASINGMODE_EASEINOUT);
 
         if (action.kind === "saved") {
-          const pos = new Vector3(...action.pose.position);
-          const tgt = new Vector3(...action.pose.target);
-          camera.setTarget(tgt);
-          camera.setPosition(pos);
+          const targetPos = new Vector3(...action.pose.position);
+          const targetTgt = new Vector3(...action.pose.target);
+
+          // Animate camera.position
+          const posAnim = new Animation(
+            "camPos",
+            "position",
+            ANIM_FPS,
+            Animation.ANIMATIONTYPE_VECTOR3,
+            Animation.ANIMATIONLOOPMODE_CONSTANT,
+          );
+          posAnim.setKeys([
+            { frame: 0, value: camera.position.clone() },
+            { frame: ANIM_FRAMES, value: targetPos },
+          ]);
+          posAnim.setEasingFunction(ease);
+
+          // Animate camera.target
+          const tgtAnim = new Animation(
+            "camTgt",
+            "target",
+            ANIM_FPS,
+            Animation.ANIMATIONTYPE_VECTOR3,
+            Animation.ANIMATIONLOOPMODE_CONSTANT,
+          );
+          tgtAnim.setKeys([
+            { frame: 0, value: camera.target.clone() },
+            { frame: ANIM_FRAMES, value: targetTgt },
+          ]);
+          tgtAnim.setEasingFunction(ease);
+
+          scene.stopAnimation(camera);
+          scene.beginDirectAnimation(
+            camera,
+            [posAnim, tgtAnim],
+            0,
+            ANIM_FRAMES,
+            false,
+          );
           return;
         }
 
         const preset = CAMERA_VIEW_PRESETS.find((e) => e.id === action.preset);
         if (preset) {
-          camera.alpha = preset.azimuth;
-          camera.beta = preset.polar;
+          // Animate alpha (azimuth)
+          const alphaAnim = new Animation(
+            "camAlpha",
+            "alpha",
+            ANIM_FPS,
+            Animation.ANIMATIONTYPE_FLOAT,
+            Animation.ANIMATIONLOOPMODE_CONSTANT,
+          );
+          // Choose shortest rotation path
+          let startAlpha = camera.alpha;
+          let endAlpha = preset.azimuth;
+          let diff = endAlpha - startAlpha;
+          if (diff > Math.PI) startAlpha += 2 * Math.PI;
+          else if (diff < -Math.PI) startAlpha -= 2 * Math.PI;
+          alphaAnim.setKeys([
+            { frame: 0, value: startAlpha },
+            { frame: ANIM_FRAMES, value: endAlpha },
+          ]);
+          alphaAnim.setEasingFunction(ease);
+
+          // Animate beta (polar)
+          const betaAnim = new Animation(
+            "camBeta",
+            "beta",
+            ANIM_FPS,
+            Animation.ANIMATIONTYPE_FLOAT,
+            Animation.ANIMATIONLOOPMODE_CONSTANT,
+          );
+          betaAnim.setKeys([
+            { frame: 0, value: camera.beta },
+            { frame: ANIM_FRAMES, value: preset.polar },
+          ]);
+          betaAnim.setEasingFunction(ease);
+
+          scene.stopAnimation(camera);
+          scene.beginDirectAnimation(
+            camera,
+            [alphaAnim, betaAnim],
+            0,
+            ANIM_FRAMES,
+            false,
+          );
         }
       }, [props.cameraViewAction]);
 
