@@ -2239,38 +2239,59 @@ export const TextureEditor = forwardRef<
               <KonvaTransformer
                 ref={transformerRef}
                 rotateEnabled={true}
-                // Match reference controls for image layers:
-                // 6 resize anchors (corners + left/right middle) + top-center rotate.
-                // Corners scale proportionally; middle left/right allow horizontal stretch.
-                keepRatio={!isSelectedImageLayer}
+                // Reference-image controls:
+                // 6 resize anchors (4 corners + middle-left + middle-right)
+                // + 1 rotation anchor at top-center.
+                // Corners → proportional scaling; middle L/R → horizontal stretch.
+                keepRatio={true}
                 centeredScaling={false}
-                enabledAnchors={
-                  isSelectedImageLayer
-                    ? [
-                        "top-left",
-                        "top-right",
-                        "middle-left",
-                        "middle-right",
-                        "bottom-left",
-                        "bottom-right",
-                      ]
-                    : ["top-left", "top-right", "bottom-left", "bottom-right"]
-                }
-                anchorSize={14}
-                anchorCornerRadius={3}
-                anchorStroke="#3b82f6"
-                anchorFill="#ffffff"
-                anchorStrokeWidth={2}
-                borderStroke="#3b82f6"
+                enabledAnchors={[
+                  "top-left",
+                  "top-right",
+                  "middle-left",
+                  "middle-right",
+                  "bottom-left",
+                  "bottom-right",
+                ]}
+                anchorSize={12}
+                anchorCornerRadius={0}
+                anchorStroke="#2196F3"
+                anchorFill="#2196F3"
+                anchorStrokeWidth={1}
+                borderStroke="#2196F3"
                 borderStrokeWidth={2}
-                borderDash={[6, 4]}
-                rotateAnchorOffset={30}
+                borderDash={[8, 5]}
+                rotateAnchorOffset={32}
                 rotateAnchorCursor="grab"
-                padding={4}
+                padding={2}
                 flipEnabled={false}
                 ignoreStroke={true}
                 shouldOverdrawWholeArea={false}
                 useSingleNodeRotation={true}
+                anchorStyleFunc={(anchor: Konva.Shape) => {
+                  const rect = anchor as unknown as Konva.Rect;
+                  // Make the rotation anchor a circle with a rotation-arrow look
+                  if (anchor.hasName("rotater")) {
+                    rect.cornerRadius(8);
+                    anchor.fill("#2196F3");
+                    anchor.stroke("#1565C0");
+                    anchor.strokeWidth(2);
+                    anchor.width(16);
+                    anchor.height(16);
+                    anchor.offsetX(8);
+                    anchor.offsetY(8);
+                  } else {
+                    // Resize anchors: solid blue squares
+                    rect.cornerRadius(0);
+                    anchor.fill("#2196F3");
+                    anchor.stroke("#1565C0");
+                    anchor.strokeWidth(1);
+                    anchor.width(12);
+                    anchor.height(12);
+                    anchor.offsetX(6);
+                    anchor.offsetY(6);
+                  }
+                }}
                 boundBoxFunc={(oldBox, newBox) => {
                   // Limit minimum size
                   if (

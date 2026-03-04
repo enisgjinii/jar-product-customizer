@@ -4088,7 +4088,7 @@ export default function ProductCustomizer() {
                     </div>
                     <div className="space-y-0.5">
                       <p className="text-sm font-medium text-slate-700">
-                        1020 x 265 px
+                        {TEXTURE_SIZE} x {editorTextureHeight} px
                       </p>
                     </div>
                   </div>
