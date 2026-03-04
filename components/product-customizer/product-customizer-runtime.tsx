@@ -5538,10 +5538,10 @@ export default function ProductCustomizer() {
                 <div
                   ref={dielineCanvasContainerRef}
                   onWheel={handleDielineCanvasWheel}
-                  className={`relative flex justify-center overflow-hidden md:order-none md:flex-1 md:items-center lg:px-4 ${
+                  className={`relative flex justify-center overflow-hidden md:order-none md:flex-1 md:items-center md:self-center lg:px-4 ${
                     isMobileViewport
                       ? "min-h-0 flex-1 items-center px-1 pt-2 pb-14"
-                      : "order-2 items-center rounded-2xl border border-slate-200 p-2 pt-4 pb-16"
+                      : "order-2 items-center rounded-2xl border border-slate-200 p-2 pt-4 pb-14"
                   }`}
                   style={{
                     backgroundColor: "#f0f4f8",
