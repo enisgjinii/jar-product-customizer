@@ -211,7 +211,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
             }
             deviceTier={deviceTier}
             dpr={renderDpr}
-            preserveDrawingBuffer={false}
+            preserveDrawingBuffer={true}
             viewerRole="main"
             onCanvasReady={handleMainCanvasReady}
             onError={handleViewerError}

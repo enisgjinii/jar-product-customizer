@@ -2700,16 +2700,27 @@ export default function ProductCustomizer() {
     setIsAddingToCart(true);
 
     // Capture the 3D canvas as an image for the cart
-    const threeCanvas = getMainViewerCanvas();
+    const viewer = mainViewerRef.current;
     let canvasImageUrl = "";
     let previewUrl = "";
 
-    if (threeCanvas) {
-      try {
-        // Capture the 3D scene as a high-quality image
-        canvasImageUrl = threeCanvas.toDataURL("image/png", 0.9);
+    try {
+      // Use captureScreenshot for a reliable capture with white background
+      if (viewer?.captureScreenshot) {
+        canvasImageUrl =
+          viewer.captureScreenshot("#ffffff", "image/png", 0.9) ?? "";
+      }
 
-        // Upload the preview image to get a shareable URL
+      // Fallback: direct canvas grab
+      if (!canvasImageUrl) {
+        const threeCanvas = viewer?.getCanvas() ?? getMainViewerCanvas();
+        if (threeCanvas) {
+          canvasImageUrl = threeCanvas.toDataURL("image/png", 0.9);
+        }
+      }
+
+      // Upload the preview image to get a shareable URL
+      if (canvasImageUrl) {
         try {
           const response = await fetch("/api/preview", {
             method: "POST",
@@ -2732,9 +2743,9 @@ export default function ProductCustomizer() {
         } catch (uploadErr) {
           console.error("Failed to upload preview:", uploadErr);
         }
-      } catch (err) {
-        console.error("Failed to capture 3D canvas:", err);
       }
+    } catch (err) {
+      console.error("Failed to capture 3D canvas:", err);
     }
 
     // Also capture texture canvas for reference
@@ -2971,7 +2982,8 @@ export default function ProductCustomizer() {
   };
 
   const handleExportImage = async () => {
-    const canvas = getMainViewerCanvas();
+    const viewer = mainViewerRef.current;
+    const canvas = viewer?.getCanvas() ?? getMainViewerCanvas();
     if (!canvas) {
       toast.error("Could not find the 3D canvas to export.");
       return;
@@ -2998,7 +3010,7 @@ export default function ProductCustomizer() {
       : null;
     if (dielineTexture) setTextureCanvas(dielineTexture);
 
-    // Allow React + R3F a couple frames to render updates
+    // Allow React + Babylon a couple frames to render the texture update
     await nextFrame();
     await nextFrame();
     await nextFrame();
@@ -3019,22 +3031,60 @@ export default function ProductCustomizer() {
     };
     const targetWidth = resMap[exportResolution] || 4096;
 
+    // Determine background colour for the export
+    // Use the current background setting so the export isn't transparent
+    let exportBgHex: string | null = "#ffffff";
+    if (backgroundSettings.type === "solid") {
+      exportBgHex = backgroundSettings.value;
+    } else if (backgroundSettings.type === "gradient") {
+      const m = backgroundSettings.value.match(/#[a-fA-F0-9]{3,8}/g);
+      exportBgHex = m?.[0] ?? "#ffffff";
+    }
+
     try {
+      // Use the viewer's captureScreenshot for a reliable, synchronous grab
+      // that hides helper overlays and forces a fresh render
+      let sourceDataUrl: string | null = null;
+      if (viewer?.captureScreenshot) {
+        sourceDataUrl = viewer.captureScreenshot(
+          exportBgHex,
+          mimeType,
+          quality,
+        );
+      }
+
+      // Fallback: direct canvas grab (works when preserveDrawingBuffer=true)
+      if (!sourceDataUrl) {
+        sourceDataUrl = canvas.toDataURL(mimeType, quality);
+      }
+
       // Up-scale to target resolution via offscreen canvas
+      const srcImg = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = sourceDataUrl!;
+      });
+
       const offscreen = document.createElement("canvas");
-      const aspect = canvas.height / canvas.width;
+      const aspect = srcImg.height / srcImg.width;
       offscreen.width = targetWidth;
       offscreen.height = Math.round(targetWidth * aspect);
       const ctx = offscreen.getContext("2d");
       if (ctx) {
+        // Fill with background first (for transparent PNG sources)
+        if (exportBgHex && exportFormat !== "png") {
+          ctx.fillStyle = exportBgHex;
+          ctx.fillRect(0, 0, offscreen.width, offscreen.height);
+        }
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(canvas, 0, 0, offscreen.width, offscreen.height);
+        ctx.drawImage(srcImg, 0, 0, offscreen.width, offscreen.height);
       }
 
       const link = document.createElement("a");
       link.download = `custom-design-${exportResolution}-${Date.now()}.${exportFormat}`;
-      link.href = (ctx ? offscreen : canvas).toDataURL(mimeType, quality);
+      link.href = offscreen.toDataURL(mimeType, quality);
       link.click();
       toast.success(`${exportResolution.toUpperCase()} image exported!`, {
         id: "img-export",

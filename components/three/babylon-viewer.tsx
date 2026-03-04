@@ -44,6 +44,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
+import { GizmoManager } from "@babylonjs/core/Gizmos/gizmoManager";
 import "@babylonjs/core/Helpers/sceneHelpers";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
@@ -137,6 +138,18 @@ export interface BabylonViewerHandle {
   getEngine: () => Engine | null;
   getScene: () => Scene | null;
   resetCamera: () => void;
+  /**
+   * Force a synchronous render then capture the canvas as a data-URL.
+   * Works regardless of `preserveDrawingBuffer`.
+   * @param bgHex  Optional opaque background hex (e.g. "#ffffff"). If omitted the current scene clear colour is used.
+   * @param mimeType  e.g. "image/png" (default), "image/jpeg", "image/webp"
+   * @param quality  0-1 quality for lossy formats
+   */
+  captureScreenshot: (
+    bgHex?: string | null,
+    mimeType?: string,
+    quality?: number,
+  ) => string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -454,6 +467,8 @@ const RENDER_BASE_MODEL_ONLY = true;
 const SHOW_STUDIO_GROUND = true;
 const STUDIO_FLOOR_GRID_MESH_NAME = "__studio_floor_grid__";
 const STUDIO_SHADOW_BLOB_MESH_NAME = "__studio_shadow_blob__";
+const HOVER_BOX_MESH_NAME = "__hover_bbox__";
+const GIZMO_ATTACHED_TAG = "__gizmo_target__";
 
 function shouldShowStudioGround(viewerRole: BabylonViewerProps["viewerRole"]) {
   return SHOW_STUDIO_GROUND && viewerRole === "main";
@@ -462,7 +477,8 @@ function shouldShowStudioGround(viewerRole: BabylonViewerProps["viewerRole"]) {
 function isStudioHelperMesh(mesh: AbstractMesh) {
   return (
     mesh.name === STUDIO_FLOOR_GRID_MESH_NAME ||
-    mesh.name === STUDIO_SHADOW_BLOB_MESH_NAME
+    mesh.name === STUDIO_SHADOW_BLOB_MESH_NAME ||
+    mesh.name === HOVER_BOX_MESH_NAME
   );
 }
 
@@ -547,6 +563,9 @@ export const BabylonViewer = memo(
       const studioFloorMaterialRef = useRef<GridMaterial | null>(null);
       const studioShadowBlobRef = useRef<Mesh | null>(null);
       const studioShadowBlobMaterialRef = useRef<StandardMaterial | null>(null);
+      const gizmoManagerRef = useRef<GizmoManager | null>(null);
+      const hoverBoxRef = useRef<Mesh | null>(null);
+      const hoverBoxMatRef = useRef<StandardMaterial | null>(null);
       const canvasVisibleRef = useRef(true);
       const lastLabelTextureSignatureRef = useRef<string | null>(null);
       const lastCapTextureSignatureRef = useRef<string | null>(null);
@@ -622,6 +641,57 @@ export const BabylonViewer = memo(
                 Math.max(dForH, dForW, cb.size.z * 0.5) * framePadding;
             }
           },
+          captureScreenshot: (
+            bgHex?: string | null,
+            mimeType = "image/png",
+            quality?: number,
+          ): string | null => {
+            const scene = sceneRef.current;
+            const engine = engineRef.current;
+            const canvas = canvasRef.current;
+            if (!scene || !engine || !canvas) return null;
+
+            // Temporarily hide helper meshes (hover box, gizmo)
+            const hoverBox = hoverBoxRef.current;
+            const wasHoverVisible = hoverBox?.isEnabled() ?? false;
+            if (hoverBox) hoverBox.setEnabled(false);
+            const gm = gizmoManagerRef.current;
+            const hadGizmo = !!(
+              gm &&
+              (gm.positionGizmoEnabled ||
+                gm.rotationGizmoEnabled ||
+                gm.scaleGizmoEnabled)
+            );
+            if (gm && hadGizmo) {
+              gm.positionGizmoEnabled = false;
+              gm.rotationGizmoEnabled = false;
+              gm.scaleGizmoEnabled = false;
+            }
+
+            // Optionally swap to an opaque background
+            const prevClear = scene.clearColor.clone();
+            if (bgHex) {
+              scene.clearColor = Color4.FromHexString(
+                bgHex.length === 7 ? bgHex + "ff" : bgHex,
+              );
+            }
+
+            // Force a synchronous render so the buffer is fresh
+            scene.render();
+
+            const dataUrl = canvas.toDataURL(mimeType, quality);
+
+            // Restore
+            scene.clearColor = prevClear;
+            if (hoverBox) hoverBox.setEnabled(wasHoverVisible);
+            if (gm && hadGizmo) {
+              gm.positionGizmoEnabled = true;
+              gm.rotationGizmoEnabled = true;
+              gm.scaleGizmoEnabled = true;
+            }
+
+            return dataUrl;
+          },
         }),
         [],
       );
@@ -695,7 +765,7 @@ export const BabylonViewer = memo(
         const scene = new Scene(engine);
         scene.clearColor = new Color4(0, 0, 0, 0);
         scene.ambientColor = new Color3(0.2, 0.2, 0.2);
-        scene.skipPointerMovePicking = true;
+        scene.skipPointerMovePicking = p.viewerRole === "pip";
         scene.imageProcessingConfiguration.isEnabled = true;
         scene.imageProcessingConfiguration.applyByPostProcess = false;
         scene.imageProcessingConfiguration.toneMappingEnabled =
@@ -894,6 +964,41 @@ export const BabylonViewer = memo(
           studioFloorMaterialRef.current = gridMat;
           studioShadowBlobRef.current = shadowBlob;
           studioShadowBlobMaterialRef.current = shadowBlobMat;
+        }
+
+        // --- Hover bounding-box wireframe (blue, hidden by default) ---
+        if (p.viewerRole === "main") {
+          const hoverBox = MeshBuilder.CreateBox(
+            HOVER_BOX_MESH_NAME,
+            { size: 1 },
+            scene,
+          );
+          hoverBox.isPickable = false;
+          hoverBox.setEnabled(false);
+          hoverBox.renderingGroupId = 1;
+
+          const hoverMat = new StandardMaterial("hoverBoxMat", scene);
+          hoverMat.wireframe = true;
+          hoverMat.disableLighting = true;
+          hoverMat.emissiveColor = new Color3(0.2, 0.55, 1.0);
+          hoverMat.diffuseColor = new Color3(0, 0, 0);
+          hoverMat.specularColor = new Color3(0, 0, 0);
+          hoverMat.alpha = 0.75;
+          hoverMat.backFaceCulling = false;
+          hoverBox.material = hoverMat;
+
+          hoverBoxRef.current = hoverBox;
+          hoverBoxMatRef.current = hoverMat;
+
+          // --- GizmoManager (transform controls) ---
+          const gm = new GizmoManager(scene);
+          gm.positionGizmoEnabled = false;
+          gm.rotationGizmoEnabled = false;
+          gm.scaleGizmoEnabled = false;
+          gm.boundingBoxGizmoEnabled = false;
+          gm.usePointerToAttachGizmos = false; // we control attachment manually
+          gm.attachableMeshes = null; // attach to anything
+          gizmoManagerRef.current = gm;
         }
 
         // Root node
@@ -1112,6 +1217,18 @@ export const BabylonViewer = memo(
           studioFloorMaterialRef.current = null;
           studioShadowBlobRef.current = null;
           studioShadowBlobMaterialRef.current = null;
+          if (gizmoManagerRef.current) {
+            gizmoManagerRef.current.dispose();
+            gizmoManagerRef.current = null;
+          }
+          if (hoverBoxRef.current) {
+            hoverBoxRef.current.dispose();
+            hoverBoxRef.current = null;
+          }
+          if (hoverBoxMatRef.current) {
+            hoverBoxMatRef.current.dispose();
+            hoverBoxMatRef.current = null;
+          }
           loadedMeshesRef.current = [];
         };
       }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2376,25 +2493,119 @@ export const BabylonViewer = memo(
       }, [props.activeTool]);
 
       /* ============================================================ */
-      /*  MESH CLICK                                                   */
+      /*  MESH CLICK  (attach / detach gizmo)                         */
       /* ============================================================ */
       useEffect(() => {
         if (props.viewerRole === "pip") return;
         if (props.activeTool !== "select") return;
         const scene = sceneRef.current;
         if (!scene) return;
+
         const obs = scene.onPointerObservable.add((info) => {
-          if (info.type === PointerEventTypes.POINTERPICK) {
-            const pick = info.pickInfo;
-            propsRef.current.onMeshSelect(
-              pick?.hit && pick.pickedMesh
-                ? pick.pickedMesh.uniqueId.toString()
-                : null,
-            );
+          if (info.type !== PointerEventTypes.POINTERPICK) return;
+          const pick = info.pickInfo;
+
+          // Determine if user clicked a real model mesh
+          const hitMesh =
+            pick?.hit && pick.pickedMesh && !isStudioHelperMesh(pick.pickedMesh)
+              ? pick.pickedMesh
+              : null;
+
+          // Propagate to parent (existing behaviour)
+          propsRef.current.onMeshSelect(
+            hitMesh ? hitMesh.uniqueId.toString() : null,
+          );
+
+          const gm = gizmoManagerRef.current;
+          if (!gm) return;
+
+          if (hitMesh) {
+            // Find the root transform or use the mesh itself
+            const target = rootNodeRef.current ?? hitMesh;
+            gm.attachToMesh(hitMesh);
+            gm.positionGizmoEnabled = true;
+            gm.rotationGizmoEnabled = true;
+            gm.scaleGizmoEnabled = true;
+
+            // Style the gizmo axes (thicker lines, consistent colors)
+            if (gm.gizmos.positionGizmo) {
+              gm.gizmos.positionGizmo.scaleRatio = 1.2;
+            }
+            if (gm.gizmos.rotationGizmo) {
+              gm.gizmos.rotationGizmo.scaleRatio = 1.2;
+            }
+            if (gm.gizmos.scaleGizmo) {
+              gm.gizmos.scaleGizmo.scaleRatio = 1.2;
+            }
+          } else {
+            // Click on background → detach gizmo
+            gm.attachToMesh(null);
+            gm.positionGizmoEnabled = false;
+            gm.rotationGizmoEnabled = false;
+            gm.scaleGizmoEnabled = false;
           }
         });
+
         return () => {
           scene.onPointerObservable.remove(obs);
+          // Detach gizmo on cleanup
+          const gm = gizmoManagerRef.current;
+          if (gm) {
+            gm.attachToMesh(null);
+            gm.positionGizmoEnabled = false;
+            gm.rotationGizmoEnabled = false;
+            gm.scaleGizmoEnabled = false;
+          }
+        };
+      }, [props.viewerRole, props.activeTool]);
+
+      /* ============================================================ */
+      /*  HOVER BOUNDING BOX (blue wireframe on pointer move)          */
+      /* ============================================================ */
+      useEffect(() => {
+        if (props.viewerRole === "pip") return;
+        if (props.activeTool !== "select") return;
+        const scene = sceneRef.current;
+        const hoverBox = hoverBoxRef.current;
+        if (!scene || !hoverBox) return;
+
+        const obs = scene.onPointerObservable.add((info) => {
+          if (info.type !== PointerEventTypes.POINTERMOVE) return;
+
+          const pick = scene.pick(
+            scene.pointerX,
+            scene.pointerY,
+            (m) => m.isPickable && !isStudioHelperMesh(m),
+          );
+
+          if (pick?.hit && pick.pickedMesh) {
+            // Compute world bounds of the hit mesh
+            pick.pickedMesh.computeWorldMatrix(true);
+            const bounds = pick.pickedMesh.getBoundingInfo();
+            const bMin = bounds.boundingBox.minimumWorld;
+            const bMax = bounds.boundingBox.maximumWorld;
+
+            const cx = (bMin.x + bMax.x) / 2;
+            const cy = (bMin.y + bMax.y) / 2;
+            const cz = (bMin.z + bMax.z) / 2;
+            const sx = Math.max(bMax.x - bMin.x, 0.01);
+            const sy = Math.max(bMax.y - bMin.y, 0.01);
+            const sz = Math.max(bMax.z - bMin.z, 0.01);
+
+            // Add slight padding (5%)
+            const pad = 1.05;
+            hoverBox.position.set(cx, cy, cz);
+            hoverBox.scaling.set(sx * pad, sy * pad, sz * pad);
+            hoverBox.rotation.set(0, 0, 0);
+            hoverBox.setEnabled(true);
+          } else {
+            hoverBox.setEnabled(false);
+          }
+        });
+
+        return () => {
+          scene.onPointerObservable.remove(obs);
+          hoverBox.setEnabled(false);
         };
       }, [props.viewerRole, props.activeTool]);
 
