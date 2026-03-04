@@ -155,20 +155,44 @@ export interface BabylonViewerHandle {
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
+
+/** Canonical main print area mesh names (lowercase). */
+const MAIN_PRINT_AREA_NAMES = new Set([
+  "cgab1-10mlv3002",
+  "plane002",
+  "plane",
+  "plane001",
+  "cylinder003",
+  "cylinder",
+  "cube002",
+  "cylinder001",
+  "cylinder004",
+]);
+
+/** Canonical top-cap print area mesh names (lowercase). */
+const CAP_MESH_NAMES = new Set([
+  "circle001",
+  "circle.001",
+  "circle 001",
+  "circle",
+]);
+
 function toVec3(v: Vector3): Vec3 {
   return { x: v.x, y: v.y, z: v.z };
 }
 
 function isCapMesh(name?: string): boolean {
   if (!name) return false;
-
   const n = name.toLowerCase().trim();
+
+  // Never treat a main print area mesh as cap
+  if (MAIN_PRINT_AREA_NAMES.has(n)) return false;
+
+  // Explicit cap names
+  if (CAP_MESH_NAMES.has(n)) return true;
 
   // Common cap mesh naming patterns
   return (
-    n === "circle001" ||
-    n === "circle.001" ||
-    n === "circle 001" ||
     n === "cap" ||
     n === "cap-top" ||
     n === "cap_top" ||
@@ -407,7 +431,11 @@ function isLikelyDedicatedPrintSurfaceMesh(mesh: Mesh): boolean {
 }
 
 function isLikelyGuideMesh(mesh: Mesh): boolean {
-  const n = (mesh.name ?? "").toLowerCase();
+  const n = (mesh.name ?? "").toLowerCase().trim();
+
+  // Never hide explicitly-listed print-area or cap meshes
+  if (MAIN_PRINT_AREA_NAMES.has(n) || CAP_MESH_NAMES.has(n)) return false;
+
   const strongHint =
     n.includes("label") ||
     n.includes("print") ||
@@ -1427,6 +1455,12 @@ export const BabylonViewer = memo(
                 const n = candidate.nameLower;
 
                 let score = 0;
+
+                // Explicit main print area names get highest priority
+                if (MAIN_PRINT_AREA_NAMES.has(n)) {
+                  score += 200;
+                }
+
                 if (
                   n.includes("label") ||
                   n.includes("print") ||
@@ -1852,12 +1886,17 @@ export const BabylonViewer = memo(
           if (!(m instanceof Mesh)) continue;
           if (isCapMesh(m.name)) continue;
           const nm = m.name?.toLowerCase() ?? "";
+          // Explicit printAreaMeshName override
           if (
             props.printAreaMeshName &&
             nm === props.printAreaMeshName.toLowerCase()
           ) {
             target = m;
             break;
+          }
+          // Explicit main print area names get first priority
+          if (MAIN_PRINT_AREA_NAMES.has(nm)) {
+            if (!target) target = m;
           }
           if (
             nm === "plane001" ||

@@ -24,5 +24,10 @@ export const uvBoundsEqual = (
 
 export const isCapMeshName = (name?: string): boolean => {
   const n = (name ?? "").toLowerCase().trim();
-  return n === "circle001" || n === "circle.001";
+  return (
+    n === "circle001" ||
+    n === "circle.001" ||
+    n === "circle 001" ||
+    n === "circle"
+  );
 };

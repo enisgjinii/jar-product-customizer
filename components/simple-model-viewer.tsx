@@ -798,12 +798,31 @@ export default function SimpleModelViewer() {
     for (const mesh of meshes) {
       if (mesh.isDisposed()) continue;
 
-      const nm = (mesh.name || "").toLowerCase();
-      // Skip common cap names if you don't want to accidentally map to the cap
+      const nm = (mesh.name || "").toLowerCase().trim();
+
+      // Known main print area names (highest priority)
+      const MAIN_PRINT_NAMES = new Set([
+        "cgab1-10mlv3002",
+        "plane002",
+        "plane",
+        "plane001",
+        "cylinder003",
+        "cylinder",
+        "cube002",
+        "cylinder001",
+        "cylinder004",
+      ]);
+      const CAP_NAMES = new Set([
+        "circle001",
+        "circle.001",
+        "circle 001",
+        "circle",
+      ]);
+
+      // Skip cap meshes – never use them as label target
       if (
+        CAP_NAMES.has(nm) ||
         nm.includes("cap") ||
-        nm === "circle001" ||
-        nm === "circle.001" ||
         nm === "lid" ||
         nm === "cover"
       )
@@ -816,10 +835,11 @@ export default function SimpleModelViewer() {
         );
         const vol = Math.abs(sz.x * sz.y * sz.z);
 
-        if (
-          (nm === "plane001" ||
-            nm.includes("plane") ||
-            nm.includes("cylinder")) &&
+        // Explicit main print area names get top priority
+        if (MAIN_PRINT_NAMES.has(nm) && !targetMesh) {
+          targetMesh = mesh;
+        } else if (
+          (nm.includes("plane") || nm.includes("cylinder")) &&
           !targetMesh
         ) {
           targetMesh = mesh;
