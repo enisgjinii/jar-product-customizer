@@ -4,12 +4,15 @@ import { memo, useCallback, useMemo } from "react";
 
 import {
   Box,
+  Copy,
   Hand,
   Loader2,
   MousePointer2,
+  Move,
   Plus,
   Redo2,
   RotateCcw,
+  Trash2,
   Undo2,
   X,
 } from "lucide-react";
@@ -409,6 +412,50 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
                     {savedCameraViews.length}
                   </span>
                 )}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Pacdora-style bottom floating action toolbar */}
+        {showViewerChrome && selectedLayerId && (
+          <div className="absolute bottom-4 left-1/2 z-20 hidden -translate-x-1/2 md:flex">
+            <div className="flex items-center gap-1 rounded-xl border border-neutral-200/60 bg-white/95 px-2 py-1.5 shadow-[0_4px_20px_rgba(0,0,0,0.08)] backdrop-blur-md">
+              {/* Move / Select */}
+              <button
+                onClick={() => setActiveTool("select")}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-all ${
+                  activeTool === "select"
+                    ? "bg-neutral-900 text-white"
+                    : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
+                }`}
+                title="Move"
+              >
+                <Move className="h-4 w-4" />
+              </button>
+
+              <div className="mx-0.5 h-5 w-px bg-neutral-200" />
+
+              {/* Duplicate */}
+              <button
+                onClick={() => {
+                  if (selectedLayerId) duplicateLayer(selectedLayerId);
+                }}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700"
+                title="Duplicate"
+              >
+                <Copy className="h-4 w-4" />
+              </button>
+
+              {/* Delete */}
+              <button
+                onClick={() => {
+                  if (selectedLayerId) removeLayer(selectedLayerId);
+                }}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-red-500/20 hover:text-red-400"
+                title="Delete"
+              >
+                <Trash2 className="h-4 w-4" />
               </button>
             </div>
           </div>

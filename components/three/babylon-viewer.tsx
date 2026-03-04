@@ -211,7 +211,7 @@ function getAutoFramePaddingMultiplier(
   renderHeight: number,
 ): number {
   const isMobilePortrait = renderWidth <= 768 && renderHeight > renderWidth;
-  return isMobilePortrait ? 1.2 : 1.15;
+  return isMobilePortrait ? 1.55 : 1.45;
 }
 
 function getMeshColor(mesh: AbstractMesh): string | undefined {
@@ -926,13 +926,13 @@ export const BabylonViewer = memo(
 
           const gridMat = new GridMaterial("studioFloorGridMaterial", scene);
           gridMat.backFaceCulling = false;
-          // Soft warm-grey base matching Pacdora look
+          // Light studio floor
           gridMat.mainColor = new Color3(0.92, 0.93, 0.94);
           gridMat.lineColor = new Color3(0.82, 0.84, 0.86);
           gridMat.opacity = 0.88;
           gridMat.gridRatio = 1.0;
           gridMat.majorUnitFrequency = 10;
-          gridMat.minorUnitVisibility = 0.35;
+          gridMat.minorUnitVisibility = 0.25;
           // Smooth grid-edge fade-out for depth effect
           gridMat.gridOffset = new Vector3(0.5, 0, 0.5);
           studioFloor.material = gridMat;
@@ -956,7 +956,7 @@ export const BabylonViewer = memo(
           shadowBlobMat.diffuseColor = new Color3(0, 0, 0);
           shadowBlobMat.emissiveColor = new Color3(0, 0, 0);
           shadowBlobMat.specularColor = new Color3(0, 0, 0);
-          shadowBlobMat.alpha = 0.09;
+          shadowBlobMat.alpha = 0.22;
           shadowBlobMat.backFaceCulling = false;
           shadowBlob.material = shadowBlobMat;
 
@@ -980,10 +980,10 @@ export const BabylonViewer = memo(
           const hoverMat = new StandardMaterial("hoverBoxMat", scene);
           hoverMat.wireframe = true;
           hoverMat.disableLighting = true;
-          hoverMat.emissiveColor = new Color3(0.2, 0.55, 1.0);
+          hoverMat.emissiveColor = new Color3(0.35, 0.65, 1.0);
           hoverMat.diffuseColor = new Color3(0, 0, 0);
           hoverMat.specularColor = new Color3(0, 0, 0);
-          hoverMat.alpha = 0.75;
+          hoverMat.alpha = 0.85;
           hoverMat.backFaceCulling = false;
           hoverBox.material = hoverMat;
 
@@ -1525,7 +1525,7 @@ export const BabylonViewer = memo(
                 shadowBlob.scaling.z = 1;
               }
               if (shadowBlobMat) {
-                shadowBlobMat.alpha = shadowGenRef.current ? 0.035 : 0.08;
+                shadowBlobMat.alpha = shadowGenRef.current ? 0.12 : 0.22;
               }
             }
 
@@ -2520,23 +2520,49 @@ export const BabylonViewer = memo(
           if (!gm) return;
 
           if (hitMesh) {
-            // Find the root transform or use the mesh itself
-            const target = rootNodeRef.current ?? hitMesh;
-            gm.attachToMesh(hitMesh);
+            // Attach gizmo to the ROOT node so the entire model moves as a group
+            const root = rootNodeRef.current;
+            // GizmoManager needs a mesh, so find first loaded mesh or use hitMesh
+            // But we want it centered on the whole model, so use the root-attached approach:
+            // We'll attach to hitMesh but the gizmo affects the root via parenting.
+            const allMeshes = loadedMeshesRef.current;
+            const firstMesh = allMeshes.length > 0 ? allMeshes[0] : hitMesh;
+            gm.attachToMesh(firstMesh as any);
             gm.positionGizmoEnabled = true;
-            gm.rotationGizmoEnabled = true;
-            gm.scaleGizmoEnabled = true;
+            gm.rotationGizmoEnabled = false;
+            gm.scaleGizmoEnabled = false;
 
-            // Style the gizmo axes (thicker lines, consistent colors)
+            // Style the gizmo axes: RGB axis colors (Red=X, Green=Y, Blue=Z)
             if (gm.gizmos.positionGizmo) {
-              gm.gizmos.positionGizmo.scaleRatio = 1.2;
+              gm.gizmos.positionGizmo.scaleRatio = 0.6;
+              try {
+                const pg = gm.gizmos.positionGizmo;
+                if (pg.xGizmo?.coloredMaterial) {
+                  pg.xGizmo.coloredMaterial.diffuseColor = new Color3(
+                    1,
+                    0.25,
+                    0.25,
+                  );
+                }
+                if (pg.yGizmo?.coloredMaterial) {
+                  pg.yGizmo.coloredMaterial.diffuseColor = new Color3(
+                    0.3,
+                    0.85,
+                    0.3,
+                  );
+                }
+                if (pg.zGizmo?.coloredMaterial) {
+                  pg.zGizmo.coloredMaterial.diffuseColor = new Color3(
+                    0.3,
+                    0.5,
+                    1,
+                  );
+                }
+              } catch {
+                /* gizmo sub-properties may vary */
+              }
             }
-            if (gm.gizmos.rotationGizmo) {
-              gm.gizmos.rotationGizmo.scaleRatio = 1.2;
-            }
-            if (gm.gizmos.scaleGizmo) {
-              gm.gizmos.scaleGizmo.scaleRatio = 1.2;
-            }
+            // Rotation and scale gizmos are hidden — only position shown for simplicity
           } else {
             // Click on background → detach gizmo
             gm.attachToMesh(null);
@@ -2579,18 +2605,20 @@ export const BabylonViewer = memo(
           );
 
           if (pick?.hit && pick.pickedMesh) {
-            // Compute world bounds of the hit mesh
-            pick.pickedMesh.computeWorldMatrix(true);
-            const bounds = pick.pickedMesh.getBoundingInfo();
-            const bMin = bounds.boundingBox.minimumWorld;
-            const bMax = bounds.boundingBox.maximumWorld;
+            // Compute world bounds of the ENTIRE model (all loaded meshes), not just one mesh
+            const allMeshes = loadedMeshesRef.current;
+            if (allMeshes.length === 0) {
+              hoverBox.setEnabled(false);
+              return;
+            }
 
-            const cx = (bMin.x + bMax.x) / 2;
-            const cy = (bMin.y + bMax.y) / 2;
-            const cz = (bMin.z + bMax.z) / 2;
-            const sx = Math.max(bMax.x - bMin.x, 0.01);
-            const sy = Math.max(bMax.y - bMin.y, 0.01);
-            const sz = Math.max(bMax.z - bMin.z, 0.01);
+            const wholeBounds = computeSceneBounds(allMeshes);
+            const cx = wholeBounds.center.x;
+            const cy = wholeBounds.center.y;
+            const cz = wholeBounds.center.z;
+            const sx = Math.max(wholeBounds.size.x, 0.01);
+            const sy = Math.max(wholeBounds.size.y, 0.01);
+            const sz = Math.max(wholeBounds.size.z, 0.01);
 
             // Add slight padding (5%)
             const pad = 1.05;
