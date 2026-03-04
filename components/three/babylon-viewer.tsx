@@ -158,7 +158,7 @@ export interface BabylonViewerHandle {
 
 /** Canonical main print area mesh names (lowercase). */
 const MAIN_PRINT_AREA_NAMES = new Set([
-  "cgab1-10mlv3002",
+  "CGAB1-10MLV3002",
   "plane002",
   "plane",
   "plane001",
@@ -506,7 +506,8 @@ function isStudioHelperMesh(mesh: AbstractMesh) {
   return (
     mesh.name === STUDIO_FLOOR_GRID_MESH_NAME ||
     mesh.name === STUDIO_SHADOW_BLOB_MESH_NAME ||
-    mesh.name === HOVER_BOX_MESH_NAME
+    mesh.name === HOVER_BOX_MESH_NAME ||
+    mesh.name === "__gizmoAnchor"
   );
 }
 
@@ -592,6 +593,7 @@ export const BabylonViewer = memo(
       const studioShadowBlobRef = useRef<Mesh | null>(null);
       const studioShadowBlobMaterialRef = useRef<StandardMaterial | null>(null);
       const gizmoManagerRef = useRef<GizmoManager | null>(null);
+      const gizmoAnchorRef = useRef<Mesh | null>(null);
       const hoverBoxRef = useRef<Mesh | null>(null);
       const hoverBoxMatRef = useRef<StandardMaterial | null>(null);
       const canvasVisibleRef = useRef(true);
@@ -599,6 +601,8 @@ export const BabylonViewer = memo(
       const lastCapTextureSignatureRef = useRef<string | null>(null);
       const recentInteractionUntilRef = useRef(0);
       const panMaxDistanceRef = useRef(1.0);
+      /** Vertical center of the model after bottom-alignment (for camera targeting). */
+      const modelCenterYRef = useRef(0);
 
       // Tracks an in-progress hand-tool drag
       const handDragRef = useRef<{
@@ -650,6 +654,7 @@ export const BabylonViewer = memo(
           resetCamera: () => {
             const camera = cameraRef.current;
             if (!camera) return;
+            camera.setTarget(new Vector3(0, modelCenterYRef.current, 0));
             camera.alpha = Math.PI / 4;
             camera.beta = Math.PI / 3;
             if (loadedMeshesRef.current.length > 0) {
@@ -714,8 +719,6 @@ export const BabylonViewer = memo(
             if (hoverBox) hoverBox.setEnabled(wasHoverVisible);
             if (gm && hadGizmo) {
               gm.positionGizmoEnabled = true;
-              gm.rotationGizmoEnabled = true;
-              gm.scaleGizmoEnabled = true;
             }
 
             return dataUrl;
@@ -1033,6 +1036,20 @@ export const BabylonViewer = memo(
         const rootNode = new TransformNode("modelRoot", scene);
         rootNodeRef.current = rootNode;
 
+        // Invisible anchor mesh that lives at origin, parented to rootNode.
+        // The gizmo attaches here so the *entire* model moves as one unit.
+        if (p.viewerRole === "main") {
+          const gizmoAnchor = MeshBuilder.CreateBox(
+            "__gizmoAnchor",
+            { size: 0.001 },
+            scene,
+          );
+          gizmoAnchor.isVisible = false;
+          gizmoAnchor.isPickable = false;
+          gizmoAnchor.parent = rootNode;
+          gizmoAnchorRef.current = gizmoAnchor;
+        }
+
         // --- Render loop (fps capped by tier) ---
         const baseTargetFps =
           p.viewerRole === "pip"
@@ -1248,6 +1265,10 @@ export const BabylonViewer = memo(
           if (gizmoManagerRef.current) {
             gizmoManagerRef.current.dispose();
             gizmoManagerRef.current = null;
+          }
+          if (gizmoAnchorRef.current) {
+            gizmoAnchorRef.current.dispose();
+            gizmoAnchorRef.current = null;
           }
           if (hoverBoxRef.current) {
             hoverBoxRef.current.dispose();
@@ -1504,7 +1525,7 @@ export const BabylonViewer = memo(
               targetMesh = bestCandidate?.mesh ?? labelCandidates[0].mesh;
             }
 
-            // --- Compute bounds & center ---
+            // --- Compute bounds & bottom-align model ---
             rootNode.computeWorldMatrix(true);
             allMeshes.forEach((m) => m.computeWorldMatrix(true));
             const renderableMeshes = allMeshes.filter(
@@ -1512,20 +1533,30 @@ export const BabylonViewer = memo(
             );
             const bounds = computeSceneBounds(renderableMeshes);
 
-            // Center at origin — native scale, no normalization
-            rootNode.position = bounds.center.scale(-1);
+            // Bottom-align: model sits ON the ground (bottom at Y=0),
+            // centered in XZ.  This keeps every model consistently
+            // above the floor regardless of its original origin.
+            rootNode.position = new Vector3(
+              -bounds.center.x,
+              -bounds.min.y,
+              -bounds.center.z,
+            );
+
+            // Remember vertical center for camera targeting
+            const modelHeight = Math.abs(bounds.size.y);
+            modelCenterYRef.current = modelHeight * 0.5;
 
             // Position and scale the studio floor/grid to match the current model.
             if (shouldShowStudioGround(propsRef.current.viewerRole)) {
               const maxFootprint = Math.max(
                 Math.abs(bounds.size.x),
                 Math.abs(bounds.size.z),
-                Math.abs(bounds.size.y),
+                modelHeight,
                 1,
               );
-              const floorY =
-                -Math.abs(bounds.size.y) * 0.5 -
-                Math.max(0.004, Math.abs(bounds.size.y) * 0.02);
+              // Floor sits at Y=0 with a tiny offset so it doesn't z-fight
+              // with the model's base.
+              const floorY = -Math.max(0.003, modelHeight * 0.005);
 
               const studioFloor = studioFloorRef.current;
               if (studioFloor && !studioFloor.isDisposed()) {
@@ -1553,7 +1584,7 @@ export const BabylonViewer = memo(
                 const blobZ = Math.max(0.65, Math.abs(bounds.size.z) * 0.9);
                 shadowBlob.position.x = 0;
                 shadowBlob.position.z = 0;
-                shadowBlob.position.y = floorY + 0.008;
+                shadowBlob.position.y = floorY + 0.003;
                 shadowBlob.scaling.x = blobX;
                 shadowBlob.scaling.y = blobZ;
                 shadowBlob.scaling.z = 1;
@@ -1623,12 +1654,14 @@ export const BabylonViewer = memo(
             // --- Auto-frame camera ---
             const camera = cameraRef.current;
             if (camera) {
-              // Recompute bounds after centering
+              // Recompute bounds after bottom-alignment
               rootNode.computeWorldMatrix(true);
               allMeshes.forEach((m) => m.computeWorldMatrix(true));
               const cb = computeSceneBounds(renderableMeshes);
 
-              camera.setTarget(Vector3.Zero());
+              // Target the vertical center of the model (not origin)
+              const camTarget = new Vector3(0, modelCenterYRef.current, 0);
+              camera.setTarget(camTarget);
               camera.alpha = Math.PI / 4;
               camera.beta = Math.PI / 3;
 
@@ -1808,15 +1841,29 @@ export const BabylonViewer = memo(
           // Create unique material for target mesh instead of a shell
           let mat = target.material as PBRMaterial;
           if (!mat || mat.name !== "customLabelMat") {
+            // Preserve the original material's visual properties so the
+            // jar keeps its glossy / metallic look after the label texture
+            // is applied.
+            const origPBR =
+              target.material instanceof PBRMaterial ? target.material : null;
             mat = new PBRMaterial("customLabelMat", scene);
             // Keep design texture colors true-to-source (avoid multiplying by body color).
             mat.albedoColor = new Color3(1, 1, 1);
-            mat.roughness = DEFAULT_LABEL_FINISH_MATERIAL.roughness;
-            mat.metallic = DEFAULT_LABEL_FINISH_MATERIAL.metalness;
+            mat.roughness =
+              origPBR != null
+                ? origPBR.roughness
+                : DEFAULT_LABEL_FINISH_MATERIAL.roughness;
+            mat.metallic =
+              origPBR != null
+                ? origPBR.metallic
+                : DEFAULT_LABEL_FINISH_MATERIAL.metalness;
             mat.clearCoat.isEnabled = true;
-            mat.clearCoat.intensity = DEFAULT_LABEL_FINISH_MATERIAL.clearcoat;
-            mat.clearCoat.roughness =
-              DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness;
+            mat.clearCoat.intensity = origPBR?.clearCoat?.isEnabled
+              ? origPBR.clearCoat.intensity
+              : DEFAULT_LABEL_FINISH_MATERIAL.clearcoat;
+            mat.clearCoat.roughness = origPBR?.clearCoat?.isEnabled
+              ? origPBR.clearCoat.roughness
+              : DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness;
             mat.backFaceCulling = false;
             target.material = mat;
             shellMatRef.current = mat;
@@ -1964,11 +2011,13 @@ export const BabylonViewer = memo(
           // Apply cap directly to the cap's material instead of a shell clone
           let mat = capMesh.material as PBRMaterial;
           if (!mat || mat.name !== "customCapMat") {
+            const origPBR =
+              capMesh.material instanceof PBRMaterial ? capMesh.material : null;
             mat = new PBRMaterial("customCapMat", scene);
             // Neutral base prevents design tinting.
             mat.albedoColor = new Color3(1, 1, 1);
-            mat.roughness = 0.4;
-            mat.metallic = 0;
+            mat.roughness = origPBR != null ? origPBR.roughness : 0.4;
+            mat.metallic = origPBR != null ? origPBR.metallic : 0;
             mat.backFaceCulling = false;
             capMesh.material = mat;
             capShellMatRef.current = mat;
@@ -2108,6 +2157,7 @@ export const BabylonViewer = memo(
             camera.radius *= 1.25;
             break;
           case "reset":
+            camera.setTarget(new Vector3(0, modelCenterYRef.current, 0));
             camera.alpha = Math.PI / 4;
             camera.beta = Math.PI / 3;
             // Re-fit
@@ -2559,14 +2609,14 @@ export const BabylonViewer = memo(
           if (!gm) return;
 
           if (hitMesh) {
-            // Attach gizmo to the ROOT node so the entire model moves as a group
-            const root = rootNodeRef.current;
-            // GizmoManager needs a mesh, so find first loaded mesh or use hitMesh
-            // But we want it centered on the whole model, so use the root-attached approach:
-            // We'll attach to hitMesh but the gizmo affects the root via parenting.
-            const allMeshes = loadedMeshesRef.current;
-            const firstMesh = allMeshes.length > 0 ? allMeshes[0] : hitMesh;
-            gm.attachToMesh(firstMesh as any);
+            // Attach gizmo to the invisible anchor at the rootNode
+            // so the ENTIRE model moves as a single group.
+            const anchor = gizmoAnchorRef.current;
+            if (anchor) {
+              gm.attachToMesh(anchor);
+            } else {
+              gm.attachToMesh(hitMesh as any);
+            }
             gm.positionGizmoEnabled = true;
             gm.rotationGizmoEnabled = false;
             gm.scaleGizmoEnabled = false;
@@ -2583,12 +2633,9 @@ export const BabylonViewer = memo(
                     0.25,
                   );
                 }
-                if (pg.yGizmo?.coloredMaterial) {
-                  pg.yGizmo.coloredMaterial.diffuseColor = new Color3(
-                    0.3,
-                    0.85,
-                    0.3,
-                  );
+                // Disable Y-axis gizmo so the model can’t float/sink through the floor
+                if (pg.yGizmo) {
+                  pg.yGizmo.isEnabled = false;
                 }
                 if (pg.zGizmo?.coloredMaterial) {
                   pg.zGizmo.coloredMaterial.diffuseColor = new Color3(

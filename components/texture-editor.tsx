@@ -246,6 +246,35 @@ export const TextureEditor = forwardRef<
     const IMAGE_BASE_SIZE = width;
     const isBrowser = typeof document !== "undefined";
 
+    /**
+     * Clamp a node's centre position so that its axis-aligned bounding box
+     * (after rotation) stays within (0, 0) – (canvasW, canvasH).
+     */
+    const clampNodePosition = useCallback(
+      (
+        cx: number,
+        cy: number,
+        nodeW: number,
+        nodeH: number,
+        rotDeg: number,
+      ) => {
+        const rad = (rotDeg * Math.PI) / 180;
+        const absCos = Math.abs(Math.cos(rad));
+        const absSin = Math.abs(Math.sin(rad));
+        const halfW = (nodeW * absCos + nodeH * absSin) / 2;
+        const halfH = (nodeW * absSin + nodeH * absCos) / 2;
+        const minX = Math.min(halfW, width / 2);
+        const maxX = Math.max(width - halfW, width / 2);
+        const minY = Math.min(halfH, height / 2);
+        const maxY = Math.max(height - halfH, height / 2);
+        return {
+          x: Math.min(Math.max(cx, minX), maxX),
+          y: Math.min(Math.max(cy, minY), maxY),
+        };
+      },
+      [width, height],
+    );
+
     // Refs for Konva Transformer
     const transformerRef = useRef<Konva.Transformer>(null);
     const layerNodesRef = useRef<Map<string, Konva.Node>>(new Map());
@@ -1145,7 +1174,14 @@ export const TextureEditor = forwardRef<
               />
             </Layer>
           )}
-          <Layer ref={contentLayerRef} {...layerViewportProps}>
+          <Layer
+            ref={contentLayerRef}
+            {...layerViewportProps}
+            clipX={0}
+            clipY={0}
+            clipWidth={width}
+            clipHeight={height}
+          >
             {/* Sticker Background (behind content) */}
             {(() => {
               if (!stickerMaterial) return null;
@@ -1215,6 +1251,22 @@ export const TextureEditor = forwardRef<
             {visibleLayers.map((layer, i) => {
               const isSelected = layer.id === selectedLayerId;
 
+              // Compute unscaled bounding size for position clamping.
+              const layerScaleX = layer.scaleX ?? layer.scale;
+              const layerScaleY = layer.scaleY ?? layer.scale;
+              let layerNodeW: number;
+              let layerNodeH: number;
+              if (layer.type === "image") {
+                const { width: bw, height: bh } = getImageBaseSize(layer);
+                layerNodeW = bw * Math.abs(layerScaleX);
+                layerNodeH = bh * Math.abs(layerScaleY);
+              } else {
+                const fs = layer.fontSize || 24;
+                layerNodeW =
+                  fs * (layer.content.length * 0.6) * Math.abs(layerScaleX);
+                layerNodeH = fs * Math.abs(layerScaleY);
+              }
+
               const applyRaised =
                 showEnhancedEffects && extraFinishes.includes("3D Raised UV");
               const applyFoil =
@@ -1255,17 +1307,27 @@ export const TextureEditor = forwardRef<
                 onTap: interactive ? () => onLayerSelect(layer.id) : undefined,
                 onDragMove: interactive
                   ? (e: any) => {
+                      const node = e.target;
+                      const clamped = clampNodePosition(
+                        node.x(),
+                        node.y(),
+                        layerNodeW,
+                        layerNodeH,
+                        node.rotation(),
+                      );
+                      node.x(clamped.x);
+                      node.y(clamped.y);
                       const key = `drag:${layer.id}`;
                       const updates = {
-                        x: e.target.x(),
-                        y: e.target.y(),
+                        x: clamped.x,
+                        y: clamped.y,
                         rotation: layer.rotation,
                         scale: layer.scale,
                       };
                       if (!shouldEmitInteractionUpdate(key, updates)) return;
                       onLayerUpdate(layer.id, {
-                        x: updates.x,
-                        y: updates.y,
+                        x: clamped.x,
+                        y: clamped.y,
                       });
                     }
                   : undefined,
@@ -1278,9 +1340,19 @@ export const TextureEditor = forwardRef<
                   ? (e: any) => {
                       setInteractionMode(false);
                       clearInteractionUpdateState(`drag:${layer.id}`);
+                      const node = e.target;
+                      const clamped = clampNodePosition(
+                        node.x(),
+                        node.y(),
+                        layerNodeW,
+                        layerNodeH,
+                        node.rotation(),
+                      );
+                      node.x(clamped.x);
+                      node.y(clamped.y);
                       onLayerUpdate(layer.id, {
-                        x: e.target.x(),
-                        y: e.target.y(),
+                        x: clamped.x,
+                        y: clamped.y,
                       });
                       scheduleTextureExport(true);
                     }
@@ -1345,9 +1417,34 @@ export const TextureEditor = forwardRef<
                       const newScale = Math.sqrt(
                         Math.abs(liveScaleX) * Math.abs(liveScaleY),
                       );
+                      // Recompute effective node size with live scales
+                      let curNodeW: number;
+                      let curNodeH: number;
+                      if (layer.type === "image") {
+                        const { width: bw, height: bh } =
+                          getImageBaseSize(layer);
+                        curNodeW = bw * Math.abs(liveScaleX);
+                        curNodeH = bh * Math.abs(liveScaleY);
+                      } else {
+                        const fs = layer.fontSize || 24;
+                        curNodeW =
+                          fs *
+                          (layer.content.length * 0.6) *
+                          Math.abs(liveScaleX);
+                        curNodeH = fs * Math.abs(liveScaleY);
+                      }
+                      const clamped = clampNodePosition(
+                        node.x(),
+                        node.y(),
+                        curNodeW,
+                        curNodeH,
+                        node.rotation(),
+                      );
+                      node.x(clamped.x);
+                      node.y(clamped.y);
                       const updates = {
-                        x: node.x(),
-                        y: node.y(),
+                        x: clamped.x,
+                        y: clamped.y,
                         rotation: node.rotation(),
                         scale: newScale,
                       };
@@ -1438,9 +1535,34 @@ export const TextureEditor = forwardRef<
                       const finalScale = Math.sqrt(
                         Math.abs(finalScaleX) * Math.abs(finalScaleY),
                       );
+                      // Clamp position after final transform
+                      let endNodeW: number;
+                      let endNodeH: number;
+                      if (layer.type === "image") {
+                        const { width: bw, height: bh } =
+                          getImageBaseSize(layer);
+                        endNodeW = bw * Math.abs(finalScaleX);
+                        endNodeH = bh * Math.abs(finalScaleY);
+                      } else {
+                        const fs = layer.fontSize || 24;
+                        endNodeW =
+                          fs *
+                          (layer.content.length * 0.6) *
+                          Math.abs(finalScaleX);
+                        endNodeH = fs * Math.abs(finalScaleY);
+                      }
+                      const endClamped = clampNodePosition(
+                        node.x(),
+                        node.y(),
+                        endNodeW,
+                        endNodeH,
+                        node.rotation(),
+                      );
+                      node.x(endClamped.x);
+                      node.y(endClamped.y);
                       onLayerUpdate(layer.id, {
-                        x: node.x(),
-                        y: node.y(),
+                        x: endClamped.x,
+                        y: endClamped.y,
                         rotation: node.rotation(),
                         scale: finalScale,
                         scaleX: finalScaleX,

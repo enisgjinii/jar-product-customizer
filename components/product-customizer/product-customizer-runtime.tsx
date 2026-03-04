@@ -706,9 +706,22 @@ export default function ProductCustomizer() {
       );
 
       const maxEditorWidth = isMobile ? Math.max(180, rect.width - 4) : 1040;
+
+      // For very wide dielines (aspect > 3) the natural height becomes a
+      // tiny strip.  Enforce a usable minimum visible height so the user
+      // can actually see and interact with the label area, then derive
+      // the width from that.
+      const MIN_USABLE_HEIGHT = isMobile ? 180 : 260;
+
       let nextWidth = Math.min(maxEditorWidth, availableW, availableH * aspect);
       nextWidth = Math.max(isMobile ? 170 : 200, nextWidth);
       let nextHeight = nextWidth / aspect;
+
+      // If the calculated height is too tiny, enlarge it.
+      if (nextHeight < MIN_USABLE_HEIGHT) {
+        nextHeight = Math.min(MIN_USABLE_HEIGHT, availableH);
+        nextWidth = Math.min(maxEditorWidth, availableW, nextHeight * aspect);
+      }
 
       if (nextHeight > availableH) {
         nextHeight = availableH;
@@ -2078,36 +2091,46 @@ export default function ProductCustomizer() {
 
   const clampLayerPosition = useCallback(
     (layer: DesignLayer) => {
-      const { width, height } = getLayerSize(layer);
-      // Allow very generous movement - layers can extend beyond the UV island edges
-      // Only prevent layers from going completely off the texture
-      const halfExtent = Math.max(width, height) / 4; // Use 1/4 instead of 1/2 for more freedom
-      const padding = TEXTURE_SIZE * 0.1; // 10% padding for extra flexibility
+      const { width: lw, height: lh } = getLayerSize(layer);
+
+      // Compute the axis-aligned bounding-box half-extents after rotation
+      // so the entire rotated layer stays within the allowed area.
+      const rotRad = ((layer.rotation ?? 0) * Math.PI) / 180;
+      const absCos = Math.abs(Math.cos(rotRad));
+      const absSin = Math.abs(Math.sin(rotRad));
+      const halfW = (lw * absCos + lh * absSin) / 2;
+      const halfH = (lw * absSin + lh * absCos) / 2;
 
       const bounds = uvBounds
         ? {
-            minX: Math.max(0, uvBounds.min[0] * TEXTURE_SIZE - padding),
-            maxX: Math.min(
-              TEXTURE_SIZE,
-              uvBounds.max[0] * TEXTURE_SIZE + padding,
-            ),
-            minY: Math.max(0, uvBounds.min[1] * TEXTURE_SIZE - padding),
-            maxY: Math.min(
-              TEXTURE_SIZE,
-              uvBounds.max[1] * TEXTURE_SIZE + padding,
-            ),
+            minX: Math.max(0, uvBounds.min[0] * TEXTURE_SIZE),
+            maxX: Math.min(TEXTURE_SIZE, uvBounds.max[0] * TEXTURE_SIZE),
+            minY: Math.max(0, uvBounds.min[1] * TEXTURE_SIZE),
+            maxY: Math.min(TEXTURE_SIZE, uvBounds.max[1] * TEXTURE_SIZE),
           }
         : {
-            minX: halfExtent,
-            maxX: TEXTURE_SIZE - halfExtent,
-            minY: halfExtent,
-            maxY: TEXTURE_SIZE - halfExtent,
+            minX: 0,
+            maxX: TEXTURE_SIZE,
+            minY: 0,
+            maxY: TEXTURE_SIZE,
           };
 
-      const minX = Math.min(bounds.minX, bounds.maxX);
-      const maxX = Math.max(bounds.minX, bounds.maxX);
-      const minY = Math.min(bounds.minY, bounds.maxY);
-      const maxY = Math.max(bounds.minY, bounds.maxY);
+      const minX = Math.min(
+        bounds.minX + halfW,
+        (bounds.minX + bounds.maxX) / 2,
+      );
+      const maxX = Math.max(
+        bounds.maxX - halfW,
+        (bounds.minX + bounds.maxX) / 2,
+      );
+      const minY = Math.min(
+        bounds.minY + halfH,
+        (bounds.minY + bounds.maxY) / 2,
+      );
+      const maxY = Math.max(
+        bounds.maxY - halfH,
+        (bounds.minY + bounds.maxY) / 2,
+      );
 
       return {
         ...layer,
@@ -3130,10 +3153,20 @@ export default function ProductCustomizer() {
   }, [TEXTURE_SIZE, currentDielineDims.height, currentDielineDims.width]);
 
   const dielineCanvasScale = useMemo(() => {
-    const baseScale = Math.min(
-      dielineCanvasRect.width / TEXTURE_SIZE,
-      dielineCanvasRect.height / editorTextureHeight,
-    );
+    const widthScale = dielineCanvasRect.width / TEXTURE_SIZE;
+    const heightScale = dielineCanvasRect.height / editorTextureHeight;
+    // Standard fit: use the smaller scale so everything fits.
+    let baseScale = Math.min(widthScale, heightScale);
+    // For very wide dielines the width-constrained scale can produce a
+    // canvas that is too thin to work with.  Boost the scale so the
+    // visible height reaches a comfortable minimum.
+    const MIN_VISIBLE_H = isMobileViewport ? 160 : 200;
+    if (
+      editorTextureHeight > 0 &&
+      editorTextureHeight * baseScale < MIN_VISIBLE_H
+    ) {
+      baseScale = MIN_VISIBLE_H / editorTextureHeight;
+    }
     return Math.max(0.1, baseScale * dielineZoom);
   }, [
     dielineCanvasRect.height,
@@ -3141,6 +3174,7 @@ export default function ProductCustomizer() {
     editorTextureHeight,
     TEXTURE_SIZE,
     dielineZoom,
+    isMobileViewport,
   ]);
 
   const visibleDielineWidth = useMemo(
@@ -3151,6 +3185,18 @@ export default function ProductCustomizer() {
   const visibleDielineHeight = useMemo(
     () => Math.round(editorTextureHeight * dielineCanvasScale),
     [editorTextureHeight, dielineCanvasScale],
+  );
+
+  // When the boosted scale makes the canvas wider than the container,
+  // clamp the outer wrapper so it fits on-screen and let the scroll
+  // container handle the overflow.
+  const displayContainerWidth = useMemo(
+    () => Math.min(visibleDielineWidth, dielineCanvasRect.width),
+    [visibleDielineWidth, dielineCanvasRect.width],
+  );
+  const displayContainerHeight = useMemo(
+    () => Math.min(visibleDielineHeight, dielineCanvasRect.height),
+    [visibleDielineHeight, dielineCanvasRect.height],
   );
 
   const mobileDielineAspect = useMemo(
@@ -3232,6 +3278,19 @@ export default function ProductCustomizer() {
     showDielinePreview3D,
     recenterDielineViewport,
   ]);
+
+  // Auto-center the dieline scroll container when the boosted scale
+  // makes the canvas wider than the visible display container.
+  useEffect(() => {
+    if (isUploadDielineMode) return; // handled by recenterDielineViewport above
+    const viewport = dielineCanvasScrollRef.current;
+    if (!viewport) return;
+    const raf = window.requestAnimationFrame(() => {
+      const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+      viewport.scrollLeft = Math.round(maxLeft / 2);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [isUploadDielineMode, visibleDielineWidth, displayContainerWidth]);
 
   const dielineEditorTargetSize = useMemo(() => {
     const size = targetDims?.size ?? modelDims;
@@ -5594,11 +5653,13 @@ export default function ProductCustomizer() {
                         ← {currentDielineDims.height}mm →
                       </span>
                     </div>
-                    {/* Main Canvas Container — height fits the artwork exactly */}
+                    {/* Main Canvas Container — clamped to available space;
+                        inner scroll container handles overflow when the
+                        boosted scale makes the canvas wider. */}
                     <div
                       style={{
-                        width: visibleDielineWidth,
-                        height: visibleDielineHeight,
+                        width: displayContainerWidth,
+                        height: displayContainerHeight,
                         overflow: "hidden",
                         position: "relative",
                         border: "1px solid #e2e8f0",
@@ -5618,7 +5679,13 @@ export default function ProductCustomizer() {
                             : "cursor-default"
                         }`}
                       >
-                        <div className="relative h-full w-full">
+                        <div
+                          className="relative"
+                          style={{
+                            minWidth: visibleDielineWidth,
+                            minHeight: visibleDielineHeight,
+                          }}
+                        >
                           <div
                             className="relative shrink-0"
                             style={{
