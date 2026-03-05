@@ -812,12 +812,7 @@ export default function SimpleModelViewer() {
         "cylinder001",
         "cylinder004",
       ]);
-      const CAP_NAMES = new Set([
-        "circle001",
-        "circle.001",
-        "circle 001",
-        "circle",
-      ]);
+      const CAP_NAMES = new Set(["circle001"]);
 
       // Skip cap meshes – never use them as label target
       if (

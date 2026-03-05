@@ -234,8 +234,19 @@ function getAutoFramePaddingMultiplier(
   renderWidth: number,
   renderHeight: number,
 ): number {
+  const aspect = renderWidth / Math.max(renderHeight, 1);
   const isMobilePortrait = renderWidth <= 768 && renderHeight > renderWidth;
-  return isMobilePortrait ? 1.55 : 1.45;
+
+  // Base padding
+  let padding = isMobilePortrait ? 1.7 : 1.6;
+
+  // For square-ish or portrait viewports, add extra padding
+  // so tall/narrow models don't appear vertically stretched
+  if (aspect < 1.3) {
+    padding += (1.3 - aspect) * 0.4;
+  }
+
+  return padding;
 }
 
 function getMeshColor(mesh: AbstractMesh): string | undefined {
@@ -663,10 +674,16 @@ export const BabylonViewer = memo(
               const eng = engineRef.current;
               const aspect =
                 (eng?.getRenderWidth() ?? 1) / (eng?.getRenderHeight() ?? 1);
-              const framePadding = getAutoFramePaddingMultiplier(
+              let framePadding = getAutoFramePaddingMultiplier(
                 eng?.getRenderWidth() ?? 1,
                 eng?.getRenderHeight() ?? 1,
               );
+              // Extra breathing room for tall/narrow models
+              const modelMaxHoriz = Math.max(cb.size.x, cb.size.z, 0.001);
+              const heightToWidthRatio = cb.size.y / modelMaxHoriz;
+              if (heightToWidthRatio > 2) {
+                framePadding += Math.min((heightToWidthRatio - 2) * 0.12, 0.35);
+              }
               const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
               const dForH = (cb.size.y * 0.5) / Math.tan(fovY * 0.5);
               const dForW = (cb.size.x * 0.5) / Math.tan(fovX * 0.5);
@@ -1673,10 +1690,18 @@ export const BabylonViewer = memo(
               const eng = engineRef.current;
               const aspect =
                 (eng?.getRenderWidth() ?? 1) / (eng?.getRenderHeight() ?? 1);
-              const framePadding = getAutoFramePaddingMultiplier(
+              let framePadding = getAutoFramePaddingMultiplier(
                 eng?.getRenderWidth() ?? 1,
                 eng?.getRenderHeight() ?? 1,
               );
+
+              // Extra breathing room for tall/narrow models (e.g. bottles)
+              const modelMaxHoriz = Math.max(cb.size.x, cb.size.z, 0.001);
+              const heightToWidthRatio = cb.size.y / modelMaxHoriz;
+              if (heightToWidthRatio > 2) {
+                framePadding += Math.min((heightToWidthRatio - 2) * 0.12, 0.35);
+              }
+
               const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
 
               const dForH = halfY / Math.tan(fovY * 0.5);
@@ -2167,10 +2192,16 @@ export const BabylonViewer = memo(
               const eng = engineRef.current;
               const aspect =
                 (eng?.getRenderWidth() ?? 1) / (eng?.getRenderHeight() ?? 1);
-              const framePadding = getAutoFramePaddingMultiplier(
+              let framePadding = getAutoFramePaddingMultiplier(
                 eng?.getRenderWidth() ?? 1,
                 eng?.getRenderHeight() ?? 1,
               );
+              // Extra breathing room for tall/narrow models
+              const modelMaxHoriz = Math.max(cb.size.x, cb.size.z, 0.001);
+              const heightToWidthRatio = cb.size.y / modelMaxHoriz;
+              if (heightToWidthRatio > 2) {
+                framePadding += Math.min((heightToWidthRatio - 2) * 0.12, 0.35);
+              }
               const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
               const dForH = (cb.size.y * 0.5) / Math.tan(fovY * 0.5);
               const dForW = (cb.size.x * 0.5) / Math.tan(fovX * 0.5);
@@ -2781,7 +2812,12 @@ export const BabylonViewer = memo(
         <canvas
           ref={canvasRef}
           className={props.className}
-          style={{ width: "100%", height: "100%", outline: "none" }}
+          style={{
+            display: "block",
+            width: "100%",
+            height: "100%",
+            outline: "none",
+          }}
           touch-action="none"
         />
       );

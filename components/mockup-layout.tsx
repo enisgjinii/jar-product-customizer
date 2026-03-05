@@ -118,7 +118,7 @@ export function MockupLayout({
   };
 
   return (
-    <div className="flex h-[100dvh] min-h-[100svh] w-screen overflow-hidden bg-neutral-100">
+    <div className="flex h-[100dvh] min-h-[100svh] w-full overflow-hidden bg-neutral-100">
       {/* Desktop sidebar rail — docked left */}
       {!hideChrome && (
         <SidebarNavigation

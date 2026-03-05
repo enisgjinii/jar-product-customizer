@@ -100,7 +100,7 @@ export function MobileNavSkeleton() {
 // Full page skeleton for initial load
 export function AppSkeleton() {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white">
+    <div className="flex h-screen w-full overflow-hidden bg-white">
       {/* Desktop Sidebar Skeleton */}
       <div className="fixed top-6 left-4 z-40 hidden flex-col items-center gap-3 md:flex">
         <Skeleton className="h-14 w-14 rounded-lg" />
