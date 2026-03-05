@@ -46,7 +46,7 @@ interface TextureEditorProps {
   width: number;
   height: number;
   matchContainerSize?: boolean;
-  fitMode?: "contain" | "fill";
+  fitMode?: "contain" | "fill" | "fit-width";
   layers: DesignLayer[];
   selectedLayerId: string | null;
   onLayerSelect: (id: string | null) => void;
@@ -326,25 +326,34 @@ export const TextureEditor = forwardRef<
     const containScale = matchContainerSize
       ? Math.min(stageWidth / width, stageHeight / height)
       : 1;
+    // fit-width: uniform scale based on width, vertically center on UV area
+    const fitWidthScale = matchContainerSize ? stageWidth / width : 1;
     const viewportScaleX = matchContainerSize
       ? fitMode === "fill"
         ? stageWidth / width
-        : containScale
+        : fitMode === "fit-width"
+          ? fitWidthScale
+          : containScale
       : 1;
     const viewportScaleY = matchContainerSize
       ? fitMode === "fill"
         ? stageHeight / height
-        : containScale
+        : fitMode === "fit-width"
+          ? fitWidthScale
+          : containScale
       : 1;
+    const fitWidthCenterY = uvBounds ? uvBounds.center[1] * height : height / 2;
     const viewportOffsetX = matchContainerSize
-      ? fitMode === "fill"
+      ? fitMode === "fill" || fitMode === "fit-width"
         ? 0
         : (stageWidth - width * containScale) / 2
       : 0;
     const viewportOffsetY = matchContainerSize
       ? fitMode === "fill"
         ? 0
-        : (stageHeight - height * containScale) / 2
+        : fitMode === "fit-width"
+          ? stageHeight / 2 - fitWidthCenterY * fitWidthScale
+          : (stageHeight - height * containScale) / 2
       : 0;
 
     const noisePattern = React.useMemo(() => {

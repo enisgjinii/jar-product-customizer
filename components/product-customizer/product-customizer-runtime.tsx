@@ -5698,7 +5698,7 @@ export default function ProductCustomizer() {
                               width={TEXTURE_SIZE}
                               height={TEXTURE_SIZE}
                               matchContainerSize
-                              fitMode="fill"
+                              fitMode="fit-width"
                               layers={uploadEditorLayers}
                               selectedLayerId={selectedLayerId}
                               onLayerSelect={setSelectedLayerId}

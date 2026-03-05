@@ -165,6 +165,11 @@ export const MODEL_PRESETS: Record<
   "30 TRIANGLE GLB": { intensity: 0.8, cameraPos: [3, 2, 5], env: "lobby" },
   "60 TRIANGLE GLB": { intensity: 0.9, cameraPos: [4, 3, 7], env: "warehouse" },
   "90 TRIANGLE GLB": { intensity: 1.0, cameraPos: [5, 4, 8], env: "park" },
+  "sprial bottles": {
+    intensity: 0.6,
+    cameraPos: [0.15, 0.1, 0.25],
+    env: "city",
+  },
 };
 
 // ─── Model URL Normalizer ───
@@ -201,6 +206,63 @@ export const DIELINE_DIMENSIONS: Record<
   "19 DRAM GLB": { width: 210, height: 40, label: "19 DRAM" },
   "30 DRAM GLB": { width: 285, height: 42, label: "30 DRAM" },
   "60 DRAM GLB": { width: 330, height: 55, label: "60 DRAM" },
+  "sprial bottles": { width: 132, height: 92, label: "Spiral Bottle" },
+  "sprial cartridge containers": {
+    width: 95,
+    height: 65,
+    label: "Spiral Cartridge",
+  },
+  "sprial container": { width: 120, height: 80, label: "Spiral Container" },
+  "sprial thick wall containers": {
+    width: 130,
+    height: 75,
+    label: "Spiral Thick Wall",
+  },
+  "sprial tubes": { width: 80, height: 110, label: "Spiral Tube" },
+  "sprial xl containers": {
+    width: 160,
+    height: 90,
+    label: "Spiral XL Container",
+  },
+  "aviator bottle": { width: 110, height: 85, label: "Aviator Bottle" },
+  "aviator base bottles": {
+    width: 110,
+    height: 85,
+    label: "Aviator Base Bottle",
+  },
+  "aviator shot bottles": {
+    width: 90,
+    height: 70,
+    label: "Aviator Shot Bottle",
+  },
+  "aviator cartridge containers": {
+    width: 95,
+    height: 65,
+    label: "Aviator Cartridge",
+  },
+  "aviator container": { width: 120, height: 80, label: "Aviator Container" },
+  "aviator tubes": { width: 80, height: 110, label: "Aviator Tube" },
+  "aviator xl container": {
+    width: 160,
+    height: 90,
+    label: "Aviator XL Container",
+  },
+  "unicorn bottles": { width: 75, height: 100, label: "Unicorn Bottle" },
+  "unicorn bottle reducer": {
+    width: 75,
+    height: 100,
+    label: "Unicorn Reducer",
+  },
+  "dome-jars": { width: 150, height: 60, label: "Dome Jar" },
+  "pet-jars": { width: 150, height: 65, label: "PET Jar" },
+  "pre-roll pet jar": { width: 100, height: 70, label: "Pre-Roll PET Jar" },
+  "pop-top tubes": { width: 65, height: 100, label: "Pop-Top Tube" },
+  "preroll-tubes": { width: 60, height: 110, label: "Pre-Roll Tube" },
+  "blunt-tubes": { width: 65, height: 120, label: "Blunt Tube" },
+  "mylar-bags": { width: 140, height: 200, label: "Mylar Bag" },
+  "pouch container": { width: 130, height: 180, label: "Pouch Container" },
+  "acrylic-boxes": { width: 100, height: 100, label: "Acrylic Box" },
+  grinders: { width: 150, height: 50, label: "Grinder" },
   default: { width: 285, height: 42, label: "Standard" },
 };
 

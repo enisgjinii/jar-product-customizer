@@ -678,17 +678,22 @@ export const BabylonViewer = memo(
                 eng?.getRenderWidth() ?? 1,
                 eng?.getRenderHeight() ?? 1,
               );
-              // Extra breathing room for tall/narrow models
               const modelMaxHoriz = Math.max(cb.size.x, cb.size.z, 0.001);
               const heightToWidthRatio = cb.size.y / modelMaxHoriz;
-              if (heightToWidthRatio > 2) {
-                framePadding += Math.min((heightToWidthRatio - 2) * 0.12, 0.35);
+              if (heightToWidthRatio > 1.5) {
+                framePadding += Math.min(
+                  (heightToWidthRatio - 1.5) * 0.25,
+                  0.6,
+                );
               }
               const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
               const dForH = (cb.size.y * 0.5) / Math.tan(fovY * 0.5);
               const dForW = (cb.size.x * 0.5) / Math.tan(fovX * 0.5);
-              camera.radius =
+              const radius =
                 Math.max(dForH, dForW, cb.size.z * 0.5) * framePadding;
+              camera.lowerRadiusLimit = Math.max(radius * 0.3, 0.01);
+              camera.upperRadiusLimit = radius * 4;
+              camera.radius = radius;
             }
           },
           captureScreenshot: (
@@ -889,22 +894,8 @@ export const BabylonViewer = memo(
         dir.diffuse = new Color3(1, 0.985, 0.96);
         dir.specular = new Color3(1, 1, 1);
 
-        // Shadows (high tier only)
-        if (
-          p.enableShadows &&
-          p.viewerRole !== "pip" &&
-          (p.deviceTier === "mid" || p.deviceTier === "high")
-        ) {
-          const sg = new ShadowGenerator(
-            p.deviceTier === "high" ? 1536 : p.deviceTier === "mid" ? 512 : 256,
-            dir,
-          );
-          sg.useBlurExponentialShadowMap = p.deviceTier === "high";
-          sg.blurKernel = p.deviceTier === "high" ? 32 : 12;
-          sg.bias = 0.00015;
-          sg.normalBias = 0.02;
-          shadowGenRef.current = sg;
-        }
+        // Shadows disabled
+        shadowGenRef.current = null;
 
         // Rim / edge separation light
         if (lightBudget >= 3) {
@@ -968,7 +959,7 @@ export const BabylonViewer = memo(
             scene,
           );
           studioFloor.isPickable = false;
-          studioFloor.receiveShadows = true;
+          studioFloor.receiveShadows = false;
           studioFloor.position = new Vector3(0, -1, 0);
           studioFloor.renderingGroupId = 0;
 
@@ -985,33 +976,10 @@ export const BabylonViewer = memo(
           gridMat.gridOffset = new Vector3(0.5, 0, 0.5);
           studioFloor.material = gridMat;
 
-          // Soft elliptical shadow blob beneath the model
-          const shadowBlob = MeshBuilder.CreateDisc(
-            STUDIO_SHADOW_BLOB_MESH_NAME,
-            { radius: 1.2, tessellation: 72 },
-            scene,
-          );
-          shadowBlob.isPickable = false;
-          shadowBlob.rotation.x = Math.PI / 2;
-          shadowBlob.position = new Vector3(0, -0.99, 0);
-          shadowBlob.renderingGroupId = 0;
-
-          const shadowBlobMat = new StandardMaterial(
-            "studioShadowBlobMaterial",
-            scene,
-          );
-          shadowBlobMat.disableLighting = true;
-          shadowBlobMat.diffuseColor = new Color3(0, 0, 0);
-          shadowBlobMat.emissiveColor = new Color3(0, 0, 0);
-          shadowBlobMat.specularColor = new Color3(0, 0, 0);
-          shadowBlobMat.alpha = 0.22;
-          shadowBlobMat.backFaceCulling = false;
-          shadowBlob.material = shadowBlobMat;
-
           studioFloorRef.current = studioFloor;
           studioFloorMaterialRef.current = gridMat;
-          studioShadowBlobRef.current = shadowBlob;
-          studioShadowBlobMaterialRef.current = shadowBlobMat;
+          studioShadowBlobRef.current = null;
+          studioShadowBlobMaterialRef.current = null;
         }
 
         // --- Hover bounding-box wireframe (blue, hidden by default) ---
@@ -1698,8 +1666,11 @@ export const BabylonViewer = memo(
               // Extra breathing room for tall/narrow models (e.g. bottles)
               const modelMaxHoriz = Math.max(cb.size.x, cb.size.z, 0.001);
               const heightToWidthRatio = cb.size.y / modelMaxHoriz;
-              if (heightToWidthRatio > 2) {
-                framePadding += Math.min((heightToWidthRatio - 2) * 0.12, 0.35);
+              if (heightToWidthRatio > 1.5) {
+                framePadding += Math.min(
+                  (heightToWidthRatio - 1.5) * 0.25,
+                  0.6,
+                );
               }
 
               const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
@@ -1708,10 +1679,22 @@ export const BabylonViewer = memo(
               const dForW = halfX / Math.tan(fovX * 0.5);
               const radius = Math.max(dForH, dForW, halfZ) * framePadding;
 
+              console.log("[BabylonViewer] Auto-frame:", {
+                boundsSize: { x: cb.size.x, y: cb.size.y, z: cb.size.z },
+                heightToWidthRatio,
+                framePadding,
+                radius,
+                aspect,
+                renderW: eng?.getRenderWidth(),
+                renderH: eng?.getRenderHeight(),
+                prevLowerLimit: camera.lowerRadiusLimit,
+              });
+
+              // Set limits BEFORE radius so BabylonJS doesn't clamp on next frame
+              camera.lowerRadiusLimit = Math.max(radius * 0.3, 0.01);
+              camera.upperRadiusLimit = radius * 4;
               camera.radius = radius;
               camera.minZ = Math.max(radius * 0.001, 0.0001);
-              camera.lowerRadiusLimit = Math.max(radius * 0.5, 0.05);
-              camera.upperRadiusLimit = radius * 3.2;
 
               // Max pan travel = ~35% of the fit radius so the model stays on screen
               panMaxDistanceRef.current = Math.max(radius * 0.35, 0.1);
@@ -2196,17 +2179,22 @@ export const BabylonViewer = memo(
                 eng?.getRenderWidth() ?? 1,
                 eng?.getRenderHeight() ?? 1,
               );
-              // Extra breathing room for tall/narrow models
               const modelMaxHoriz = Math.max(cb.size.x, cb.size.z, 0.001);
               const heightToWidthRatio = cb.size.y / modelMaxHoriz;
-              if (heightToWidthRatio > 2) {
-                framePadding += Math.min((heightToWidthRatio - 2) * 0.12, 0.35);
+              if (heightToWidthRatio > 1.5) {
+                framePadding += Math.min(
+                  (heightToWidthRatio - 1.5) * 0.25,
+                  0.6,
+                );
               }
               const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * aspect);
               const dForH = (cb.size.y * 0.5) / Math.tan(fovY * 0.5);
               const dForW = (cb.size.x * 0.5) / Math.tan(fovX * 0.5);
-              camera.radius =
+              const radius =
                 Math.max(dForH, dForW, cb.size.z * 0.5) * framePadding;
+              camera.lowerRadiusLimit = Math.max(radius * 0.3, 0.01);
+              camera.upperRadiusLimit = radius * 4;
+              camera.radius = radius;
             }
             break;
         }
