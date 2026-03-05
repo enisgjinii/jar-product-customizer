@@ -1013,13 +1013,14 @@ export const TextureEditor = forwardRef<
         const node = layerNodesRef.current.get(selectedLayerId);
         if (node) {
           tr.nodes([node]);
+          tr.forceUpdate();
           tr.getLayer()?.batchDraw();
           return;
         }
       }
       tr.nodes([]);
       tr.getLayer()?.batchDraw();
-    }, [selectedLayerId, layers, interactive]);
+    }, [selectedLayerId, layers, interactive, imageLoadCounter]);
 
     const shouldEmitInteractionUpdate = useCallback(
       (key: string, updates: Partial<DesignLayer>) => {
@@ -2364,7 +2365,7 @@ export const TextureEditor = forwardRef<
                   "bottom-left",
                   "bottom-right",
                 ]}
-                anchorSize={12}
+                anchorSize={isSelectedImageLayer ? 14 : 12}
                 anchorCornerRadius={0}
                 anchorStroke="#2196F3"
                 anchorFill="#2196F3"
@@ -2372,9 +2373,9 @@ export const TextureEditor = forwardRef<
                 borderStroke="#2196F3"
                 borderStrokeWidth={2}
                 borderDash={[8, 5]}
-                rotateAnchorOffset={40}
+                rotateAnchorOffset={isSelectedImageLayer ? 54 : 40}
                 rotateAnchorCursor="grab"
-                padding={10}
+                padding={isSelectedImageLayer ? 24 : 10}
                 flipEnabled={false}
                 ignoreStroke={true}
                 shouldOverdrawWholeArea={false}

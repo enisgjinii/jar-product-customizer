@@ -1046,7 +1046,7 @@ export default function ProductCustomizer() {
   const mainWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
   const capWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
-  const AUTO_IMAGE_INITIAL_FIT_RATIO = 0.78;
+  const AUTO_IMAGE_INITIAL_FIT_RATIO = 0.68;
   const FIT_TO_LABEL_FILL_RATIO = 1.02;
 
   const textureEditorRef = useRef<any>(null);
@@ -1124,6 +1124,8 @@ export default function ProductCustomizer() {
         y: placement.y,
         rotation: 0,
         scale,
+        scaleX: scale,
+        scaleY: scale,
         imageAspect: aspect,
         visible: true,
       };
@@ -1814,6 +1816,11 @@ export default function ProductCustomizer() {
     const bg = createSolidCapDataUrl("#ff0000");
     if (!bg) return;
 
+    const backgroundScale = Math.max(
+      1,
+      Math.min(3, Math.max(placement.width, placement.height) / 512),
+    );
+
     const backgroundLayer: DesignLayer = {
       id: crypto.randomUUID(),
       type: "image",
@@ -1821,10 +1828,9 @@ export default function ProductCustomizer() {
       x: placement.x,
       y: placement.y,
       rotation: 0,
-      scale: Math.max(
-        1,
-        Math.min(3, Math.max(placement.width, placement.height) / 512),
-      ),
+      scale: backgroundScale,
+      scaleX: backgroundScale,
+      scaleY: backgroundScale,
       imageAspect: 1,
       visible: true,
       locked: true,
@@ -2063,19 +2069,53 @@ export default function ProductCustomizer() {
 
   const getLayerSize = useCallback(
     (layer: DesignLayer) => {
+      const scaleX = Math.abs(layer.scaleX ?? layer.scale ?? 1);
+      const scaleY = Math.abs(layer.scaleY ?? layer.scale ?? 1);
+
       if (layer.type === "image") {
         const aspect = layer.imageAspect ?? 1;
-        const base = IMAGE_BASE_SIZE * layer.scale;
-        const width = aspect >= 1 ? base : base * aspect;
-        const height = aspect >= 1 ? base / aspect : base;
+        const width =
+          aspect >= 1
+            ? IMAGE_BASE_SIZE * scaleX
+            : IMAGE_BASE_SIZE * aspect * scaleX;
+        const height =
+          aspect >= 1
+            ? (IMAGE_BASE_SIZE / aspect) * scaleY
+            : IMAGE_BASE_SIZE * scaleY;
         return { width, height };
       }
       const width =
-        (layer.fontSize || 48) * (layer.content.length * 0.6) * layer.scale;
-      const height = (layer.fontSize || 48) * layer.scale;
+        (layer.fontSize || 48) * (layer.content.length * 0.6) * scaleX;
+      const height = (layer.fontSize || 48) * scaleY;
       return { width, height };
     },
     [IMAGE_BASE_SIZE],
+  );
+
+  const normalizeLayerUpdates = useCallback(
+    (layer: DesignLayer, updates: Partial<DesignLayer>) => {
+      if (
+        layer.type !== "image" ||
+        typeof updates.scale !== "number" ||
+        !Number.isFinite(updates.scale) ||
+        typeof updates.scaleX === "number" ||
+        typeof updates.scaleY === "number"
+      ) {
+        return updates;
+      }
+
+      const currentScale = Math.max(layer.scale ?? 1, 1e-6);
+      const ratio = updates.scale / currentScale;
+      const currentScaleX = layer.scaleX ?? currentScale;
+      const currentScaleY = layer.scaleY ?? currentScale;
+
+      return {
+        ...updates,
+        scaleX: currentScaleX * ratio,
+        scaleY: currentScaleY * ratio,
+      };
+    },
+    [],
   );
 
   const clampLayerPosition = useCallback(
@@ -2383,6 +2423,8 @@ export default function ProductCustomizer() {
             x: defaultLayerCenter.x,
             y: defaultLayerCenter.y,
             scale,
+            scaleX: scale,
+            scaleY: scale,
             rotation: 0,
             imageAspect: aspect,
             visible: true,
@@ -2456,12 +2498,13 @@ export default function ProductCustomizer() {
         (prev) =>
           prev.map((layer) => {
             if (layer.id !== id) return layer;
-            return clampLayerPosition({ ...layer, ...updates });
+            const normalizedUpdates = normalizeLayerUpdates(layer, updates);
+            return clampLayerPosition({ ...layer, ...normalizedUpdates });
           }),
         { coalesceHistory: true },
       );
     },
-    [applyLayersChange, clampLayerPosition],
+    [applyLayersChange, clampLayerPosition, normalizeLayerUpdates],
   );
 
   const fitLayerToUv = useCallback(
@@ -2515,6 +2558,8 @@ export default function ProductCustomizer() {
             x: centerX,
             y: centerY,
             scale,
+            scaleX: layer.type === "image" ? scale : layer.scaleX,
+            scaleY: layer.type === "image" ? scale : layer.scaleY,
           });
         }),
       );
