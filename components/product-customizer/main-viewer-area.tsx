@@ -97,6 +97,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     setSelectedCapLayerId,
     handleCapLayerUpdate,
     handleCapTextureUpdate,
+    capTextureEditorRef,
     capShowWatermarkOverlay,
     capUvBounds,
     capTargetDims,
@@ -490,7 +491,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
         {/* Hidden Cap TextureEditor — generates cap texture for the 3D model */}
         {hasCap && (
           <TextureEditor
-            ref={undefined}
+            ref={capTextureEditorRef}
             width={512}
             height={512}
             layers={capLayers ?? []}

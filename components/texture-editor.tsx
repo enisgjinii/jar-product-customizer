@@ -564,16 +564,6 @@ export const TextureEditor = forwardRef<
     const renderFor3DTexture = !interactive;
 
     const placeholderSizeText = React.useMemo(() => {
-      // Prefer UV-derived pixel size whenever available so the visible dieline
-      // editor and hidden 3D texture renderer show the same placeholder dims.
-      if (uvBounds) {
-        const uvW = Math.max(0, uvBounds.max[0] - uvBounds.min[0]);
-        const uvH = Math.max(0, uvBounds.max[1] - uvBounds.min[1]);
-        const areaW = Math.round(uvW * width);
-        const areaH = Math.round(uvH * height);
-        if (areaW > 0 && areaH > 0) return `${areaW} x ${areaH} px`;
-      }
-
       const computeFromTargetSize = () => {
         if (!targetSize) return null;
         const padRatio = 0.06;
@@ -601,6 +591,37 @@ export const TextureEditor = forwardRef<
       };
 
       const fromTarget = computeFromTargetSize();
+
+      // Prefer UV-derived pixel size when UV bounds appear trustworthy.
+      // If UV bounds span nearly the full texture (common for some meshes)
+      // or strongly disagree with mesh-derived aspect, use target-derived size.
+      if (uvBounds) {
+        const uvW = Math.max(0, uvBounds.max[0] - uvBounds.min[0]);
+        const uvH = Math.max(0, uvBounds.max[1] - uvBounds.min[1]);
+        const areaW = Math.round(uvW * width);
+        const areaH = Math.round(uvH * height);
+
+        if (areaW > 0 && areaH > 0) {
+          if (fromTarget) {
+            const uvLooksFullTexture = uvW >= 0.96 && uvH >= 0.96;
+            const uvAspect = areaW / Math.max(areaH, 1);
+            const targetAspect = fromTarget.w / Math.max(fromTarget.h, 1);
+            const aspectMismatch =
+              Math.abs(
+                Math.log(
+                  Math.max(uvAspect, 1e-5) / Math.max(targetAspect, 1e-5),
+                ),
+              ) > 0.25;
+
+            if (uvLooksFullTexture || aspectMismatch) {
+              return `${fromTarget.w} x ${fromTarget.h} px`;
+            }
+          }
+
+          return `${areaW} x ${areaH} px`;
+        }
+      }
+
       if (fromTarget) return `${fromTarget.w} x ${fromTarget.h} px`;
 
       // Avoid misleading "full texture" placeholder sizes in hidden 3D mode
@@ -648,6 +669,27 @@ export const TextureEditor = forwardRef<
         fontSizeSub: Math.max(10, Math.min(subFromWidth, maxSubByHeight)),
       };
     }, [height, renderFor3DTexture, textLayout, uvBounds, width]);
+
+    const placeholderTextMetrics = React.useMemo(() => {
+      const mainLineHeight = 1.08;
+      const subLineHeight = 1.02;
+      const gap = placeholderSizeText
+        ? Math.max(6, Math.round(placeholderLayout.fontSizeMain * 0.1))
+        : 0;
+      const mainHeight = placeholderLayout.fontSizeMain * mainLineHeight;
+      const subHeight = placeholderSizeText
+        ? placeholderLayout.fontSizeSub * subLineHeight
+        : 0;
+      const blockHeight = mainHeight + subHeight + gap;
+      const blockTop = placeholderLayout.y - blockHeight / 2;
+
+      return {
+        mainLineHeight,
+        subLineHeight,
+        mainY: blockTop,
+        subY: blockTop + mainHeight + gap,
+      };
+    }, [placeholderLayout, placeholderSizeText]);
 
     useEffect(() => {
       if (process.env.NEXT_PUBLIC_DEBUG_UV !== "true") return;
@@ -1152,6 +1194,21 @@ export const TextureEditor = forwardRef<
       [layers, selectedLayerId],
     );
     const isSelectedImageLayer = selectedLayer?.type === "image";
+    const transformerPadding = isSelectedImageLayer
+      ? 24
+      : selectedLayer
+        ? 16
+        : 10;
+    const transformerRotateOffset = isSelectedImageLayer
+      ? 54
+      : selectedLayer
+        ? 46
+        : 40;
+    const transformerAnchorSize = isSelectedImageLayer
+      ? 14
+      : selectedLayer
+        ? 13
+        : 12;
 
     return (
       <div
@@ -2303,15 +2360,14 @@ export const TextureEditor = forwardRef<
                   <KonvaText
                     text="Upload your images"
                     x={placeholderLayout.x}
-                    y={
-                      placeholderLayout.y - placeholderLayout.fontSizeMain * 0.6
-                    }
+                    y={placeholderTextMetrics.mainY}
                     offsetX={placeholderLayout.width / 2}
                     width={placeholderLayout.width}
                     fontFamily="Poppins, sans-serif"
                     fontSize={placeholderLayout.fontSizeMain}
                     fontStyle="bold"
                     align="center"
+                    lineHeight={placeholderTextMetrics.mainLineHeight}
                     fill={placeholderGuideColor}
                     opacity={placeholderMainOpacity}
                     strokeEnabled={false}
@@ -2321,16 +2377,14 @@ export const TextureEditor = forwardRef<
                     <KonvaText
                       text={placeholderSizeText}
                       x={placeholderLayout.x}
-                      y={
-                        placeholderLayout.y +
-                        placeholderLayout.fontSizeMain * 0.6
-                      }
+                      y={placeholderTextMetrics.subY}
                       offsetX={placeholderLayout.width / 2}
                       width={placeholderLayout.width}
                       fontFamily="Poppins, sans-serif"
                       fontSize={placeholderLayout.fontSizeSub}
                       fontStyle="bold"
                       align="center"
+                      lineHeight={placeholderTextMetrics.subLineHeight}
                       fill={placeholderGuideColor}
                       opacity={placeholderSubOpacity}
                       strokeEnabled={false}
@@ -2365,7 +2419,7 @@ export const TextureEditor = forwardRef<
                   "bottom-left",
                   "bottom-right",
                 ]}
-                anchorSize={isSelectedImageLayer ? 14 : 12}
+                anchorSize={transformerAnchorSize}
                 anchorCornerRadius={0}
                 anchorStroke="#2196F3"
                 anchorFill="#2196F3"
@@ -2373,9 +2427,9 @@ export const TextureEditor = forwardRef<
                 borderStroke="#2196F3"
                 borderStrokeWidth={2}
                 borderDash={[8, 5]}
-                rotateAnchorOffset={isSelectedImageLayer ? 54 : 40}
+                rotateAnchorOffset={transformerRotateOffset}
                 rotateAnchorCursor="grab"
-                padding={isSelectedImageLayer ? 24 : 10}
+                padding={transformerPadding}
                 flipEnabled={false}
                 ignoreStroke={true}
                 shouldOverdrawWholeArea={false}

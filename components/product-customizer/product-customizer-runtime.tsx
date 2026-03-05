@@ -206,6 +206,113 @@ function getImagePlacementScale(options: {
   return Math.max(minScale, Math.min(maxScale, rawScale * fitRatio));
 }
 
+function getLayerSizeForSurface(layer: DesignLayer, imageBaseSize: number) {
+  const scaleX = Math.abs(layer.scaleX ?? layer.scale ?? 1);
+  const scaleY = Math.abs(layer.scaleY ?? layer.scale ?? 1);
+
+  if (layer.type === "image") {
+    const aspect = layer.imageAspect ?? 1;
+    return aspect >= 1
+      ? {
+          width: imageBaseSize * scaleX,
+          height: (imageBaseSize / aspect) * scaleY,
+        }
+      : {
+          width: imageBaseSize * aspect * scaleX,
+          height: imageBaseSize * scaleY,
+        };
+  }
+
+  return {
+    width: (layer.fontSize || 48) * (layer.content.length * 0.6) * scaleX,
+    height: (layer.fontSize || 48) * scaleY,
+  };
+}
+
+function normalizeImageLayerScaleUpdate(
+  layer: DesignLayer,
+  updates: Partial<DesignLayer>,
+) {
+  if (
+    layer.type !== "image" ||
+    typeof updates.scale !== "number" ||
+    !Number.isFinite(updates.scale) ||
+    typeof updates.scaleX === "number" ||
+    typeof updates.scaleY === "number"
+  ) {
+    return updates;
+  }
+
+  const currentScale = Math.max(layer.scale ?? 1, 1e-6);
+  const ratio = updates.scale / currentScale;
+  const currentScaleX = layer.scaleX ?? currentScale;
+  const currentScaleY = layer.scaleY ?? currentScale;
+
+  return {
+    ...updates,
+    scaleX: currentScaleX * ratio,
+    scaleY: currentScaleY * ratio,
+  };
+}
+
+function clampLayerPositionWithinSurface(
+  layer: DesignLayer,
+  options: {
+    imageBaseSize: number;
+    textureSize: number;
+    uvBounds?: UvBounds | null;
+  },
+) {
+  const { imageBaseSize, textureSize, uvBounds } = options;
+  const { width: layerWidth, height: layerHeight } = getLayerSizeForSurface(
+    layer,
+    imageBaseSize,
+  );
+
+  const rotationRadians = ((layer.rotation ?? 0) * Math.PI) / 180;
+  const absCos = Math.abs(Math.cos(rotationRadians));
+  const absSin = Math.abs(Math.sin(rotationRadians));
+  const halfWidth = (layerWidth * absCos + layerHeight * absSin) / 2;
+  const halfHeight = (layerWidth * absSin + layerHeight * absCos) / 2;
+
+  const bounds = uvBounds
+    ? {
+        minX: Math.max(0, uvBounds.min[0] * textureSize),
+        maxX: Math.min(textureSize, uvBounds.max[0] * textureSize),
+        minY: Math.max(0, uvBounds.min[1] * textureSize),
+        maxY: Math.min(textureSize, uvBounds.max[1] * textureSize),
+      }
+    : {
+        minX: 0,
+        maxX: textureSize,
+        minY: 0,
+        maxY: textureSize,
+      };
+
+  const minX = Math.min(
+    bounds.minX + halfWidth,
+    (bounds.minX + bounds.maxX) / 2,
+  );
+  const maxX = Math.max(
+    bounds.maxX - halfWidth,
+    (bounds.minX + bounds.maxX) / 2,
+  );
+  const minY = Math.min(
+    bounds.minY + halfHeight,
+    (bounds.minY + bounds.maxY) / 2,
+  );
+  const maxY = Math.max(
+    bounds.maxY - halfHeight,
+    (bounds.minY + bounds.maxY) / 2,
+  );
+
+  return {
+    ...layer,
+    x: Math.min(Math.max(layer.x, minX), maxX),
+    y: Math.min(Math.max(layer.y, minY), maxY),
+  };
+}
+
 export default function ProductCustomizer() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -1046,6 +1153,7 @@ export default function ProductCustomizer() {
   const mainWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
   const capWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
   const IMAGE_BASE_SIZE = TEXTURE_SIZE;
+  const CAP_TEXTURE_SIZE = 512;
   const AUTO_IMAGE_INITIAL_FIT_RATIO = 0.68;
   const FIT_TO_LABEL_FILL_RATIO = 1.02;
 
@@ -1058,33 +1166,56 @@ export default function ProductCustomizer() {
   // Layer Management for Cap
   const getCapPlacement = useCallback(() => {
     if (capUvBounds) {
-      const width = (capUvBounds.max[0] - capUvBounds.min[0]) * 512;
-      const height = (capUvBounds.max[1] - capUvBounds.min[1]) * 512;
-      const minSize = 256;
+      const width =
+        (capUvBounds.max[0] - capUvBounds.min[0]) * CAP_TEXTURE_SIZE;
+      const height =
+        (capUvBounds.max[1] - capUvBounds.min[1]) * CAP_TEXTURE_SIZE;
+      const minSize = CAP_TEXTURE_SIZE * 0.44;
       return {
-        x: capUvBounds.center[0] * 512,
-        y: (1 - capUvBounds.center[1]) * 512,
+        x: capUvBounds.center[0] * CAP_TEXTURE_SIZE,
+        y: (1 - capUvBounds.center[1]) * CAP_TEXTURE_SIZE,
         width: Math.max(minSize, width),
         height: Math.max(minSize, height),
       };
     }
-    return { x: 256, y: 256, width: 512, height: 512 };
-  }, [capUvBounds]);
+    return {
+      x: CAP_TEXTURE_SIZE / 2,
+      y: CAP_TEXTURE_SIZE / 2,
+      width: CAP_TEXTURE_SIZE,
+      height: CAP_TEXTURE_SIZE,
+    };
+  }, [CAP_TEXTURE_SIZE, capUvBounds]);
+
+  const clampCapLayerPosition = useCallback(
+    (layer: DesignLayer) =>
+      clampLayerPositionWithinSurface(layer, {
+        imageBaseSize: CAP_TEXTURE_SIZE,
+        textureSize: CAP_TEXTURE_SIZE,
+        uvBounds: capUvBounds,
+      }),
+    [CAP_TEXTURE_SIZE, capUvBounds],
+  );
+
+  const normalizeCapLayerUpdates = useCallback(
+    (layer: DesignLayer, updates: Partial<DesignLayer>) =>
+      normalizeImageLayerScaleUpdate(layer, updates),
+    [],
+  );
 
   const addCapTextLayer = useCallback(() => {
     const placement = getCapPlacement();
 
     // Auto-size font based on available cap space
-    const defaultText = "CAP TEXT";
+    const defaultText = "Your Text";
     const charWidth = 0.6;
-    const targetWidth = placement.width * 0.6;
+    const targetWidth = placement.width * 0.52;
     const autoFontSize = Math.min(
       Math.round(targetWidth / (defaultText.length * charWidth)),
-      Math.round(placement.height * 0.5),
-      150,
+      Math.round(placement.height * 0.32),
+      120,
     );
 
-    const newLayer: DesignLayer = {
+    const newLayer: DesignLayer = clampCapLayerPosition({
       id: crypto.randomUUID(),
       type: "text",
       content: defaultText,
@@ -1094,13 +1225,13 @@ export default function ProductCustomizer() {
       scale: 1,
       color: capAutoTextColor,
       fontSize: Math.max(30, autoFontSize),
-      fontFamily: "Inter, sans-serif",
+      fontFamily: "Poppins, sans-serif",
       visible: true,
-    };
+    });
     setCapShowWatermarkOverlay(false);
     setCapLayers((prev) => [...prev, newLayer]);
     setSelectedCapLayerId(newLayer.id);
-  }, [getCapPlacement, capAutoTextColor]);
+  }, [capAutoTextColor, clampCapLayerPosition, getCapPlacement]);
 
   const addCapImageLayer = useCallback(
     async (source: string) => {
@@ -1111,12 +1242,12 @@ export default function ProductCustomizer() {
         aspect,
         areaWidth: placement.width,
         areaHeight: placement.height,
-        baseSize: 512,
+        baseSize: CAP_TEXTURE_SIZE,
         mode: "contain",
         fitRatio: AUTO_IMAGE_INITIAL_FIT_RATIO,
         maxScale: 2.5,
       });
-      const newLayer: DesignLayer = {
+      const newLayer: DesignLayer = clampCapLayerPosition({
         id: crypto.randomUUID(),
         type: "image",
         content: source,
@@ -1128,109 +1259,20 @@ export default function ProductCustomizer() {
         scaleY: scale,
         imageAspect: aspect,
         visible: true,
-      };
+      });
       setCapShowWatermarkOverlay(false);
       setCapLayers((prev) => [...prev, newLayer]);
       setSelectedCapLayerId(newLayer.id);
     },
     [
       AUTO_IMAGE_INITIAL_FIT_RATIO,
+      CAP_TEXTURE_SIZE,
+      clampCapLayerPosition,
       getCapPlacement,
       loadImageFromSource,
       setCapLayers,
     ],
   );
-
-  const createSolidCapDataUrl = useCallback((color: string) => {
-    const size = 512;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, size, size);
-    return canvas.toDataURL("image/png");
-  }, []);
-
-  const createDefaultCapCanvas = useCallback(
-    (options: { background: string; text: string; textColor: string }) => {
-      const size = 512;
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-
-      ctx.fillStyle = options.background;
-      ctx.fillRect(0, 0, size, size);
-
-      ctx.fillStyle = options.textColor;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "bold 140px Inter, sans-serif";
-      ctx.fillText(options.text, size / 2, size / 2);
-
-      return canvas;
-    },
-    [],
-  );
-
-  const renderCapLayersToCanvas = useCallback(async (layers: DesignLayer[]) => {
-    const size = 512;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-
-    ctx.clearRect(0, 0, size, size);
-
-    const loadImage = (src: string) =>
-      new Promise<HTMLImageElement | null>((resolve) => {
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
-        img.src = src;
-      });
-
-    for (const layer of layers) {
-      if (layer.visible === false) continue;
-      const x = layer.x ?? size / 2;
-      const y = layer.y ?? size / 2;
-      const rotation = ((layer.rotation ?? 0) * Math.PI) / 180;
-      const scale = layer.scale ?? 1;
-
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rotation);
-      ctx.scale(scale, scale);
-
-      if (layer.type === "image") {
-        const aspect = layer.imageAspect ?? 1;
-        const baseW = aspect >= 1 ? size : size * aspect;
-        const baseH = aspect >= 1 ? size / aspect : size;
-        const img = await loadImage(layer.content);
-        if (img) {
-          ctx.drawImage(img, -baseW / 2, -baseH / 2, baseW, baseH);
-        }
-      } else {
-        const fontSize = layer.fontSize ?? 100;
-        ctx.fillStyle = layer.color ?? "#000000";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.font = `bold ${fontSize}px ${
-          layer.fontFamily ?? "Inter, sans-serif"
-        }`;
-        ctx.fillText(layer.content ?? "", 0, 0);
-      }
-
-      ctx.restore();
-    }
-
-    return canvas;
-  }, []);
 
   const handleCapImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -1325,16 +1367,48 @@ export default function ProductCustomizer() {
     [allModelsWithCategory, modelUrl],
   );
 
-  const updateCapLayer = (id: string, updates: Partial<DesignLayer>) => {
-    setCapLayers((prev) =>
-      prev.map((layer) => (layer.id === id ? { ...layer, ...updates } : layer)),
-    );
-  };
+  const updateCapLayer = useCallback(
+    (id: string, updates: Partial<DesignLayer>) => {
+      setCapLayers((prev) =>
+        prev.map((layer) => {
+          if (layer.id !== id) return layer;
+          const normalizedUpdates = normalizeCapLayerUpdates(layer, updates);
+          return clampCapLayerPosition({ ...layer, ...normalizedUpdates });
+        }),
+      );
+    },
+    [clampCapLayerPosition, normalizeCapLayerUpdates],
+  );
 
-  const removeCapLayer = (id: string) => {
-    setCapLayers((prev) => prev.filter((l) => l.id !== id));
-    if (selectedCapLayerId === id) setSelectedCapLayerId(null);
-  };
+  const removeCapLayer = useCallback(
+    (id: string) => {
+      setCapLayers((prev) => prev.filter((l) => l.id !== id));
+      if (selectedCapLayerId === id) setSelectedCapLayerId(null);
+    },
+    [selectedCapLayerId],
+  );
+
+  const duplicateCapLayer = useCallback(
+    (id: string) => {
+      let duplicatedId: string | null = null;
+      setCapLayers((prev) => {
+        const source = prev.find((layer) => layer.id === id);
+        if (!source) return prev;
+        duplicatedId = crypto.randomUUID();
+        const duplicate = clampCapLayerPosition({
+          ...source,
+          id: duplicatedId,
+          x: (source.x ?? CAP_TEXTURE_SIZE / 2) + 20,
+          y: (source.y ?? CAP_TEXTURE_SIZE / 2) + 20,
+        });
+        return [...prev, duplicate];
+      });
+      if (duplicatedId) {
+        setSelectedCapLayerId(duplicatedId);
+      }
+    },
+    [CAP_TEXTURE_SIZE, clampCapLayerPosition],
+  );
 
   const updateCustomization = (
     updater: CustomizationUpdater,
@@ -1809,75 +1883,6 @@ export default function ProductCustomizer() {
   }, [capLayers.length]);
 
   useEffect(() => {
-    if (!hasCap) return;
-    if (capLayers.length > 0) return;
-
-    const placement = getCapPlacement();
-    const bg = createSolidCapDataUrl("#ff0000");
-    if (!bg) return;
-
-    const backgroundScale = Math.max(
-      1,
-      Math.min(3, Math.max(placement.width, placement.height) / 512),
-    );
-
-    const backgroundLayer: DesignLayer = {
-      id: crypto.randomUUID(),
-      type: "image",
-      content: bg,
-      x: placement.x,
-      y: placement.y,
-      rotation: 0,
-      scale: backgroundScale,
-      scaleX: backgroundScale,
-      scaleY: backgroundScale,
-      imageAspect: 1,
-      visible: true,
-      locked: true,
-      name: "Cap Background",
-    };
-
-    const textScale = Math.max(
-      0.8,
-      Math.min(1.5, Math.min(placement.width, placement.height) / 320),
-    );
-    const textLayer: DesignLayer = {
-      id: crypto.randomUUID(),
-      type: "text",
-      content: "TEST",
-      x: placement.x,
-      y: placement.y,
-      rotation: 0,
-      scale: textScale,
-      color: capAutoTextColor,
-      fontSize: 100,
-      fontFamily: "Inter, sans-serif",
-      visible: true,
-      name: "Cap Text",
-    };
-
-    const fallbackCanvas = createDefaultCapCanvas({
-      background: "#ff0000",
-      text: "TEST",
-      textColor: capAutoTextColor,
-    });
-
-    setCapShowWatermarkOverlay(false);
-    setCapLayers([backgroundLayer, textLayer]);
-    setSelectedCapLayerId(textLayer.id);
-    if (fallbackCanvas) {
-      setCapTextureCanvas(fallbackCanvas);
-    }
-  }, [
-    hasCap,
-    capLayers.length,
-    createSolidCapDataUrl,
-    createDefaultCapCanvas,
-    capAutoTextColor,
-    getCapPlacement,
-  ]);
-
-  useEffect(() => {
     if (selectedCapLayerId || capLayers.length === 0) return;
     const preferred =
       capLayers.find((layer) => layer.type === "text") ?? capLayers[0];
@@ -1885,29 +1890,6 @@ export default function ProductCustomizer() {
       setSelectedCapLayerId(preferred.id);
     }
   }, [capLayers, selectedCapLayerId]);
-
-  // Ensure cap canvas stays synced to latest render to avoid missing textures
-  useEffect(() => {
-    if (!hasCap) return;
-    let cancelled = false;
-
-    const render = async () => {
-      const canvas = await renderCapLayersToCanvas(capLayers);
-      if (cancelled || !canvas) return;
-      console.log("[CAP] Rendering cap layers to canvas", {
-        w: canvas.width,
-        h: canvas.height,
-        layers: capLayers.length,
-      });
-      setCapTextureCanvas(canvas);
-    };
-
-    render();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [hasCap, capLayers, renderCapLayersToCanvas]);
 
   // Ensure the cap gets a placeholder watermark texture when detected
   useEffect(() => {
@@ -2067,107 +2049,21 @@ export default function ProductCustomizer() {
     };
   }, []);
 
-  const getLayerSize = useCallback(
-    (layer: DesignLayer) => {
-      const scaleX = Math.abs(layer.scaleX ?? layer.scale ?? 1);
-      const scaleY = Math.abs(layer.scaleY ?? layer.scale ?? 1);
-
-      if (layer.type === "image") {
-        const aspect = layer.imageAspect ?? 1;
-        const width =
-          aspect >= 1
-            ? IMAGE_BASE_SIZE * scaleX
-            : IMAGE_BASE_SIZE * aspect * scaleX;
-        const height =
-          aspect >= 1
-            ? (IMAGE_BASE_SIZE / aspect) * scaleY
-            : IMAGE_BASE_SIZE * scaleY;
-        return { width, height };
-      }
-      const width =
-        (layer.fontSize || 48) * (layer.content.length * 0.6) * scaleX;
-      const height = (layer.fontSize || 48) * scaleY;
-      return { width, height };
-    },
-    [IMAGE_BASE_SIZE],
-  );
-
   const normalizeLayerUpdates = useCallback(
     (layer: DesignLayer, updates: Partial<DesignLayer>) => {
-      if (
-        layer.type !== "image" ||
-        typeof updates.scale !== "number" ||
-        !Number.isFinite(updates.scale) ||
-        typeof updates.scaleX === "number" ||
-        typeof updates.scaleY === "number"
-      ) {
-        return updates;
-      }
-
-      const currentScale = Math.max(layer.scale ?? 1, 1e-6);
-      const ratio = updates.scale / currentScale;
-      const currentScaleX = layer.scaleX ?? currentScale;
-      const currentScaleY = layer.scaleY ?? currentScale;
-
-      return {
-        ...updates,
-        scaleX: currentScaleX * ratio,
-        scaleY: currentScaleY * ratio,
-      };
+      return normalizeImageLayerScaleUpdate(layer, updates);
     },
     [],
   );
 
   const clampLayerPosition = useCallback(
-    (layer: DesignLayer) => {
-      const { width: lw, height: lh } = getLayerSize(layer);
-
-      // Compute the axis-aligned bounding-box half-extents after rotation
-      // so the entire rotated layer stays within the allowed area.
-      const rotRad = ((layer.rotation ?? 0) * Math.PI) / 180;
-      const absCos = Math.abs(Math.cos(rotRad));
-      const absSin = Math.abs(Math.sin(rotRad));
-      const halfW = (lw * absCos + lh * absSin) / 2;
-      const halfH = (lw * absSin + lh * absCos) / 2;
-
-      const bounds = uvBounds
-        ? {
-            minX: Math.max(0, uvBounds.min[0] * TEXTURE_SIZE),
-            maxX: Math.min(TEXTURE_SIZE, uvBounds.max[0] * TEXTURE_SIZE),
-            minY: Math.max(0, uvBounds.min[1] * TEXTURE_SIZE),
-            maxY: Math.min(TEXTURE_SIZE, uvBounds.max[1] * TEXTURE_SIZE),
-          }
-        : {
-            minX: 0,
-            maxX: TEXTURE_SIZE,
-            minY: 0,
-            maxY: TEXTURE_SIZE,
-          };
-
-      const minX = Math.min(
-        bounds.minX + halfW,
-        (bounds.minX + bounds.maxX) / 2,
-      );
-      const maxX = Math.max(
-        bounds.maxX - halfW,
-        (bounds.minX + bounds.maxX) / 2,
-      );
-      const minY = Math.min(
-        bounds.minY + halfH,
-        (bounds.minY + bounds.maxY) / 2,
-      );
-      const maxY = Math.max(
-        bounds.maxY - halfH,
-        (bounds.minY + bounds.maxY) / 2,
-      );
-
-      return {
-        ...layer,
-        x: Math.min(Math.max(layer.x, minX), maxX),
-        y: Math.min(Math.max(layer.y, minY), maxY),
-      };
-    },
-    [getLayerSize, uvBounds, TEXTURE_SIZE],
+    (layer: DesignLayer) =>
+      clampLayerPositionWithinSurface(layer, {
+        imageBaseSize: IMAGE_BASE_SIZE,
+        textureSize: TEXTURE_SIZE,
+        uvBounds,
+      }),
+    [IMAGE_BASE_SIZE, TEXTURE_SIZE, uvBounds],
   );
 
   // Memoized callback to prevent infinite useEffect loop
@@ -2249,6 +2145,11 @@ export default function ProductCustomizer() {
       { trackHistory: false },
     );
   }, [uvBounds, clampLayerPosition, applyLayersChange]);
+
+  useEffect(() => {
+    if (!capUvBounds) return;
+    setCapLayers((prev) => prev.map((layer) => clampCapLayerPosition(layer)));
+  }, [capUvBounds, clampCapLayerPosition]);
 
   // Handlers for Layers
   const addTextLayer = useCallback(() => {
@@ -2749,14 +2650,9 @@ export default function ProductCustomizer() {
 
   const handleCapLayerUpdate = useCallback(
     (id: string, updates: Partial<DesignLayer>) => {
-      setCapLayers((prev) =>
-        prev.map((layer) => {
-          if (layer.id !== id) return layer;
-          return { ...layer, ...updates };
-        }),
-      );
+      updateCapLayer(id, updates);
     },
-    [],
+    [updateCapLayer],
   );
 
   const handleCapTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
@@ -3419,8 +3315,6 @@ export default function ProductCustomizer() {
   );
 
   // ── Cap upload-editor derived data ──
-  const CAP_TEXTURE_SIZE = 512;
-
   const capUploadEditorLayers = useMemo(
     () => capLayers.map((layer) => ({ ...layer })),
     [capLayers],
@@ -4800,14 +4694,7 @@ export default function ProductCustomizer() {
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  const dupe = {
-                                    ...layer,
-                                    id: crypto.randomUUID(),
-                                    x: layer.x + 20,
-                                    y: layer.y + 20,
-                                  };
-                                  setCapLayers((prev) => [...prev, dupe]);
-                                  setSelectedCapLayerId(dupe.id);
+                                  duplicateCapLayer(layer.id);
                                 }}
                                 className="p-1 text-gray-400 hover:text-blue-500"
                                 title="Duplicate"
@@ -6064,32 +5951,14 @@ export default function ProductCustomizer() {
                               selectedLayerId={selectedCapLayerId}
                               onLayerSelect={setSelectedCapLayerId}
                               onLayerUpdate={handleCapUploadEditorLayerUpdate}
-                              onLayerDelete={(id) =>
-                                setCapLayers((prev) =>
-                                  prev.filter((l) => l.id !== id),
-                                )
-                              }
-                              onLayerDuplicate={(id) => {
-                                setCapLayers((prev) => {
-                                  const src = prev.find((l) => l.id === id);
-                                  if (!src) return prev;
-                                  return [
-                                    ...prev,
-                                    {
-                                      ...src,
-                                      id: `cap-${Date.now()}`,
-                                      x: (src.x ?? 0) + 20,
-                                      y: (src.y ?? 0) + 20,
-                                    },
-                                  ];
-                                });
-                              }}
+                              onLayerDelete={removeCapLayer}
+                              onLayerDuplicate={duplicateCapLayer}
                               onTextureUpdate={handleCapTextureUpdate}
                               uvBounds={capUvBounds ?? undefined}
                               targetSize={capDielineEditorTargetSize}
-                              showWatermarkOverlay
-                              placeholderTextColor={mainAutoTextColor}
-                              watermarkUrl={mainWatermarkLogo}
+                              showWatermarkOverlay={capShowWatermarkOverlay}
+                              placeholderTextColor={capAutoTextColor}
+                              watermarkUrl={capWatermarkLogo}
                               watermarkOpacity={0.14}
                               stickerMaterial={
                                 customization.labelFinish.stickerMaterial
@@ -6292,6 +6161,7 @@ export default function ProductCustomizer() {
             setSelectedCapLayerId={setSelectedCapLayerId}
             handleCapLayerUpdate={handleCapLayerUpdate}
             handleCapTextureUpdate={handleCapTextureUpdate}
+            capTextureEditorRef={capTextureEditorRef}
             capShowWatermarkOverlay={capShowWatermarkOverlay}
             capUvBounds={capUvBounds}
             capTargetDims={capTargetDims}
