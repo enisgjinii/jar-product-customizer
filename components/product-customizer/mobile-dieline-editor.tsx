@@ -39,7 +39,6 @@ import { BabylonViewer } from "@/components/three/babylon-viewer";
 /*  Types                                                                  */
 /* ──────────────────────────────────────────────────────────────────────── */
 
-const EMPTY_DESIGN_LAYERS: DesignLayer[] = [];
 const NOOP = () => {};
 
 export interface MobileDielineEditorProps {
@@ -303,7 +302,6 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
       {/* ─── 2. Canvas Area ─── */}
       <div
         ref={dielineCanvasContainerRef}
-        onWheel={handleDielineCanvasWheel}
         className="relative min-h-0 flex-1 overflow-hidden"
         style={{
           background: "#f0f3f8",
@@ -314,7 +312,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
       >
         {/* 3D PiP Preview */}
         {showDielinePreview3D && (
-          <div className="absolute top-3 right-3 z-50 w-[90px] overflow-hidden rounded-2xl border border-white/80 bg-white shadow-[0_4px_20px_rgba(15,23,42,0.12)] ring-1 ring-black/5">
+          <div className="absolute top-3 right-3 z-50 w-[90px] overflow-hidden rounded-2xl border border-white/80 bg-white shadow-[var(--surface-shadow-md)] ring-1 ring-black/5">
             <div className="relative aspect-[4/5] w-full">
               <BabylonViewer
                 className="absolute inset-0"
@@ -333,7 +331,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
                 onMeshesReady={NOOP}
                 currentCategory={currentCategory}
                 autoRotate={dielinePreviewAutoRotate}
-                layers={EMPTY_DESIGN_LAYERS}
+                layers={uploadEditorLayers}
                 selectedLayerId={null}
                 onLayerUpdate={NOOP}
                 onLayerDelete={NOOP}
@@ -368,7 +366,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
 
         {/* Canvas wrapper */}
         <div className="absolute inset-0 flex items-center justify-center p-3">
-          <div className="h-full w-full overflow-hidden rounded-2xl border border-white/70 bg-white shadow-[0_1px_8px_rgba(15,23,42,0.04)]">
+          <div className="h-full w-full overflow-hidden rounded-2xl border border-white/70 bg-white shadow-[var(--surface-shadow-sm)]">
             <div
               ref={dielineCanvasScrollRef}
               className={`no-scrollbar h-full w-full overflow-x-auto overflow-y-hidden ${
@@ -444,7 +442,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
               {selectedEditorLayerIsText && (
                 <div className="flex flex-col gap-2">
                   {/* Font row */}
-                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-[0_4px_20px_rgba(15,23,42,0.08)] backdrop-blur-md">
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-[var(--surface-shadow-md)] backdrop-blur-md">
                     <span className="shrink-0 px-1 text-[10px] font-bold tracking-widest text-slate-400 uppercase">
                       Font
                     </span>
@@ -470,7 +468,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
                   </div>
 
                   {/* Formatting row */}
-                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-[0_4px_20px_rgba(15,23,42,0.08)] backdrop-blur-md">
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-[var(--surface-shadow-md)] backdrop-blur-md">
                     <span className="shrink-0 px-1 text-[10px] font-bold tracking-widest text-slate-400 uppercase">
                       Color
                     </span>
@@ -557,7 +555,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
               )}
 
               {/* Quick layer actions row */}
-              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-[0_4px_20px_rgba(15,23,42,0.08)] backdrop-blur-md">
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-[var(--surface-shadow-md)] backdrop-blur-md">
                 {quickLayerActions
                   .filter((a) =>
                     [
@@ -610,7 +608,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
 
         {/* ─── 3. Floating Mini Toolbar (overlaid at bottom of canvas) ─── */}
         <div className="absolute inset-x-0 bottom-3 z-40 flex justify-center px-5">
-          <div className="flex items-center gap-0.5 rounded-full border border-slate-200/60 bg-white/95 px-1.5 py-1 shadow-[0_2px_16px_rgba(15,23,42,0.10)] backdrop-blur-md">
+          <div className="flex items-center gap-0.5 rounded-full border border-slate-200/60 bg-white/95 px-1.5 py-1 shadow-[var(--surface-shadow-md)] backdrop-blur-md">
             {/* Select tool */}
             <button
               type="button"
@@ -762,7 +760,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
               style={{ maxHeight: "55svh" }}
             >
               {/* Drag handle + header */}
-              <div className="rounded-t-3xl bg-white pt-2.5 shadow-[0_-8px_32px_rgba(15,23,42,0.08)]">
+              <div className="rounded-t-3xl bg-white pt-2.5 shadow-[var(--surface-shadow-up)]">
                 {/* Handle */}
                 <div className="flex justify-center pb-2">
                   <div className="h-1 w-10 rounded-full bg-slate-200" />

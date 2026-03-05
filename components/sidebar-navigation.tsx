@@ -45,7 +45,7 @@ export function SidebarNavigation({
       transition={{ type: "spring", stiffness: 400, damping: 30, delay: 0.08 }}
       className="fixed top-20 left-4 z-40 hidden md:flex"
     >
-      <aside className="flex w-[88px] flex-col items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/95 p-3 shadow-[0_8px_18px_rgba(15,23,42,0.12)] backdrop-blur-sm">
+      <aside className="flex w-[88px] flex-col items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/95 p-3 shadow-[var(--surface-shadow-md)] backdrop-blur-sm">
         {/* Logo */}
         <div className="mb-1 flex h-10 w-10 items-center justify-center rounded-xl bg-slate-950 text-white">
           <Image

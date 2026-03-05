@@ -38,6 +38,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  --surface-shadow-xs: none;
+  --surface-shadow-sm: none;
+  --surface-shadow-md: none;
+  --surface-shadow-lg: none;
+  --surface-shadow-up: none;
 }
 
 .dark {
@@ -116,6 +121,13 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --shadow-xs: var(--surface-shadow-xs);
+  --shadow-sm: var(--surface-shadow-sm);
+  --shadow: var(--surface-shadow-sm);
+  --shadow-md: var(--surface-shadow-md);
+  --shadow-lg: var(--surface-shadow-md);
+  --shadow-xl: var(--surface-shadow-lg);
+  --shadow-2xl: none;
 }
 
 @layer base {
@@ -125,6 +137,14 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* Global no-shadow mode across the entire app UI */
+*,
+*::before,
+*::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
 }
 
 /* Custom styling for range input sliders */
@@ -142,7 +162,7 @@ input[type="range"]::-webkit-slider-thumb {
   background: var(--primary);
   cursor: pointer;
   border: 2px solid var(--background);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  box-shadow: none;
 }
 
 input[type="range"]::-moz-range-thumb {
@@ -152,7 +172,7 @@ input[type="range"]::-moz-range-thumb {
   background: var(--primary);
   cursor: pointer;
   border: 2px solid var(--background);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  box-shadow: none;
 }
 
 input[type="range"]::-webkit-slider-track {

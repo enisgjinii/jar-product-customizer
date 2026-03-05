@@ -34,7 +34,7 @@ export function ShopifyFloatingCartButton({
         disabled={isAddingToCart}
         whileHover={{ scale: 1.07, y: -2 }}
         whileTap={{ scale: 0.93 }}
-        className="group relative flex items-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-gray-900 via-black to-gray-900 px-5 py-3 text-sm font-bold text-white shadow-2xl shadow-black/40 transition-shadow hover:shadow-black/50 disabled:opacity-60 md:px-6 md:py-3.5 md:text-base"
+        className="group relative flex items-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-gray-900 via-black to-gray-900 px-5 py-3 text-sm font-bold text-white shadow-[var(--surface-shadow-lg)] ring-1 ring-white/10 transition-[transform,filter] hover:brightness-105 disabled:opacity-60 md:px-6 md:py-3.5 md:text-base"
       >
         <div className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition-transform duration-1000 group-hover:translate-x-full" />
 

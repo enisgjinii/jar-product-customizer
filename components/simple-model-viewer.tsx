@@ -1768,7 +1768,7 @@ export default function SimpleModelViewer() {
 
           {/* ── Main panel (bottom sheet on mobile, side panel on desktop) ── */}
           <Card
-            className={`border-border/40 bg-card/95 pointer-events-auto absolute z-20 overflow-auto shadow-xl backdrop-blur-md transition-all duration-300 ease-out max-md:inset-x-0 max-md:bottom-[calc(env(safe-area-inset-bottom,0px)_+_64px)] max-md:z-[25] max-md:mx-2 max-md:max-h-[50svh] max-md:rounded-2xl max-md:p-2.5 md:top-3 md:left-[76px] md:max-h-[calc(100svh-24px)] md:w-[min(84vw,280px)] md:rounded-xl md:p-2.5 ${!mobilePanelOpen ? "max-md:pointer-events-none max-md:translate-y-[calc(100%+100px)] max-md:opacity-0" : "max-md:translate-y-0 max-md:opacity-100"}`}
+            className={`border-border/40 bg-card/95 pointer-events-auto absolute z-20 overflow-auto shadow-[var(--surface-shadow-lg)] backdrop-blur-md transition-all duration-300 ease-out max-md:inset-x-0 max-md:bottom-[calc(env(safe-area-inset-bottom,0px)_+_64px)] max-md:z-[25] max-md:mx-2 max-md:max-h-[50svh] max-md:rounded-2xl max-md:p-2.5 md:top-3 md:left-[76px] md:max-h-[calc(100svh-24px)] md:w-[min(84vw,280px)] md:rounded-xl md:p-2.5 ${!mobilePanelOpen ? "max-md:pointer-events-none max-md:translate-y-[calc(100%+100px)] max-md:opacity-0" : "max-md:translate-y-0 max-md:opacity-100"}`}
           >
             <CardContent className="p-0">
               {/* Grab handle for mobile bottom sheet */}
@@ -3028,7 +3028,7 @@ export default function SimpleModelViewer() {
 
           {/* ── Mobile bottom nav (floating rounded pill) ── */}
           <div className="pointer-events-auto absolute right-0 bottom-0 left-0 z-30 px-2 pb-[max(6px,env(safe-area-inset-bottom,0px))] md:hidden">
-            <Card className="border-border/30 bg-card/92 overflow-hidden rounded-2xl shadow-2xl backdrop-blur-xl">
+            <Card className="border-border/30 bg-card/92 overflow-hidden rounded-2xl shadow-[var(--surface-shadow-lg)] backdrop-blur-xl">
               <div className="flex items-stretch">
                 {sectionItems.map((item) => {
                   const Icon = item.icon;

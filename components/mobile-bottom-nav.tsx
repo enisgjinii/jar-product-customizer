@@ -154,7 +154,7 @@ export function MobileBottomNav({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 8 }}
                 transition={prefersReducedMotion ? { duration: 0 } : undefined}
-                className="absolute inset-x-1 bottom-full mb-1 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg"
+                className="absolute inset-x-1 bottom-full mb-1 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-[var(--surface-shadow-md)]"
               >
                 <div className="grid grid-cols-3 gap-1.5">
                   {secondaryNavItems.map((item) => {

@@ -129,11 +129,7 @@ import {
   normalizeModelUrl,
 } from "@/lib/constants";
 import { getCurrencyData } from "@/lib/currency";
-import {
-  isCapMeshName,
-  uvBoundsEqual,
-  vectorsEqual,
-} from "@/lib/customizer-utils";
+import { uvBoundsEqual, vectorsEqual } from "@/lib/customizer-utils";
 import { applyDielineOverlay } from "@/lib/dieline";
 import {
   LABEL_FINISH_OPTIONS,
@@ -154,8 +150,61 @@ const MAX_LAYER_IMAGE_DIMENSION = 2048;
 const MAX_CAP_IMAGE_DIMENSION = 1024;
 const MAX_SAVED_AI_IMAGES = 12;
 const MAX_SAVED_AI_IMAGE_DATA_URL_LENGTH = 1_800_000;
-const EMPTY_DESIGN_LAYERS: DesignLayer[] = [];
 const NOOP = () => {};
+const TOP_SURFACE_UNAVAILABLE_MESSAGE =
+  "Top print area is not available for this model.";
+type LayerPlacementSurface = "main" | "cap";
+type LayerPlacementMode = "ask" | LayerPlacementSurface;
+
+function resolveModelPlaceholderTextColor(modelUrl?: string | null) {
+  const tokens = decodeURIComponent(String(modelUrl || ""))
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+  const firstColorWord = tokens.find(
+    (token) => token === "black" || token === "white",
+  );
+
+  if (firstColorWord === "black") return "#ffffff";
+  if (firstColorWord === "white") return "#000000";
+  return "#000000";
+}
+
+function getImageLayerBaseDimensions(aspect: number, baseSize: number) {
+  const safeAspect = aspect > 0 ? aspect : 1;
+  return safeAspect >= 1
+    ? { width: baseSize, height: baseSize / safeAspect }
+    : { width: baseSize * safeAspect, height: baseSize };
+}
+
+function getImagePlacementScale(options: {
+  aspect: number;
+  areaWidth: number;
+  areaHeight: number;
+  baseSize: number;
+  mode: "contain" | "cover";
+  fitRatio: number;
+  minScale?: number;
+  maxScale?: number;
+}) {
+  const {
+    aspect,
+    areaWidth,
+    areaHeight,
+    baseSize,
+    mode,
+    fitRatio,
+    minScale = 0.05,
+    maxScale = 3,
+  } = options;
+  const base = getImageLayerBaseDimensions(aspect, baseSize);
+  const rawScale =
+    mode === "cover"
+      ? Math.max(areaWidth / base.width, areaHeight / base.height)
+      : Math.min(areaWidth / base.width, areaHeight / base.height);
+
+  return Math.max(minScale, Math.min(maxScale, rawScale * fitRatio));
+}
 
 export default function ProductCustomizer() {
   const searchParams = useSearchParams();
@@ -768,8 +817,8 @@ export default function ProductCustomizer() {
   const adjustDielineZoom = useCallback((delta: number) => {
     setDielineZoom((prev) => {
       const next = Math.max(
-        0.3,
-        Math.min(3, Number((prev + delta).toFixed(2))),
+        0.5,
+        Math.min(2, Number((prev + delta).toFixed(2))),
       );
       return next;
     });
@@ -854,22 +903,18 @@ export default function ProductCustomizer() {
   // Cap Rotation State
   const [capRotationAngle, setCapRotationAngle] = useState(0);
 
-  // Top Cap Customization State
+  // Top print-surface customization state
   const [hasCap, setHasCap] = useState(false);
+  const [hasCapMesh, setHasCapMesh] = useState(false);
   const [capLayers, setCapLayers] = useState<DesignLayer[]>([]);
   const [selectedCapLayerId, setSelectedCapLayerId] = useState<string | null>(
     null,
   );
   const [capTextureCanvas, setCapTextureCanvas] =
     useState<HTMLCanvasElement | null>(null);
-  const [capTexturePreviewUrl, setCapTexturePreviewUrl] = useState<
-    string | null
-  >(null);
-  const capTexturePreviewObjectUrlRef = useRef<string | null>(null);
   const [capShowWatermarkOverlay, setCapShowWatermarkOverlay] = useState(true);
-  const [layerPlacementMode, setLayerPlacementMode] = useState<
-    "ask" | "main" | "cap"
-  >("ask");
+  const [layerPlacementMode, setLayerPlacementMode] =
+    useState<LayerPlacementMode>("ask");
   const [capUvBounds, setCapUvBounds] = useState<UvBounds | null>(null);
   const [capTargetDims, setCapTargetDims] = useState<{
     center: Vec3;
@@ -888,14 +933,6 @@ export default function ProductCustomizer() {
     isGlobalMaterialOverrideActive,
     customization.color,
   ]);
-  const revokeCapTexturePreviewUrl = useCallback((url: string | null) => {
-    if (!url || !url.startsWith("blob:")) return;
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      // ignore
-    }
-  }, []);
 
   const loadImageFromSource = useCallback(
     (src: string) =>
@@ -1000,19 +1037,23 @@ export default function ProductCustomizer() {
   ]);
 
   const capAutoTextColor = "#000000";
-  const mainAutoTextColor = "#000000";
+  const mainDefaultTextColor = "#000000";
+  const mainAutoTextColor = useMemo(
+    () => resolveModelPlaceholderTextColor(modelUrl),
+    [modelUrl],
+  );
 
   const mainWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
   const capWatermarkLogo = useMemo(() => "/PackTHC Logo - DARK.png", []);
+  const IMAGE_BASE_SIZE = TEXTURE_SIZE;
+  const AUTO_IMAGE_INITIAL_FIT_RATIO = 0.78;
+  const FIT_TO_LABEL_FILL_RATIO = 1.02;
 
   const textureEditorRef = useRef<any>(null);
   const capTextureEditorRef = useRef<any>(null);
   const lastCapTargetSignatureRef = useRef<string>("");
   const mainImageInputRef = useRef<HTMLInputElement | null>(null);
   const capImageInputRef = useRef<HTMLInputElement | null>(null);
-  const [placementPrompt, setPlacementPrompt] = useState<{
-    type: "text" | "image";
-  } | null>(null);
 
   // Layer Management for Cap
   const getCapPlacement = useCallback(() => {
@@ -1060,6 +1101,43 @@ export default function ProductCustomizer() {
     setCapLayers((prev) => [...prev, newLayer]);
     setSelectedCapLayerId(newLayer.id);
   }, [getCapPlacement, capAutoTextColor]);
+
+  const addCapImageLayer = useCallback(
+    async (source: string) => {
+      const img = await loadImageFromSource(source);
+      const aspect = img.width / Math.max(1, img.height);
+      const placement = getCapPlacement();
+      const scale = getImagePlacementScale({
+        aspect,
+        areaWidth: placement.width,
+        areaHeight: placement.height,
+        baseSize: 512,
+        mode: "contain",
+        fitRatio: AUTO_IMAGE_INITIAL_FIT_RATIO,
+        maxScale: 2.5,
+      });
+      const newLayer: DesignLayer = {
+        id: crypto.randomUUID(),
+        type: "image",
+        content: source,
+        x: placement.x,
+        y: placement.y,
+        rotation: 0,
+        scale,
+        imageAspect: aspect,
+        visible: true,
+      };
+      setCapShowWatermarkOverlay(false);
+      setCapLayers((prev) => [...prev, newLayer]);
+      setSelectedCapLayerId(newLayer.id);
+    },
+    [
+      AUTO_IMAGE_INITIAL_FIT_RATIO,
+      getCapPlacement,
+      loadImageFromSource,
+      setCapLayers,
+    ],
+  );
 
   const createSolidCapDataUrl = useCallback((color: string) => {
     const size = 512;
@@ -1166,29 +1244,7 @@ export default function ProductCustomizer() {
         maxDimension: MAX_CAP_IMAGE_DIMENSION,
         quality: 0.9,
       });
-      const img = await loadImageFromSource(source);
-      const aspect = img.width / Math.max(1, img.height);
-      const placement = getCapPlacement();
-      const baseW = aspect >= 1 ? 512 : 512 * aspect;
-      const baseH = aspect >= 1 ? 512 / aspect : 512;
-      const fitScale =
-        Math.min(placement.width / baseW, placement.height / baseH) *
-        AUTO_IMAGE_CONTAIN_RATIO;
-      const scale = Math.max(0.05, Math.min(2.5, fitScale));
-      const newLayer: DesignLayer = {
-        id: crypto.randomUUID(),
-        type: "image",
-        content: source,
-        x: placement.x,
-        y: placement.y,
-        rotation: 0,
-        scale,
-        imageAspect: aspect,
-        visible: true,
-      };
-      setCapShowWatermarkOverlay(false);
-      setCapLayers((prev) => [...prev, newLayer]);
-      setSelectedCapLayerId(newLayer.id);
+      await addCapImageLayer(source);
     } catch (error) {
       console.error("[Uploads] Cap image upload failed:", error);
       toast.error("Could not process the cap image.");
@@ -1246,8 +1302,25 @@ export default function ProductCustomizer() {
         name: data.meshName,
         color: data.meshColor,
       });
+
+      if (data.meshId) {
+        const currentModel = allModelsWithCategory.find(
+          (m) => m.path === modelUrl,
+        );
+        const defaultCapColor = currentModel?.defaultCapColor;
+        if (defaultCapColor) {
+          setMeshColorOverrides((prev) =>
+            prev[data.meshId!] === defaultCapColor
+              ? prev
+              : {
+                  ...prev,
+                  [data.meshId!]: prev[data.meshId!] ?? defaultCapColor,
+                },
+          );
+        }
+      }
     },
-    [modelUrl],
+    [allModelsWithCategory, modelUrl],
   );
 
   const updateCapLayer = (id: string, updates: Partial<DesignLayer>) => {
@@ -1675,47 +1748,24 @@ export default function ProductCustomizer() {
     setCapMeshInfo(null);
     setIsGlobalMaterialOverrideActive(false);
     setHasCap(false);
+    setHasCapMesh(false);
     setCapLayers([]);
     setSelectedCapLayerId(null);
     setCapTextureCanvas(null);
-    setPlacementPrompt(null);
     resetLayerHistory();
   }, [modelUrl, resetLayerHistory]);
 
   const handleMeshesDetected = useCallback(
     (meshes: MeshInfo[]) => {
-      // isCapMeshName imported from customizer-utils
       setMeshList(meshes);
       setSelectedMeshId((prev) =>
         prev && meshes.some((mesh) => mesh.id === prev) ? prev : null,
       );
-      setHasCap(
-        isCapDisabled ? false : meshes.some((mesh) => isCapMeshName(mesh.name)),
-      );
 
       // Mark loading complete
       handleMeshesReadyWithLoading(meshes);
-
-      // Check for default cap color in selected model
-      const currentModel = allModelsWithCategory.find(
-        (m) => m.path === modelUrl,
-      );
-      if (!isCapDisabled && currentModel?.defaultCapColor) {
-        const capMesh = meshes.find((mesh) => isCapMeshName(mesh.name));
-        if (capMesh) {
-          setMeshColorOverrides((prev) => ({
-            ...prev,
-            [capMesh.id]: currentModel.defaultCapColor!,
-          }));
-        }
-      }
     },
-    [
-      allModelsWithCategory,
-      modelUrl,
-      isCapDisabled,
-      handleMeshesReadyWithLoading,
-    ],
+    [handleMeshesReadyWithLoading],
   );
 
   const handleMeshSelection = useCallback((id: string | null) => {
@@ -1741,9 +1791,6 @@ export default function ProductCustomizer() {
     : customization.color;
 
   // Design/Texture Layers State
-  const IMAGE_BASE_SIZE = TEXTURE_SIZE;
-  const AUTO_IMAGE_CONTAIN_RATIO = 0.82;
-  const FIT_TO_LABEL_CONTAIN_RATIO = 0.9;
   const [textureCanvas, setTextureCanvas] = useState<HTMLCanvasElement | null>(
     null,
   );
@@ -1855,64 +1902,6 @@ export default function ProductCustomizer() {
       cancelled = true;
     };
   }, [hasCap, capLayers, renderCapLayersToCanvas]);
-
-  const shouldGenerateCapTexturePreview =
-    hasCap && currentStep.id === "upload" && isDielineEditorOpen;
-
-  useEffect(() => {
-    if (!shouldGenerateCapTexturePreview || !capTextureCanvas) {
-      revokeCapTexturePreviewUrl(capTexturePreviewObjectUrlRef.current);
-      capTexturePreviewObjectUrlRef.current = null;
-      setCapTexturePreviewUrl((prev) => (prev === null ? prev : null));
-      return;
-    }
-
-    let cancelled = false;
-    const previousUrl = capTexturePreviewObjectUrlRef.current;
-
-    const commitPreviewUrl = (nextUrl: string | null) => {
-      if (cancelled) {
-        revokeCapTexturePreviewUrl(nextUrl);
-        return;
-      }
-      capTexturePreviewObjectUrlRef.current = nextUrl;
-      setCapTexturePreviewUrl(nextUrl);
-      if (previousUrl && previousUrl !== nextUrl) {
-        revokeCapTexturePreviewUrl(previousUrl);
-      }
-    };
-
-    if (typeof capTextureCanvas.toBlob === "function") {
-      capTextureCanvas.toBlob((blob) => {
-        if (!blob) {
-          commitPreviewUrl(null);
-          return;
-        }
-        commitPreviewUrl(URL.createObjectURL(blob));
-      }, "image/png");
-    } else {
-      try {
-        commitPreviewUrl(capTextureCanvas.toDataURL("image/png"));
-      } catch {
-        commitPreviewUrl(null);
-      }
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    capTextureCanvas,
-    shouldGenerateCapTexturePreview,
-    revokeCapTexturePreviewUrl,
-  ]);
-
-  useEffect(() => {
-    return () => {
-      revokeCapTexturePreviewUrl(capTexturePreviewObjectUrlRef.current);
-      capTexturePreviewObjectUrlRef.current = null;
-    };
-  }, [revokeCapTexturePreviewUrl]);
 
   // Ensure the cap gets a placeholder watermark texture when detected
   useEffect(() => {
@@ -2252,7 +2241,7 @@ export default function ProductCustomizer() {
       scale: 1,
       rotation: 0,
       fontSize: Math.max(40, autoFontSize),
-      color: mainAutoTextColor,
+      color: mainDefaultTextColor,
       fontFamily: "Poppins, sans-serif",
       visible: true,
     };
@@ -2264,31 +2253,41 @@ export default function ProductCustomizer() {
     applyLayersChange,
     defaultLayerCenter,
     clampLayerPosition,
-    mainAutoTextColor,
+    mainDefaultTextColor,
     uvBounds,
     TEXTURE_SIZE,
   ]);
 
+  const getResolvedPlacementSurface = useCallback(
+    (mode: LayerPlacementMode = layerPlacementMode) => {
+      if (mode === "cap") {
+        if (!hasCap) {
+          toast.error(TOP_SURFACE_UNAVAILABLE_MESSAGE);
+          return null;
+        }
+        return "cap" as LayerPlacementSurface;
+      }
+      return "main" as LayerPlacementSurface;
+    },
+    [hasCap, layerPlacementMode],
+  );
+
+  const addTextLayerToSurface = useCallback(
+    (surface: LayerPlacementSurface) => {
+      if (surface === "cap") {
+        addCapTextLayer();
+        return;
+      }
+      addTextLayer();
+    },
+    [addCapTextLayer, addTextLayer],
+  );
+
   const handleAddTextRequest = useCallback(() => {
-    if (!hasCap && layerPlacementMode === "cap") {
-      toast.error("No top cap detected for this model.");
-      return;
-    }
-    if (layerPlacementMode === "ask") {
-      // In full-screen upload mode there is no placement modal; default to main.
-      addTextLayer();
-      return;
-    }
-    if (!hasCap || layerPlacementMode === "main") {
-      addTextLayer();
-      return;
-    }
-    if (layerPlacementMode === "cap") {
-      addCapTextLayer();
-      return;
-    }
-    setPlacementPrompt({ type: "text" });
-  }, [addTextLayer, addCapTextLayer, hasCap, layerPlacementMode]);
+    const surface = getResolvedPlacementSurface();
+    if (!surface) return;
+    addTextLayerToSurface(surface);
+  }, [addTextLayerToSurface, getResolvedPlacementSurface]);
 
   const duplicateLayer = useCallback(
     (id: string) => {
@@ -2366,54 +2365,80 @@ export default function ProductCustomizer() {
       setIsDielineEditorOpen(true);
       setSelectedLayerId(id);
 
-      const img = new Image();
-      img.onload = () => {
-        const aspect = img.width / Math.max(1, img.height);
-        const baseW = aspect >= 1 ? IMAGE_BASE_SIZE : IMAGE_BASE_SIZE * aspect;
-        const baseH = aspect >= 1 ? IMAGE_BASE_SIZE / aspect : IMAGE_BASE_SIZE;
-        // Auto-fit the uploaded image to the label area while preserving aspect ratio.
-        const targetFit = AUTO_IMAGE_CONTAIN_RATIO;
-        const fitScaleW = (uvW * targetFit) / baseW;
-        const fitScaleH = (uvH * targetFit) / baseH;
-        const scale = Math.max(
-          0.05,
-          Math.min(3, Math.min(fitScaleW, fitScaleH)),
-        );
-        const newLayer: DesignLayer = clampLayerPosition({
-          id,
-          type: "image",
-          content: url,
-          x: defaultLayerCenter.x,
-          y: defaultLayerCenter.y,
-          scale,
-          rotation: 0,
-          imageAspect: aspect,
-          visible: true,
-        });
+      loadImageFromSource(url)
+        .then((img) => {
+          const aspect = img.width / Math.max(1, img.height);
+          const scale = getImagePlacementScale({
+            aspect,
+            areaWidth: uvW,
+            areaHeight: uvH,
+            baseSize: IMAGE_BASE_SIZE,
+            mode: "contain",
+            fitRatio: AUTO_IMAGE_INITIAL_FIT_RATIO,
+          });
+          const newLayer: DesignLayer = clampLayerPosition({
+            id,
+            type: "image",
+            content: url,
+            x: defaultLayerCenter.x,
+            y: defaultLayerCenter.y,
+            scale,
+            rotation: 0,
+            imageAspect: aspect,
+            visible: true,
+          });
 
-        applyLayersChange((prev) => {
-          const existingIndex = prev.findIndex((layer) => layer.id === id);
-          if (existingIndex === -1) return [...prev, newLayer];
-          const next = [...prev];
-          next[existingIndex] = { ...next[existingIndex], ...newLayer };
-          return next;
+          applyLayersChange((prev) => {
+            const existingIndex = prev.findIndex((layer) => layer.id === id);
+            if (existingIndex === -1) return [...prev, newLayer];
+            const next = [...prev];
+            next[existingIndex] = { ...next[existingIndex], ...newLayer };
+            return next;
+          });
+        })
+        .catch(() => {
+          toast.error("Could not load that image.");
+          setSelectedLayerId((prev) => (prev === id ? null : prev));
         });
-      };
-      img.onerror = () => {
-        toast.error("Could not load that image.");
-        setSelectedLayerId((prev) => (prev === id ? null : prev));
-      };
-      img.src = url;
     },
     [
-      AUTO_IMAGE_CONTAIN_RATIO,
+      AUTO_IMAGE_INITIAL_FIT_RATIO,
       IMAGE_BASE_SIZE,
       TEXTURE_SIZE,
       applyLayersChange,
       clampLayerPosition,
       defaultLayerCenter,
+      loadImageFromSource,
       uvBounds,
     ],
+  );
+
+  const addImageLayerToSurface = useCallback(
+    async (source: string, surface: LayerPlacementSurface) => {
+      if (surface === "cap") {
+        await addCapImageLayer(source);
+        return;
+      }
+      addImageLayer(source);
+    },
+    [addCapImageLayer, addImageLayer],
+  );
+
+  const triggerPlacementImagePicker = useCallback(
+    (surface: LayerPlacementSurface) => {
+      if (surface === "cap") {
+        capImageInputRef.current?.click();
+        return;
+      }
+      mainImageInputRef.current?.click();
+    },
+    [],
+  );
+
+  const getPlacementImageMaxDimension = useCallback(
+    (surface: LayerPlacementSurface) =>
+      surface === "cap" ? MAX_CAP_IMAGE_DIMENSION : MAX_LAYER_IMAGE_DIMENSION,
+    [],
   );
 
   const handleRotateLayer = (layerId: string) => {
@@ -2456,15 +2481,34 @@ export default function ProductCustomizer() {
           let baseW = IMAGE_BASE_SIZE;
           let baseH = IMAGE_BASE_SIZE;
           if (layer.type === "image") {
-            const aspect = layer.imageAspect ?? 1;
-            baseW = aspect >= 1 ? IMAGE_BASE_SIZE : IMAGE_BASE_SIZE * aspect;
-            baseH = aspect >= 1 ? IMAGE_BASE_SIZE / aspect : IMAGE_BASE_SIZE;
+            const base = getImageLayerBaseDimensions(
+              layer.imageAspect ?? 1,
+              IMAGE_BASE_SIZE,
+            );
+            baseW = base.width;
+            baseH = base.height;
           }
 
-          // Fit inside the label area while preserving aspect ratio.
-          const containScale =
-            Math.min(uvW / baseW, uvH / baseH) * FIT_TO_LABEL_CONTAIN_RATIO;
-          const scale = Math.max(0.05, Math.min(4, containScale));
+          // Fill the printable area and center the image automatically.
+          const scale =
+            layer.type === "image"
+              ? getImagePlacementScale({
+                  aspect: layer.imageAspect ?? 1,
+                  areaWidth: uvW,
+                  areaHeight: uvH,
+                  baseSize: IMAGE_BASE_SIZE,
+                  mode: "cover",
+                  fitRatio: FIT_TO_LABEL_FILL_RATIO,
+                  maxScale: 4,
+                })
+              : Math.max(
+                  0.05,
+                  Math.min(
+                    4,
+                    Math.max(uvW / baseW, uvH / baseH) *
+                      FIT_TO_LABEL_FILL_RATIO,
+                  ),
+                );
 
           return clampLayerPosition({
             ...layer,
@@ -2480,7 +2524,7 @@ export default function ProductCustomizer() {
       uvBounds,
       TEXTURE_SIZE,
       IMAGE_BASE_SIZE,
-      FIT_TO_LABEL_CONTAIN_RATIO,
+      FIT_TO_LABEL_FILL_RATIO,
       getMainLabelCenter,
       clampLayerPosition,
     ],
@@ -2512,16 +2556,19 @@ export default function ProductCustomizer() {
     const value = uploadUrlInput.trim();
     if (!value) return;
 
+    const surface = getResolvedPlacementSurface();
+    if (!surface) return;
+
     setIsAddingUploadUrl(true);
     try {
       const response = await fetch(value);
       if (!response.ok) throw new Error("Could not fetch image URL.");
       const blob = await response.blob();
       const normalized = await optimizeImageSource(blob, {
-        maxDimension: MAX_LAYER_IMAGE_DIMENSION,
+        maxDimension: getPlacementImageMaxDimension(surface),
         quality: 0.9,
       });
-      addImageLayer(normalized);
+      await addImageLayerToSurface(normalized, surface);
       setUploadUrlInput("");
       toast.success("Image imported from URL.");
     } catch (error) {
@@ -2530,13 +2577,22 @@ export default function ProductCustomizer() {
     } finally {
       setIsAddingUploadUrl(false);
     }
-  }, [addImageLayer, optimizeImageSource, uploadUrlInput]);
+  }, [
+    addImageLayerToSurface,
+    getPlacementImageMaxDimension,
+    getResolvedPlacementSurface,
+    optimizeImageSource,
+    uploadUrlInput,
+  ]);
 
   const handlePasteImageFromClipboard = useCallback(async () => {
     if (!navigator.clipboard?.read) {
       toast.error("Clipboard image paste is not supported in this browser.");
       return;
     }
+
+    const surface = getResolvedPlacementSurface();
+    if (!surface) return;
 
     try {
       const items = await navigator.clipboard.read();
@@ -2545,10 +2601,10 @@ export default function ProductCustomizer() {
         if (!imageType) continue;
         const blob = await item.getType(imageType);
         const normalized = await optimizeImageSource(blob, {
-          maxDimension: MAX_LAYER_IMAGE_DIMENSION,
+          maxDimension: getPlacementImageMaxDimension(surface),
           quality: 0.9,
         });
-        addImageLayer(normalized);
+        await addImageLayerToSurface(normalized, surface);
         toast.success("Image pasted from clipboard.");
         return;
       }
@@ -2559,7 +2615,12 @@ export default function ProductCustomizer() {
         "Clipboard paste failed. Grant browser permission and retry.",
       );
     }
-  }, [addImageLayer, optimizeImageSource]);
+  }, [
+    addImageLayerToSurface,
+    getPlacementImageMaxDimension,
+    getResolvedPlacementSurface,
+    optimizeImageSource,
+  ]);
 
   const clearUploadedImageLayers = useCallback(() => {
     applyLayersChange((prev) => {
@@ -2582,9 +2643,9 @@ export default function ProductCustomizer() {
   );
 
   const handleLayerPlacementModeChange = useCallback(
-    (mode: "ask" | "main" | "cap") => {
+    (mode: LayerPlacementMode) => {
       if (mode === "cap" && !hasCap) {
-        toast.error("Top cap is not available for the current model.");
+        toast.error(TOP_SURFACE_UNAVAILABLE_MESSAGE);
         return;
       }
       setLayerPlacementMode(mode);
@@ -2600,25 +2661,15 @@ export default function ProductCustomizer() {
       return;
     }
 
-    if (!hasCap && layerPlacementMode === "cap") {
-      toast.error("No top cap detected for this model.");
-      return;
-    }
-    if (layerPlacementMode === "ask") {
-      // In full-screen upload mode there is no placement modal; default to main.
-      mainImageInputRef.current?.click();
-      return;
-    }
-    if (!hasCap || layerPlacementMode === "main") {
-      mainImageInputRef.current?.click();
-      return;
-    }
-    if (layerPlacementMode === "cap") {
-      capImageInputRef.current?.click();
-      return;
-    }
-    setPlacementPrompt({ type: "image" });
-  }, [currentStep.id, hasCap, isDielineEditorOpen, layerPlacementMode]);
+    const surface = getResolvedPlacementSurface();
+    if (!surface) return;
+    triggerPlacementImagePicker(surface);
+  }, [
+    currentStep.id,
+    getResolvedPlacementSurface,
+    isDielineEditorOpen,
+    triggerPlacementImagePicker,
+  ]);
 
   const handleTextureUpdate = useCallback((canvas: HTMLCanvasElement) => {
     pendingTextureCanvasRef.current = canvas;
@@ -3786,6 +3837,203 @@ export default function ProductCustomizer() {
     },
   ];
 
+  const renderSelectedLayerInspector = (variant: "uploads" | "elements") => {
+    const sectionClass =
+      variant === "uploads"
+        ? "mt-3 border-t border-slate-200/80 pt-3"
+        : "border-t border-slate-200/80 pt-3";
+
+    if (!selectedEditorLayer) {
+      return (
+        <div className={sectionClass}>
+          <p className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
+            Selected Layer
+          </p>
+          <p className="mt-1 text-[11px] text-slate-500">
+            {selectedLayerId
+              ? "Your image is loading. Controls will appear here as soon as it is ready."
+              : "Select any uploaded image or text layer to reveal position, scale, rotation, and fit controls here."}
+          </p>
+        </div>
+      );
+    }
+
+    const primaryActionIds = new Set([
+      "fit-label",
+      "center-both",
+      "scale-down",
+      "scale-up",
+      "rotate-left",
+      "rotate-right",
+      "bring-forward",
+      "send-backward",
+      "lock-toggle",
+      "visibility-toggle",
+      "duplicate",
+      "delete",
+    ]);
+    const compactActions = quickLayerActions.filter(
+      (action) =>
+        primaryActionIds.has(action.id) &&
+        (selectedEditorLayer.type === "image" || action.id !== "fit-label"),
+    );
+    const compactTextActions = textFeatureActions.filter((action) =>
+      [
+        "text-upper",
+        "text-lower",
+        "text-title",
+        "font-plus",
+        "font-minus",
+        "color-black",
+        "color-white",
+        "color-gold",
+        "color-navy",
+      ].includes(action.id),
+    );
+    const selectedLayerName =
+      selectedEditorLayer.name ||
+      (selectedEditorLayer.type === "text"
+        ? selectedEditorLayer.content || "Text layer"
+        : "Image layer");
+
+    return (
+      <div className={`${sectionClass} space-y-3`}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
+              Selected Layer
+            </p>
+            <p className="truncate text-[12px] font-semibold text-slate-800">
+              {selectedLayerName}
+            </p>
+            <p className="text-[11px] text-slate-500">
+              {selectedEditorLayer.type === "image"
+                ? "Image controls are live here."
+                : "Text controls are live here."}
+            </p>
+          </div>
+          {variant === "uploads" && (
+            <button
+              type="button"
+              onClick={() => setEditorSidebarTab("elements")}
+              className="rounded-full border border-slate-200 px-2.5 py-1 text-[10px] font-semibold text-slate-600 transition-colors hover:bg-slate-50"
+            >
+              Open Layers
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          {compactActions.map((action) => (
+            <button
+              key={action.id}
+              type="button"
+              onClick={action.onClick}
+              disabled={action.disabled}
+              className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[10px] font-medium transition-colors ${
+                action.tone === "danger"
+                  ? "border-red-200 text-red-600 hover:bg-red-50"
+                  : "border-slate-200 text-slate-700 hover:bg-slate-50"
+              } disabled:cursor-not-allowed disabled:opacity-45`}
+            >
+              <action.icon className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{action.label}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="space-y-2 border-t border-slate-200/70 pt-3">
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <Label className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
+                Scale
+              </Label>
+              <span className="text-[10px] font-semibold text-slate-500">
+                {(selectedEditorLayer.scale ?? 1).toFixed(2)}x
+              </span>
+            </div>
+            <Slider
+              value={[selectedEditorLayer.scale ?? 1]}
+              min={0.1}
+              max={5}
+              step={0.01}
+              onValueChange={([value]) =>
+                handleLayerUpdate(selectedEditorLayer.id, { scale: value })
+              }
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <Label className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
+                Rotation
+              </Label>
+              <span className="text-[10px] font-semibold text-slate-500">
+                {selectedEditorLayer.rotation ?? 0}deg
+              </span>
+            </div>
+            <Slider
+              value={[selectedEditorLayer.rotation ?? 0]}
+              min={0}
+              max={360}
+              step={1}
+              onValueChange={([value]) =>
+                handleLayerUpdate(selectedEditorLayer.id, { rotation: value })
+              }
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <Label className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
+                Opacity
+              </Label>
+              <span className="text-[10px] font-semibold text-slate-500">
+                {Math.round((selectedEditorLayer.opacity ?? 1) * 100)}%
+              </span>
+            </div>
+            <Slider
+              value={[selectedEditorLayer.opacity ?? 1]}
+              min={0.1}
+              max={1}
+              step={0.01}
+              onValueChange={([value]) =>
+                handleLayerUpdate(selectedEditorLayer.id, { opacity: value })
+              }
+            />
+          </div>
+        </div>
+
+        {selectedEditorLayer.type === "text" && (
+          <div className="space-y-2 border-t border-slate-200/70 pt-3">
+            <div className="flex items-center justify-between">
+              <p className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
+                Text Shortcuts
+              </p>
+              <span className="text-[10px] text-slate-400">
+                {compactTextActions.length}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {compactTextActions.map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  onClick={action.onClick}
+                  disabled={action.disabled}
+                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 text-left text-[10px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <action.icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{action.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const handleDownloadDielinePreview = () => {
     const url = dielineEdgesUrl || dielinePreviewUrl;
     if (!url) return;
@@ -3814,17 +4062,15 @@ export default function ProductCustomizer() {
     <div
       className={
         layout === "overlay"
-          ? "absolute top-2 right-2 z-40 flex max-h-[calc(100%-5.5rem)] w-[min(92vw,360px)] flex-col gap-2 overflow-y-auto"
+          ? "absolute top-3 right-3 z-30 flex max-h-[calc(100%-1.5rem)] w-[min(280px,28vw)] min-w-[220px] flex-col gap-2 overflow-y-auto"
           : layout === "mobile"
             ? "order-1 flex h-full min-h-0 w-full flex-col gap-2 overflow-y-auto"
             : "z-20 hidden w-[min(320px,30vw)] max-w-[340px] shrink-0 flex-col gap-2 overflow-y-auto lg:flex"
       }
     >
       <div
-        className={`overflow-hidden bg-white/95 backdrop-blur-md ${
-          layout === "mobile"
-            ? "rounded-xl shadow-[0_6px_18px_rgba(15,23,42,0.08)]"
-            : "rounded-2xl shadow-lg"
+        className={`overflow-hidden rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-md ${
+          layout === "mobile" ? "rounded-xl" : "rounded-2xl"
         }`}
       >
         <div
@@ -3926,7 +4172,7 @@ export default function ProductCustomizer() {
               onMeshesReady={NOOP}
               currentCategory={currentCategory}
               autoRotate={dielinePreviewAutoRotate}
-              layers={EMPTY_DESIGN_LAYERS}
+              layers={uploadEditorLayers}
               selectedLayerId={null}
               onLayerUpdate={NOOP}
               onLayerDelete={NOOP}
@@ -4090,7 +4336,7 @@ export default function ProductCustomizer() {
                         ? "Ask each time"
                         : layerPlacementMode === "main"
                           ? "Main Label"
-                          : "Top Cap"}
+                          : "Top Print"}
                     </span>
                   </div>
                   <div className="mt-2 grid grid-cols-3 gap-2">
@@ -4130,13 +4376,13 @@ export default function ProductCustomizer() {
                   </div>
                   {!hasCap && (
                     <p className="mt-1 text-[10px] text-slate-500">
-                      Top cap not detected for this model.
+                      Top print area not detected for this model.
                     </p>
                   )}
                 </div>
 
                 {/* Cap Rotation Control */}
-                {hasCap && (
+                {hasCapMesh && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
                     <div className="flex items-center justify-between">
                       <Label className="text-[11px] font-semibold text-slate-700">
@@ -4190,10 +4436,10 @@ export default function ProductCustomizer() {
                   className="group relative w-full overflow-hidden rounded-xl border border-dashed border-slate-300/80 bg-white p-8 text-center transition-all hover:border-slate-400 hover:bg-slate-50"
                 >
                   <div className="flex flex-col items-center gap-2">
-                    <div className="rounded-full bg-slate-100 p-3 text-slate-700 shadow-sm transition-transform group-hover:scale-110">
+                    <div className="rounded-full bg-slate-100 p-3 text-slate-700 transition-transform group-hover:scale-110">
                       <ImageIcon className="h-6 w-6" />
                     </div>
-                    <div className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors group-hover:bg-slate-800">
+                    <div className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white transition-colors group-hover:bg-slate-800">
                       <span className="inline-flex items-center gap-2">
                         <Upload className="h-4 w-4" />
                         Upload
@@ -4272,7 +4518,7 @@ export default function ProductCustomizer() {
                       {layers.map((layer, i) => (
                         <div
                           key={layer.id}
-                          className={`group flex items-center gap-2 rounded-lg border p-2 text-sm shadow-sm transition-colors ${
+                          className={`group flex items-center gap-2 rounded-lg border p-2 text-sm transition-colors ${
                             selectedLayerId === layer.id
                               ? "border-gray-300 bg-gray-50"
                               : "border-gray-100 bg-white hover:border-gray-200"
@@ -4431,7 +4677,7 @@ export default function ProductCustomizer() {
                         {capLayers.map((layer, i) => (
                           <div
                             key={layer.id}
-                            className={`group flex items-center gap-2 rounded-lg border p-2 text-sm shadow-sm transition-colors ${
+                            className={`group flex items-center gap-2 rounded-lg border p-2 text-sm transition-colors ${
                               selectedCapLayerId === layer.id
                                 ? "border-indigo-300 bg-indigo-50"
                                 : "border-gray-100 bg-white hover:border-gray-200"
@@ -4545,7 +4791,7 @@ export default function ProductCustomizer() {
                 {/* Layer Properties Panel */}
                 {selectedLayerId &&
                   layers.find((l) => l.id === selectedLayerId) && (
-                    <div className="border-border bg-secondary/10 mt-4 space-y-4 rounded-xl border p-4 shadow-sm">
+                    <div className="border-border bg-secondary/10 mt-4 space-y-4 rounded-xl border p-4">
                       <div className="flex items-center justify-between border-b border-gray-100 pb-2">
                         <h3 className="flex items-center gap-2 text-sm font-semibold">
                           <SlidersHorizontal className="text-primary h-4 w-4" />
@@ -4800,7 +5046,7 @@ export default function ProductCustomizer() {
                 {hasCap &&
                   selectedCapLayerId &&
                   capLayers.find((l) => l.id === selectedCapLayerId) && (
-                    <div className="border-border mt-4 space-y-4 rounded-xl border bg-indigo-50/40 p-4 shadow-sm">
+                    <div className="border-border mt-4 space-y-4 rounded-xl border bg-indigo-50/40 p-4">
                       <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
                         <h3 className="flex items-center gap-2 text-sm font-semibold text-indigo-900">
                           <SlidersHorizontal className="h-4 w-4" />
@@ -5014,7 +5260,7 @@ export default function ProductCustomizer() {
             >
               {/* ─── Editor Left Sidebar (desktop only — mobile uses bottom sheet) ─── */}
               {!isMobileViewport && (
-                <div className="order-3 flex h-full min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm md:order-none md:h-full md:max-h-full md:w-[clamp(248px,24vw,340px)] md:flex-row md:rounded-2xl md:shadow-[0_6px_18px_rgba(15,23,42,0.08)]">
+                <div className="order-3 flex h-full min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white md:order-none md:h-full md:max-h-full md:w-[clamp(280px,26vw,380px)] md:flex-row md:rounded-2xl">
                   {/* Icon rail / Tab bar */}
                   <div className="flex w-full shrink-0 flex-row items-center gap-1 border-b border-slate-200 bg-white p-1 md:w-[62px] md:flex-col md:items-center md:border-r md:border-b-0 md:p-1 md:pt-2">
                     {[
@@ -5042,11 +5288,11 @@ export default function ProductCustomizer() {
                   </div>
 
                   {/* Content panel */}
-                  <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-white md:w-[clamp(186px,19vw,278px)] md:flex-none">
+                  <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-white md:min-w-0">
                     {/* ── Uploads Tab ── */}
                     {editorSidebarTab === "uploads" && (
                       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                        <div className="space-y-2 p-2.5">
+                        <div className="space-y-2 border-b border-slate-200/80 p-2.5">
                           <div className="grid grid-cols-2 gap-1.5">
                             <button
                               type="button"
@@ -5110,56 +5356,65 @@ export default function ProductCustomizer() {
                           </div>
                         </div>
                         {/* Layer thumbnails */}
-                        <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2.5">
-                          {dielineEditorImageLayers.length === 0 ? (
-                            <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 p-4 text-center">
-                              <ImageIcon className="h-7 w-7 text-slate-300" />
-                              <p className="text-[10px] text-slate-400">
-                                Upload, paste, or import by URL
-                              </p>
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-3 gap-1.5 md:grid-cols-2">
-                              {dielineEditorImageLayers.map((layer) => (
-                                <div key={layer.id} className="group relative">
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedLayerId(layer.id)}
-                                    className={`group relative aspect-square w-full overflow-hidden rounded-lg border-2 transition-all ${
-                                      selectedLayerId === layer.id
-                                        ? "border-slate-900 ring-2 ring-slate-200"
-                                        : "border-slate-200 hover:border-slate-300"
-                                    }`}
+                        <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2.5">
+                          <div className="space-y-3">
+                            {dielineEditorImageLayers.length === 0 ? (
+                              <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 p-4 text-center">
+                                <ImageIcon className="h-7 w-7 text-slate-300" />
+                                <p className="text-[10px] text-slate-400">
+                                  Upload, paste, or import by URL
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-2 gap-1.5 xl:grid-cols-3">
+                                {dielineEditorImageLayers.map((layer) => (
+                                  <div
+                                    key={layer.id}
+                                    className="group relative"
                                   >
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img
-                                      src={layer.content}
-                                      alt={layer.name || "Layer"}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      removeUploadedImageLayer(layer.id);
-                                    }}
-                                    className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-white/70 bg-black/65 text-white opacity-100 shadow-sm transition-opacity hover:bg-black/80 focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-                                    title="Remove image"
-                                  >
-                                    <X className="h-3 w-3" />
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
-                          )}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedLayerId(layer.id)
+                                      }
+                                      className={`group relative aspect-square w-full overflow-hidden rounded-lg border-2 transition-all ${
+                                        selectedLayerId === layer.id
+                                          ? "border-slate-900 ring-2 ring-slate-200"
+                                          : "border-slate-200 hover:border-slate-300"
+                                      }`}
+                                    >
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={layer.content}
+                                        alt={layer.name || "Layer"}
+                                        className="h-full w-full object-cover"
+                                      />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        removeUploadedImageLayer(layer.id);
+                                      }}
+                                      className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-white/70 bg-black/65 text-white opacity-100 transition-opacity hover:bg-black/80 focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                                      title="Remove image"
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {renderSelectedLayerInspector("uploads")}
+                          </div>
                         </div>
                       </div>
                     )}
 
                     {/* ── Elements Tab ── */}
                     {editorSidebarTab === "elements" && (
-                      <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5">
+                      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2.5">
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
@@ -5179,25 +5434,9 @@ export default function ProductCustomizer() {
                           </button>
                         </div>
 
-                        <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-semibold tracking-wide text-slate-500 uppercase">
-                              Active Layer
-                            </span>
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              {hasSelectedEditorLayer ? "Selected" : "None"}
-                            </span>
-                          </div>
-                          <p className="mt-1 truncate text-[11px] font-medium text-slate-700">
-                            {selectedEditorLayer
-                              ? selectedEditorLayer.name ||
-                                selectedEditorLayer.content ||
-                                selectedEditorLayer.type
-                              : "Select a layer to unlock all features"}
-                          </p>
-                        </div>
+                        {renderSelectedLayerInspector("elements")}
 
-                        <div className="rounded-xl border border-slate-200 bg-white p-2">
+                        <div className="border-t border-slate-200/80 pt-3">
                           <button
                             type="button"
                             onClick={() => setShowQuickActions((prev) => !prev)}
@@ -5216,7 +5455,7 @@ export default function ProductCustomizer() {
                             </div>
                           </button>
                           {showQuickActions && (
-                            <div className="grid grid-cols-2 gap-1">
+                            <div className="mt-2 grid grid-cols-2 gap-1">
                               {quickLayerActions.map((action) => (
                                 <button
                                   key={action.id}
@@ -5239,7 +5478,7 @@ export default function ProductCustomizer() {
                           )}
                         </div>
 
-                        <div className="rounded-xl border border-slate-200 bg-white p-2">
+                        <div className="border-t border-slate-200/80 pt-3">
                           <button
                             type="button"
                             onClick={() => setShowTextActions((prev) => !prev)}
@@ -5258,7 +5497,7 @@ export default function ProductCustomizer() {
                             </div>
                           </button>
                           {showTextActions && (
-                            <div className="grid grid-cols-2 gap-1">
+                            <div className="mt-2 grid grid-cols-2 gap-1">
                               {textFeatureActions.map((action) => (
                                 <button
                                   key={action.id}
@@ -5277,7 +5516,7 @@ export default function ProductCustomizer() {
                           )}
                         </div>
 
-                        <div className="rounded-xl border border-slate-200 bg-white p-2">
+                        <div className="border-t border-slate-200/80 pt-3">
                           <button
                             type="button"
                             onClick={() => setShowTextLayers((prev) => !prev)}
@@ -5296,7 +5535,7 @@ export default function ProductCustomizer() {
                             </div>
                           </button>
                           {showTextLayers && (
-                            <div className="max-h-44 space-y-1 overflow-y-auto">
+                            <div className="mt-2 max-h-44 space-y-1 overflow-y-auto">
                               {dielineEditorTextLayers.length === 0 ? (
                                 <p className="rounded-md border border-dashed border-slate-200 p-2 text-center text-[10px] text-slate-400">
                                   No text layers yet
@@ -5537,8 +5776,7 @@ export default function ProductCustomizer() {
               ) : (
                 <div
                   ref={dielineCanvasContainerRef}
-                  onWheel={handleDielineCanvasWheel}
-                  className={`relative flex justify-center overflow-hidden md:order-none md:flex-1 md:items-center md:self-center lg:px-4 ${
+                  className={`relative flex justify-center overflow-hidden md:order-none md:min-h-0 md:flex-1 md:items-center md:self-stretch lg:px-4 ${
                     isMobileViewport
                       ? "min-h-0 flex-1 items-center px-1 pt-2 pb-14"
                       : "order-2 items-center rounded-2xl border border-slate-200 p-2 pt-4 pb-14"
@@ -5552,9 +5790,11 @@ export default function ProductCustomizer() {
                       : "20px 20px",
                   }}
                 >
+                  {!isMobileViewport && renderDielineRightDock("overlay")}
+
                   {/* Floating 3D PiP Preview (mobile only) */}
                   {isMobileViewport && showDielinePreview3D && (
-                    <div className="absolute top-2 right-2 z-50 w-[120px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                    <div className="absolute top-2 right-2 z-50 w-[120px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[var(--surface-shadow-md)]">
                       <div className="relative aspect-[4/5] w-full">
                         <BabylonViewer
                           className="absolute inset-0"
@@ -5573,7 +5813,7 @@ export default function ProductCustomizer() {
                           onMeshesReady={NOOP}
                           currentCategory={currentCategory}
                           autoRotate={dielinePreviewAutoRotate}
-                          layers={EMPTY_DESIGN_LAYERS}
+                          layers={uploadEditorLayers}
                           selectedLayerId={null}
                           onLayerUpdate={NOOP}
                           onLayerDelete={NOOP}
@@ -5642,14 +5882,14 @@ export default function ProductCustomizer() {
                     {/* Width label (top) — hidden on mobile since it's in the header */}
                     {!isMobileViewport && (
                       <div className="absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
-                        <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
+                        <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600">
                           ← {currentDielineDims.width}mm →
                         </span>
                       </div>
                     )}
                     {/* Height label (right) */}
                     <div className="absolute top-1/2 -right-14 z-10 hidden -translate-y-1/2 rotate-90 whitespace-nowrap sm:block">
-                      <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600 shadow-sm">
+                      <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-600">
                         ← {currentDielineDims.height}mm →
                       </span>
                     </div>
@@ -5665,8 +5905,7 @@ export default function ProductCustomizer() {
                         border: "1px solid #e2e8f0",
                         borderRadius: "0.75rem",
                         backgroundColor: "white",
-                        boxShadow:
-                          "0 4px 6px -1px rgb(0 0 0 / 0.05), 0 20px 40px -12px rgb(15 23 42 / 0.15)",
+                        boxShadow: "none",
                       }}
                     >
                       <div
@@ -5748,7 +5987,7 @@ export default function ProductCustomizer() {
                       }`}
                     >
                       <div className="mb-2 flex items-center gap-2">
-                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-sm">
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-[11px] font-semibold text-emerald-700">
                           Cap / Top
                         </span>
                       </div>
@@ -5761,8 +6000,7 @@ export default function ProductCustomizer() {
                           border: "1px solid #d1fae5",
                           borderRadius: "0.75rem",
                           backgroundColor: "white",
-                          boxShadow:
-                            "0 4px 6px -1px rgb(0 0 0 / 0.05), 0 20px 40px -12px rgb(15 23 42 / 0.15)",
+                          boxShadow: "none",
                         }}
                       >
                         <div className="grid h-full w-full place-items-center">
@@ -5824,7 +6062,7 @@ export default function ProductCustomizer() {
 
                   {/* Floating Bottom Toolbar */}
                   <div
-                    className={`no-scrollbar absolute left-1/2 z-40 flex -translate-x-1/2 touch-pan-x flex-nowrap items-center justify-center gap-0.5 overflow-x-auto border border-slate-200 bg-white/95 shadow-lg backdrop-blur-sm ${isMobileViewport ? "bottom-1.5 w-auto max-w-[calc(100%-1rem)] rounded-full px-2 py-1" : "bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] w-[calc(100%-0.75rem)] max-w-[calc(100%-0.75rem)] gap-1 rounded-2xl px-1.5 py-1 sm:bottom-4 sm:w-auto sm:max-w-none sm:justify-center sm:overflow-visible sm:rounded-full sm:px-2 sm:py-1.5"}`}
+                    className={`no-scrollbar absolute left-1/2 z-40 flex -translate-x-1/2 touch-pan-x flex-nowrap items-center justify-center gap-0.5 overflow-x-auto border border-slate-200 bg-white/95 backdrop-blur-sm ${isMobileViewport ? "bottom-1.5 w-auto max-w-[calc(100%-1rem)] rounded-full px-2 py-1" : "bottom-[max(0.5rem,env(safe-area-inset-bottom,0px))] w-[calc(100%-0.75rem)] max-w-[calc(100%-0.75rem)] gap-1 rounded-2xl px-1.5 py-1 sm:bottom-4 sm:w-auto sm:max-w-none sm:justify-center sm:overflow-visible sm:rounded-full sm:px-2 sm:py-1.5"}`}
                   >
                     {/* Rotate (orbit) */}
                     <button
@@ -5933,8 +6171,6 @@ export default function ProductCustomizer() {
                   </div>
                 </div>
               )}
-
-              {!isMobileViewport && renderDielineRightDock("panel")}
             </div>
           </div>
         )}
@@ -5951,6 +6187,7 @@ export default function ProductCustomizer() {
             textureCanvas={textureCanvas}
             capTextureCanvas={capTextureCanvas}
             setHasCap={setHasCap}
+            setHasCapMesh={setHasCapMesh}
             handleCapTargetFound={handleCapTargetFound}
             handleTargetFound={handleTargetFound}
             currentStep={currentStep}

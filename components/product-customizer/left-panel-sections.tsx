@@ -891,7 +891,7 @@ export function AiDesignStepSection({
       </div>
 
       <Button
-        className="w-full bg-black text-white shadow-lg shadow-gray-200 hover:bg-gray-800"
+        className="w-full bg-black text-white shadow-[var(--surface-shadow-sm)] hover:bg-gray-800"
         onClick={handleAiGenerate}
         disabled={isAiGenerating || !aiPrompt}
       >
@@ -1023,7 +1023,7 @@ export function AiDesignStepSection({
 
       {deleteConfirmId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="mx-4 w-full max-w-sm rounded-xl bg-white p-6 shadow-2xl">
+          <div className="mx-4 w-full max-w-sm rounded-xl bg-white p-6 shadow-[var(--surface-shadow-lg)]">
             <h3 className="mb-2 text-sm font-semibold text-gray-900">
               Delete Image?
             </h3>

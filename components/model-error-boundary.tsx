@@ -240,7 +240,7 @@ export function ModelLoadingSkeleton({
           />
 
           {/* Loading spinner */}
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-lg">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-[var(--surface-shadow-md)]">
             <Loader2 className="h-8 w-8 animate-spin text-gray-600" />
           </div>
         </div>

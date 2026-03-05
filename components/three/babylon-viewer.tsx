@@ -87,6 +87,7 @@ export interface BabylonViewerProps {
   textureCanvas: HTMLCanvasElement | null;
   capTextureCanvas?: HTMLCanvasElement | null;
   disableCap?: boolean;
+  onCapMeshPresenceChange?: (hasCapMesh: boolean) => void;
   onCapPresenceChange?: (hasCap: boolean) => void;
   onCapTargetFound?: (data: {
     uvBounds?: UvBounds;
@@ -152,13 +153,23 @@ export interface BabylonViewerHandle {
   ) => string | null;
 }
 
+type MeshCandidate = {
+  mesh: Mesh;
+  size: Vector3;
+  volume: number;
+  nameLower: string;
+  centerY: number;
+  dims: [number, number, number];
+};
+
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
 /** Canonical main print area mesh names (lowercase). */
 const MAIN_PRINT_AREA_NAMES = new Set([
-  "CGAB1-10MLV3002",
+  "cgab1-10mlv3002",
+  "cgab1-10mlv3.002",
   "plane002",
   "plane",
   "plane001",
@@ -169,13 +180,53 @@ const MAIN_PRINT_AREA_NAMES = new Set([
   "cylinder004",
 ]);
 
-/** Canonical top-cap print area mesh names (lowercase). */
-const CAP_MESH_NAMES = new Set([
+/** Canonical top-cap print surface mesh names (lowercase). */
+const CAP_PRINT_SURFACE_NAMES = new Set([
   "circle001",
   "circle.001",
   "circle 001",
   "circle",
 ]);
+
+function hasPrintSurfaceHint(nameLower: string): boolean {
+  return (
+    nameLower.includes("label") ||
+    nameLower.includes("print") ||
+    nameLower.includes("decal") ||
+    nameLower.includes("target") ||
+    nameLower.includes("uv")
+  );
+}
+
+function hasMainPrintSurfaceHint(nameLower: string): boolean {
+  return (
+    MAIN_PRINT_AREA_NAMES.has(nameLower) ||
+    hasPrintSurfaceHint(nameLower) ||
+    nameLower.includes("plane") ||
+    nameLower.includes("cylinder")
+  );
+}
+
+function isCapPrintSurfaceMesh(name?: string): boolean {
+  if (!name) return false;
+  const n = name.toLowerCase().trim();
+  if (MAIN_PRINT_AREA_NAMES.has(n)) return false;
+  if (CAP_PRINT_SURFACE_NAMES.has(n)) return true;
+
+  const capLike =
+    n.includes("cap") ||
+    n.includes("lid") ||
+    n.includes("cover") ||
+    n.includes("top");
+
+  return (
+    capLike &&
+    (hasPrintSurfaceHint(n) ||
+      n.includes("plane") ||
+      n.includes("circle") ||
+      n.includes("disc"))
+  );
+}
 
 function toVec3(v: Vector3): Vec3 {
   return { x: v.x, y: v.y, z: v.z };
@@ -188,8 +239,8 @@ function isCapMesh(name?: string): boolean {
   // Never treat a main print area mesh as cap
   if (MAIN_PRINT_AREA_NAMES.has(n)) return false;
 
-  // Explicit cap names
-  if (CAP_MESH_NAMES.has(n)) return true;
+  // Dedicated print planes/surfaces above the cap are not the cap geometry.
+  if (isCapPrintSurfaceMesh(n)) return false;
 
   // Common cap mesh naming patterns
   return (
@@ -228,6 +279,187 @@ function isCapRotationMesh(name?: string): boolean {
     return false;
   }
   return true;
+}
+
+function buildMeshCandidate(mesh: Mesh): MeshCandidate | null {
+  const bi = mesh.getBoundingInfo();
+  if (!bi) return null;
+
+  const size = bi.boundingBox.maximumWorld.subtract(
+    bi.boundingBox.minimumWorld,
+  );
+  const dims = [Math.abs(size.x), Math.abs(size.y), Math.abs(size.z)].sort(
+    (a, b) => a - b,
+  ) as [number, number, number];
+
+  return {
+    mesh,
+    size,
+    volume: Math.abs(size.x * size.y * size.z),
+    nameLower: mesh.name?.toLowerCase().trim() ?? "",
+    centerY: bi.boundingBox.centerWorld.y,
+    dims,
+  };
+}
+
+function resolveMainPrintTarget(
+  candidates: MeshCandidate[],
+  explicitName?: string,
+): MeshCandidate | null {
+  if (candidates.length === 0) return null;
+
+  const normalizedExplicitName = explicitName?.toLowerCase().trim();
+  if (normalizedExplicitName) {
+    const explicitMatch = candidates.find(
+      (candidate) => candidate.nameLower === normalizedExplicitName,
+    );
+    if (explicitMatch) return explicitMatch;
+  }
+
+  const hintedCandidates = candidates.filter((candidate) =>
+    hasMainPrintSurfaceHint(candidate.nameLower),
+  );
+  const scoringPool =
+    hintedCandidates.length > 0 ? hintedCandidates : candidates;
+  const maxVolume = Math.max(
+    ...scoringPool.map((candidate) => candidate.volume || 0),
+  );
+  const overallDims = scoringPool.reduce<[number, number, number]>(
+    (acc, candidate) => [
+      Math.max(acc[0], candidate.dims[0]),
+      Math.max(acc[1], candidate.dims[1]),
+      Math.max(acc[2], candidate.dims[2]),
+    ],
+    [0.0001, 0.0001, 0.0001],
+  );
+
+  let bestCandidate: MeshCandidate | null = null;
+  let bestScore = -Infinity;
+
+  for (const candidate of scoringPool) {
+    const [minDim, midDim, maxDim] = candidate.dims;
+    const thinness = maxDim > 0 ? minDim / maxDim : 0;
+    const volumeRatio = maxVolume > 0 ? candidate.volume / maxVolume : 0;
+    const midCoverage = midDim / Math.max(overallDims[1], 0.0001);
+    const maxCoverage = maxDim / Math.max(overallDims[2], 0.0001);
+    const n = candidate.nameLower;
+
+    let score = 0;
+
+    if (MAIN_PRINT_AREA_NAMES.has(n)) {
+      score += 200;
+    }
+    if (
+      n.includes("label") ||
+      n.includes("print") ||
+      n.includes("decal") ||
+      n.includes("target") ||
+      n.includes("uv")
+    ) {
+      score += 90;
+    }
+    if (n.includes("plane")) score += 70;
+    if (n.includes("cylinder")) score += 15;
+    if (n.includes("cap") || n.includes("lid") || n.includes("top")) {
+      score -= 120;
+    }
+
+    if (thinness < 0.18) score += 26;
+    else if (thinness < 0.32) score += 14;
+
+    if (midCoverage < 0.45) score -= 65;
+    if (maxCoverage < 0.55) score -= 65;
+    if (midCoverage > 0.72 && maxCoverage > 0.72) score += 18;
+
+    if (hintedCandidates.length === 0) {
+      score += volumeRatio * 100;
+    } else if (scoringPool.length > 1) {
+      if (volumeRatio < 0.8) score += 12;
+      if (volumeRatio > 0.96 && !hasPrintSurfaceHint(n)) score -= 8;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestCandidate = candidate;
+    }
+  }
+
+  return bestCandidate ?? candidates[0] ?? null;
+}
+
+function resolveTopPrintTarget(
+  topSurfaceCandidates: MeshCandidate[],
+  comparisonPool: MeshCandidate[],
+  mainTargetCandidate: MeshCandidate | null,
+  capGeometryCandidates: MeshCandidate[],
+): MeshCandidate | null {
+  if (topSurfaceCandidates.length === 0) return null;
+
+  const scoringPool =
+    comparisonPool.length > 0 ? comparisonPool : topSurfaceCandidates;
+  const maxCenterY = Math.max(
+    ...scoringPool.map((candidate) => candidate.centerY),
+    0.0001,
+  );
+  const minCenterY = Math.min(
+    ...scoringPool.map((candidate) => candidate.centerY),
+    0,
+  );
+  const centerSpan = Math.max(maxCenterY - minCenterY, 0.0001);
+  const overallDims = scoringPool.reduce<[number, number, number]>(
+    (acc, candidate) => [
+      Math.max(acc[0], candidate.dims[0]),
+      Math.max(acc[1], candidate.dims[1]),
+      Math.max(acc[2], candidate.dims[2]),
+    ],
+    [0.0001, 0.0001, 0.0001],
+  );
+  const capAnchor =
+    [...capGeometryCandidates].sort((a, b) => b.centerY - a.centerY)[0] ?? null;
+
+  let bestCandidate: MeshCandidate | null = null;
+  let bestScore = -Infinity;
+
+  for (const candidate of topSurfaceCandidates) {
+    if (
+      mainTargetCandidate &&
+      candidate.mesh.uniqueId === mainTargetCandidate.mesh.uniqueId
+    ) {
+      continue;
+    }
+
+    const n = candidate.nameLower;
+    const verticalRatio = (candidate.centerY - minCenterY) / centerSpan;
+    const midCoverage = candidate.dims[1] / Math.max(overallDims[1], 0.0001);
+    const maxCoverage = candidate.dims[2] / Math.max(overallDims[2], 0.0001);
+    const anchorDeltaRatio = capAnchor
+      ? Math.abs(candidate.centerY - capAnchor.centerY) / centerSpan
+      : 0;
+
+    let score = verticalRatio * 90 + midCoverage * 18 + maxCoverage * 12;
+
+    if (CAP_PRINT_SURFACE_NAMES.has(n)) score += 180;
+    if (n.includes("cap") || n.includes("lid") || n.includes("cover")) {
+      score += 60;
+    }
+    if (n.includes("top")) score += 45;
+    if (n.includes("circle") || n.includes("disc")) score += 24;
+    if (capAnchor) score -= anchorDeltaRatio * 45;
+    if (
+      mainTargetCandidate &&
+      candidate.centerY <= mainTargetCandidate.centerY
+    ) {
+      score -= 80;
+    }
+    if (midCoverage < 0.08 || maxCoverage < 0.08) score -= 90;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestCandidate = candidate;
+    }
+  }
+
+  return bestCandidate;
 }
 
 function getAutoFramePaddingMultiplier(
@@ -445,7 +677,10 @@ function isLikelyGuideMesh(mesh: Mesh): boolean {
   const n = (mesh.name ?? "").toLowerCase().trim();
 
   // Never hide explicitly-listed print-area or cap meshes
-  if (MAIN_PRINT_AREA_NAMES.has(n) || CAP_MESH_NAMES.has(n)) return false;
+  if (MAIN_PRINT_AREA_NAMES.has(n) || CAP_PRINT_SURFACE_NAMES.has(n))
+    return false;
+  if (isCapPrintSurfaceMesh(n) || isLikelyDedicatedPrintSurfaceMesh(mesh))
+    return false;
 
   const strongHint =
     n.includes("label") ||
@@ -590,6 +825,8 @@ export const BabylonViewer = memo(
       const cameraRef = useRef<ArcRotateCamera | null>(null);
       const rootNodeRef = useRef<TransformNode | null>(null);
       const loadedMeshesRef = useRef<AbstractMesh[]>([]);
+      const mainTargetMeshRef = useRef<Mesh | null>(null);
+      const topTargetMeshRef = useRef<Mesh | null>(null);
       const prevModelUrlRef = useRef("");
       const modelLoadTokenRef = useRef(0);
       const shellMeshRef = useRef<Mesh | null>(null);
@@ -894,7 +1131,7 @@ export const BabylonViewer = memo(
         dir.diffuse = new Color3(1, 0.985, 0.96);
         dir.specular = new Color3(1, 1, 1);
 
-        // Shadows disabled
+        // No directional shadow map — Pacdora uses only a contact shadow blob
         shadowGenRef.current = null;
 
         // Rim / edge separation light
@@ -966,9 +1203,9 @@ export const BabylonViewer = memo(
           const gridMat = new GridMaterial("studioFloorGridMaterial", scene);
           gridMat.backFaceCulling = false;
           // Light studio floor
-          gridMat.mainColor = new Color3(0.92, 0.93, 0.94);
-          gridMat.lineColor = new Color3(0.82, 0.84, 0.86);
-          gridMat.opacity = 0.88;
+          gridMat.mainColor = new Color3(0.94, 0.945, 0.95);
+          gridMat.lineColor = new Color3(0.86, 0.875, 0.89);
+          gridMat.opacity = 0.72;
           gridMat.gridRatio = 1.0;
           gridMat.majorUnitFrequency = 10;
           gridMat.minorUnitVisibility = 0.25;
@@ -976,10 +1213,34 @@ export const BabylonViewer = memo(
           gridMat.gridOffset = new Vector3(0.5, 0, 0.5);
           studioFloor.material = gridMat;
 
+          // Keep the studio viewport free of floor shadows.
+          const shadowBlob = MeshBuilder.CreateDisc(
+            STUDIO_SHADOW_BLOB_MESH_NAME,
+            { radius: 1.1, tessellation: 72 },
+            scene,
+          );
+          shadowBlob.isPickable = false;
+          shadowBlob.rotation.x = Math.PI / 2;
+          shadowBlob.position = new Vector3(0, -0.995, 0);
+          shadowBlob.scaling = new Vector3(1.0, 1.0, 0.6);
+          shadowBlob.renderingGroupId = 0;
+
+          const shadowBlobMat = new StandardMaterial(
+            "studioShadowBlobMaterial",
+            scene,
+          );
+          shadowBlobMat.disableLighting = true;
+          shadowBlobMat.diffuseColor = new Color3(0, 0, 0);
+          shadowBlobMat.emissiveColor = new Color3(0, 0, 0);
+          shadowBlobMat.specularColor = new Color3(0, 0, 0);
+          shadowBlobMat.alpha = 0;
+          shadowBlobMat.backFaceCulling = false;
+          shadowBlob.material = shadowBlobMat;
+
           studioFloorRef.current = studioFloor;
           studioFloorMaterialRef.current = gridMat;
-          studioShadowBlobRef.current = null;
-          studioShadowBlobMaterialRef.current = null;
+          studioShadowBlobRef.current = shadowBlob;
+          studioShadowBlobMaterialRef.current = shadowBlobMat;
         }
 
         // --- Hover bounding-box wireframe (blue, hidden by default) ---
@@ -1308,6 +1569,8 @@ export const BabylonViewer = memo(
           if (tn !== rootNode && !tn.isDisposed()) tn.dispose(false, true);
         }
         loadedMeshesRef.current = [];
+        mainTargetMeshRef.current = null;
+        topTargetMeshRef.current = null;
         rootNode.position = Vector3.Zero();
         rootNode.scaling = Vector3.One();
         rootNode.rotation = Vector3.Zero();
@@ -1362,14 +1625,10 @@ export const BabylonViewer = memo(
             // --- Classify meshes ---
             const meshInfos: MeshInfo[] = [];
             let counter = 1;
-            let targetMesh: AbstractMesh | null = null;
-            let capMeshFound: AbstractMesh | null = null;
-            const labelCandidates: Array<{
-              mesh: Mesh;
-              size: Vector3;
-              volume: number;
-              nameLower: string;
-            }> = [];
+            let capGeometryMeshFound: Mesh | null = null;
+            const labelCandidates: MeshCandidate[] = [];
+            const topSurfaceCandidates: MeshCandidate[] = [];
+            const capGeometryCandidates: MeshCandidate[] = [];
 
             for (const mesh of allMeshes) {
               if (!(mesh instanceof Mesh)) continue;
@@ -1388,27 +1647,20 @@ export const BabylonViewer = memo(
               });
               counter++;
 
-              // Cap?
-              if (isCapMesh(mesh.name)) {
+              const candidate = buildMeshCandidate(mesh);
+              const isCapGeometry = isCapMesh(mesh.name);
+              if (isCapGeometry) {
                 if (props.disableCap) mesh.isVisible = false;
-                if (!capMeshFound) capMeshFound = mesh;
-                continue;
-              }
-
-              // Collect label-target candidates and choose after scanning all meshes.
-              const bi = mesh.getBoundingInfo();
-              if (bi) {
-                const sz = bi.boundingBox.maximumWorld.subtract(
-                  bi.boundingBox.minimumWorld,
-                );
-                const vol = Math.abs(sz.x * sz.y * sz.z);
-                const nm = mesh.name?.toLowerCase() ?? "";
-                labelCandidates.push({
-                  mesh,
-                  size: sz,
-                  volume: vol,
-                  nameLower: nm,
-                });
+                if (!capGeometryMeshFound) capGeometryMeshFound = mesh;
+                if (candidate) {
+                  capGeometryCandidates.push(candidate);
+                }
+              } else if (candidate) {
+                if (isCapPrintSurfaceMesh(mesh.name)) {
+                  topSurfaceCandidates.push(candidate);
+                } else {
+                  labelCandidates.push(candidate);
+                }
               }
 
               // Shadows
@@ -1420,95 +1672,25 @@ export const BabylonViewer = memo(
               }
             }
 
-            if (!targetMesh && labelCandidates.length > 0) {
-              const explicitName = props.printAreaMeshName
-                ?.toLowerCase()
-                .trim();
-              if (explicitName) {
-                const explicitMatch = labelCandidates.find(
-                  (candidate) => candidate.nameLower === explicitName,
-                );
-                if (explicitMatch) targetMesh = explicitMatch.mesh;
-              }
-            }
+            const mainTargetCandidate = resolveMainPrintTarget(
+              labelCandidates,
+              props.printAreaMeshName,
+            );
+            const topTargetCandidate = resolveTopPrintTarget(
+              topSurfaceCandidates,
+              [
+                ...labelCandidates,
+                ...topSurfaceCandidates,
+                ...capGeometryCandidates,
+              ],
+              mainTargetCandidate,
+              capGeometryCandidates,
+            );
+            const targetMesh = mainTargetCandidate?.mesh ?? null;
+            const topTargetMesh = topTargetCandidate?.mesh ?? null;
 
-            if (!targetMesh && labelCandidates.length > 0) {
-              const maxVolume = Math.max(
-                ...labelCandidates.map((candidate) => candidate.volume || 0),
-              );
-              const maxHeight = Math.max(
-                ...labelCandidates.map((candidate) =>
-                  Math.abs(candidate.size.y),
-                ),
-                0.0001,
-              );
-
-              let bestCandidate: (typeof labelCandidates)[number] | null = null;
-              let bestScore = -Infinity;
-
-              for (const candidate of labelCandidates) {
-                const dims = [
-                  Math.abs(candidate.size.x),
-                  Math.abs(candidate.size.y),
-                  Math.abs(candidate.size.z),
-                ].sort((a, b) => a - b);
-                const minDim = dims[0] ?? 0;
-                const maxDim = dims[2] ?? 1;
-                const thinness = maxDim > 0 ? minDim / maxDim : 0;
-                const heightRatio = Math.abs(candidate.size.y) / maxHeight;
-                const volumeRatio =
-                  maxVolume > 0 ? candidate.volume / maxVolume : 0;
-                const n = candidate.nameLower;
-
-                let score = 0;
-
-                // Explicit main print area names get highest priority
-                if (MAIN_PRINT_AREA_NAMES.has(n)) {
-                  score += 200;
-                }
-
-                if (
-                  n.includes("label") ||
-                  n.includes("print") ||
-                  n.includes("decal") ||
-                  n.includes("target") ||
-                  n.includes("uv")
-                ) {
-                  score += 90;
-                }
-                if (n.includes("plane")) score += 70;
-                if (n.includes("cylinder")) score += 15;
-                if (
-                  n.includes("cap") ||
-                  n.includes("lid") ||
-                  n.includes("top")
-                ) {
-                  score -= 120;
-                }
-
-                // Label meshes are often comparatively thin.
-                if (thinness < 0.18) score += 26;
-                else if (thinness < 0.32) score += 14;
-
-                // Prefer band/label heights over full-body meshes.
-                if (heightRatio > 0.04 && heightRatio < 0.6) score += 26;
-                else if (heightRatio >= 0.6 && heightRatio < 0.8) score += 8;
-                else if (heightRatio >= 0.8) score -= 18;
-
-                // Avoid defaulting to the largest body mesh when there are options.
-                if (labelCandidates.length > 1) {
-                  if (volumeRatio < 0.8) score += 12;
-                  if (volumeRatio > 0.92) score -= 18;
-                }
-
-                if (score > bestScore) {
-                  bestScore = score;
-                  bestCandidate = candidate;
-                }
-              }
-
-              targetMesh = bestCandidate?.mesh ?? labelCandidates[0].mesh;
-            }
+            mainTargetMeshRef.current = targetMesh;
+            topTargetMeshRef.current = topTargetMesh;
 
             // --- Compute bounds & bottom-align model ---
             rootNode.computeWorldMatrix(true);
@@ -1575,19 +1757,22 @@ export const BabylonViewer = memo(
                 shadowBlob.scaling.z = 1;
               }
               if (shadowBlobMat) {
-                shadowBlobMat.alpha = shadowGenRef.current ? 0.12 : 0.22;
+                shadowBlobMat.alpha = 0;
               }
             }
 
             // --- Notify parent ---
             propsRef.current.onMeshesReady?.(meshInfos);
+            propsRef.current.onCapMeshPresenceChange?.(
+              props.disableCap ? false : Boolean(capGeometryMeshFound),
+            );
             propsRef.current.onCapPresenceChange?.(
-              props.disableCap ? false : Boolean(capMeshFound),
+              props.disableCap ? false : Boolean(topTargetMesh),
             );
 
-            if (capMeshFound && !props.disableCap) {
-              const cbi = (capMeshFound as Mesh).getBoundingInfo();
-              const capUv = extractMeshUvBounds(capMeshFound as Mesh);
+            if (topTargetMesh && !props.disableCap) {
+              const cbi = topTargetMesh.getBoundingInfo();
+              const capUv = extractMeshUvBounds(topTargetMesh);
               propsRef.current.onCapTargetFound?.({
                 uvBounds: capUv ?? undefined,
                 size: cbi
@@ -1605,15 +1790,15 @@ export const BabylonViewer = memo(
                     )
                   : undefined,
                 modelUrl: props.modelUrl,
-                meshId: capMeshFound.uniqueId.toString(),
-                meshName: capMeshFound.name,
-                meshColor: getMeshColor(capMeshFound),
+                meshId: topTargetMesh.uniqueId.toString(),
+                meshName: topTargetMesh.name,
+                meshColor: getMeshColor(topTargetMesh),
               });
             }
 
             if (targetMesh) {
-              const tbi = (targetMesh as Mesh).getBoundingInfo();
-              const mainUv = extractMeshUvBounds(targetMesh as Mesh);
+              const tbi = targetMesh.getBoundingInfo();
+              const mainUv = extractMeshUvBounds(targetMesh);
               const tSize = tbi
                 ? tbi.boundingBox.maximumWorld.subtract(
                     tbi.boundingBox.minimumWorld,
@@ -1630,7 +1815,7 @@ export const BabylonViewer = memo(
                 uvBounds: mainUv ?? undefined,
                 modelSize: toVec3(bounds.size),
                 modelUrl: props.modelUrl,
-                meshId: (targetMesh as Mesh).uniqueId.toString(),
+                meshId: targetMesh.uniqueId.toString(),
                 meshName: targetMesh.name,
                 meshColor: getMeshColor(targetMesh),
               });
@@ -1717,12 +1902,12 @@ export const BabylonViewer = memo(
               );
             }
             if (
-              capMeshFound &&
+              topTargetMesh &&
               !props.disableCap &&
               propsRef.current.capTextureCanvas
             ) {
               applyCapTexture(
-                capMeshFound as Mesh,
+                topTargetMesh,
                 propsRef.current.capTextureCanvas,
                 scene,
               );
@@ -1935,33 +2120,7 @@ export const BabylonViewer = memo(
           lastLabelTextureSignatureRef.current = null;
           return;
         }
-        // Find target mesh
-        let target: Mesh | null = null;
-        for (const m of loadedMeshesRef.current) {
-          if (!(m instanceof Mesh)) continue;
-          if (isCapMesh(m.name)) continue;
-          const nm = m.name?.toLowerCase() ?? "";
-          // Explicit printAreaMeshName override
-          if (
-            props.printAreaMeshName &&
-            nm === props.printAreaMeshName.toLowerCase()
-          ) {
-            target = m;
-            break;
-          }
-          // Explicit main print area names get first priority
-          if (MAIN_PRINT_AREA_NAMES.has(nm)) {
-            if (!target) target = m;
-          }
-          if (
-            nm === "plane001" ||
-            nm.includes("plane") ||
-            nm.includes("cylinder")
-          ) {
-            if (!target) target = m;
-          }
-          if (!target) target = m;
-        }
+        const target = mainTargetMeshRef.current;
         if (target) {
           applyLabelTexture(
             target,
@@ -2069,13 +2228,7 @@ export const BabylonViewer = memo(
           lastCapTextureSignatureRef.current = null;
           return;
         }
-        let cap: Mesh | null = null;
-        for (const m of loadedMeshesRef.current) {
-          if (m instanceof Mesh && isCapMesh(m.name)) {
-            cap = m;
-            break;
-          }
-        }
+        const cap = topTargetMeshRef.current;
         if (cap) {
           applyCapTexture(
             cap,

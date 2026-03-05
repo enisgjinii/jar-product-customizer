@@ -36,6 +36,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     textureCanvas,
     capTextureCanvas,
     setHasCap,
+    setHasCapMesh,
     handleCapTargetFound,
     handleTargetFound,
     currentStep,
@@ -179,6 +180,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
             customization={customization}
             textureCanvas={textureCanvas}
             capTextureCanvas={capTextureCanvas}
+            onCapMeshPresenceChange={setHasCapMesh}
             onCapPresenceChange={setHasCap}
             onCapTargetFound={handleCapTargetFound}
             onTargetFound={handleTargetFound}
@@ -247,7 +249,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
         )}
 
         {showViewerChrome && (
-          <div className="absolute top-1/2 right-3 z-20 hidden -translate-y-1/2 flex-col items-center gap-0.5 rounded-xl border border-neutral-200/60 bg-white/95 p-1 shadow-[0_2px_12px_rgba(0,0,0,0.06)] backdrop-blur-md md:flex">
+          <div className="absolute top-1/2 right-3 z-20 hidden -translate-y-1/2 flex-col items-center gap-0.5 rounded-xl border border-neutral-200/60 bg-white/95 p-1 shadow-[var(--surface-shadow-sm)] backdrop-blur-md md:flex">
             {/* Select */}
             <button
               onClick={() => setActiveTool("select")}
@@ -315,7 +317,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
 
             <div className="relative">
               {isCameraDockOpen && (
-                <div className="border-border/80 bg-background/95 absolute right-full bottom-0 mr-3 w-[280px] overflow-hidden rounded-2xl border shadow-[0_16px_34px_rgba(15,23,42,0.2)] backdrop-blur-sm">
+                <div className="border-border/80 bg-background/95 absolute right-full bottom-0 mr-3 w-[280px] overflow-hidden rounded-2xl border shadow-[var(--surface-shadow-lg)] backdrop-blur-sm">
                   <div className="border-border/70 flex items-center justify-between border-b px-3 py-2.5">
                     <span className="text-foreground text-xs font-semibold tracking-wide">
                       Camera Views
@@ -420,7 +422,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
         {/* Pacdora-style bottom floating action toolbar */}
         {showViewerChrome && selectedLayerId && (
           <div className="absolute bottom-4 left-1/2 z-20 hidden -translate-x-1/2 md:flex">
-            <div className="flex items-center gap-1 rounded-xl border border-neutral-200/60 bg-white/95 px-2 py-1.5 shadow-[0_4px_20px_rgba(0,0,0,0.08)] backdrop-blur-md">
+            <div className="flex items-center gap-1 rounded-xl border border-neutral-200/60 bg-white/95 px-2 py-1.5 shadow-[var(--surface-shadow-md)] backdrop-blur-md">
               {/* Move / Select */}
               <button
                 onClick={() => setActiveTool("select")}

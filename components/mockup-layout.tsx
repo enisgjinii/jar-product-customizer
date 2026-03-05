@@ -163,7 +163,7 @@ export function MockupLayout({
               }}
               className="pointer-events-none absolute top-20 left-[108px] z-20 hidden h-auto max-h-[calc(100vh-5rem)] w-[272px] flex-col md:flex"
             >
-              <div className="pointer-events-auto flex h-fit max-h-[calc(100vh-5rem)] flex-col overflow-hidden rounded-2xl border border-neutral-200/70 bg-white/[0.97] shadow-[0_8px_30px_rgba(0,0,0,0.08)] backdrop-blur-xl">
+              <div className="pointer-events-auto flex h-fit max-h-[calc(100vh-5rem)] flex-col overflow-hidden rounded-2xl border border-neutral-200/70 bg-white/[0.97] shadow-[var(--surface-shadow-lg)] backdrop-blur-xl">
                 <div className="flex-1 overflow-y-auto p-3">{leftPanel}</div>
               </div>
             </motion.div>
@@ -200,7 +200,7 @@ export function MockupLayout({
                 >
                   {/* Handle bar */}
                   <div
-                    className="flex touch-pan-y items-center justify-center rounded-t-2xl bg-white pt-2.5 pb-1 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]"
+                    className="flex touch-pan-y items-center justify-center rounded-t-2xl bg-white pt-2.5 pb-1 shadow-[var(--surface-shadow-up)]"
                     onTouchStart={handlePanelTouchStart}
                     onTouchEnd={handlePanelTouchEnd}
                   >

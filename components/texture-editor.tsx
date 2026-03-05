@@ -1598,18 +1598,10 @@ export const TextureEditor = forwardRef<
                       offsetX={baseW / 2}
                       offsetY={baseH / 2}
                       opacity={layer.opacity ?? 1}
-                      shadowColor={
-                        applyRaised
-                          ? raisedShadow.shadowColor
-                          : "rgba(0,0,0,0.5)"
-                      }
-                      shadowBlur={applyRaised ? raisedShadow.shadowBlur : 8}
-                      shadowOffset={
-                        applyRaised ? raisedShadow.shadowOffset : { x: 2, y: 2 }
-                      }
-                      shadowOpacity={
-                        applyRaised ? raisedShadow.shadowOpacity : 0.4
-                      }
+                      shadowColor="rgba(0,0,0,0)"
+                      shadowBlur={0}
+                      shadowOffset={{ x: 0, y: 0 }}
+                      shadowOpacity={0}
                       cornerRadius={8}
                       onLoadCallback={handleImageLoaded}
                     />
@@ -1724,14 +1716,10 @@ export const TextureEditor = forwardRef<
                         offsetY={(layer.fontSize || 24) / 2}
                         x={2}
                         y={-2}
-                        shadowColor={
-                          applyFoil
-                            ? "rgba(255,255,255,0.5)"
-                            : "rgba(0,0,0,0.5)"
-                        }
-                        shadowBlur={applyFoil ? 10 : 8}
+                        shadowColor="rgba(0,0,0,0)"
+                        shadowBlur={0}
                         shadowOffset={{ x: 0, y: 0 }}
-                        shadowOpacity={applyFoil ? 0.5 : 0.35}
+                        shadowOpacity={0}
                       />
                     )}
                     <KonvaText
@@ -1751,18 +1739,10 @@ export const TextureEditor = forwardRef<
                         (layer.fontSize || 24) * (layer.content.length * 0.3)
                       }
                       offsetY={(layer.fontSize || 24) / 2}
-                      shadowColor={
-                        applyRaised
-                          ? raisedShadow.shadowColor
-                          : "rgba(0,0,0,0.6)"
-                      }
-                      shadowBlur={applyRaised ? raisedShadow.shadowBlur : 6}
-                      shadowOffset={
-                        applyRaised ? raisedShadow.shadowOffset : { x: 2, y: 2 }
-                      }
-                      shadowOpacity={
-                        applyRaised ? raisedShadow.shadowOpacity : 0.5
-                      }
+                      shadowColor="rgba(0,0,0,0)"
+                      shadowBlur={0}
+                      shadowOffset={{ x: 0, y: 0 }}
+                      shadowOpacity={0}
                     />
                   </KonvaGroup>
                 );
@@ -2392,9 +2372,9 @@ export const TextureEditor = forwardRef<
                 borderStroke="#2196F3"
                 borderStrokeWidth={2}
                 borderDash={[8, 5]}
-                rotateAnchorOffset={32}
+                rotateAnchorOffset={40}
                 rotateAnchorCursor="grab"
-                padding={2}
+                padding={10}
                 flipEnabled={false}
                 ignoreStroke={true}
                 shouldOverdrawWholeArea={false}
