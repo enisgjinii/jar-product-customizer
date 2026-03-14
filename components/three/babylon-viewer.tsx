@@ -44,7 +44,6 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
-import { GizmoManager } from "@babylonjs/core/Gizmos/gizmoManager";
 import "@babylonjs/core/Helpers/sceneHelpers";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
@@ -64,7 +63,6 @@ import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
-import { GridMaterial } from "@babylonjs/materials/grid";
 
 import type { AnimationType } from "@/components/animation-controller";
 import type { BackgroundSettings } from "@/components/mockup-layout";
@@ -86,6 +84,7 @@ export interface BabylonViewerProps {
   customization: CustomizationState;
   textureCanvas: HTMLCanvasElement | null;
   capTextureCanvas?: HTMLCanvasElement | null;
+  capLayers?: DesignLayer[];
   disableCap?: boolean;
   onCapMeshPresenceChange?: (hasCapMesh: boolean) => void;
   onCapPresenceChange?: (hasCap: boolean) => void;
@@ -623,6 +622,66 @@ function color3FromHexSafe(
   }
 }
 
+function hasRenderableLayerContent(layers?: DesignLayer[] | null): boolean {
+  if (!layers?.length) return false;
+  return layers.some((layer) => {
+    if (layer.visible === false || (layer.opacity ?? 1) <= 0) return false;
+    if (layer.type === "text") return layer.content.trim().length > 0;
+    return Boolean(layer.content);
+  });
+}
+
+function isDedicatedTargetSurfaceMesh(mesh: Mesh): boolean {
+  return (
+    isLikelyDedicatedPrintSurfaceMesh(mesh) ||
+    isCapPrintSurfaceMesh(mesh.name) ||
+    hasPrintSurfaceHint((mesh.name ?? "").toLowerCase().trim())
+  );
+}
+
+function setDedicatedSurfaceVisibility(
+  mesh: Mesh | null,
+  shouldShow: boolean,
+): void {
+  if (!mesh || mesh.isDisposed()) return;
+  if (!isDedicatedTargetSurfaceMesh(mesh)) return;
+  mesh.isVisible = shouldShow;
+  mesh.isPickable = shouldShow;
+}
+
+function hasVisibleTextureCanvas(canvas?: HTMLCanvasElement | null): boolean {
+  if (!canvas) return false;
+  return analyzeCanvasTexture(canvas).hasVisible;
+}
+
+function getMeshOriginalBackFaceCulling(mesh: Mesh, fallback = true): boolean {
+  const meta = (mesh.metadata ??= {}) as Record<string, unknown>;
+  const saved = meta.__originalBackFaceCulling;
+  if (typeof saved === "boolean") return saved;
+
+  const mat = mesh.material;
+  const current =
+    mat instanceof PBRMaterial || mat instanceof StandardMaterial
+      ? mat.backFaceCulling
+      : fallback;
+  meta.__originalBackFaceCulling = current;
+  return current;
+}
+
+function getMeshOriginalTwoSidedLighting(
+  mesh: Mesh,
+  fallback = false,
+): boolean {
+  const meta = (mesh.metadata ??= {}) as Record<string, unknown>;
+  const saved = meta.__originalTwoSidedLighting;
+  if (typeof saved === "boolean") return saved;
+
+  const mat = mesh.material;
+  const current = mat instanceof PBRMaterial ? mat.twoSidedLighting : fallback;
+  meta.__originalTwoSidedLighting = current;
+  return current;
+}
+
 function getMeshOriginalColorHex(mesh: Mesh): string | undefined {
   const meta = (mesh.metadata ??= {}) as Record<string, unknown>;
   const saved = meta.__originalDisplayColorHex;
@@ -742,18 +801,90 @@ const SHOW_STUDIO_GROUND = true;
 const STUDIO_FLOOR_GRID_MESH_NAME = "__studio_floor_grid__";
 const STUDIO_SHADOW_BLOB_MESH_NAME = "__studio_shadow_blob__";
 const HOVER_BOX_MESH_NAME = "__hover_bbox__";
-const GIZMO_ATTACHED_TAG = "__gizmo_target__";
+
+const MODEL_HELPER_NAME_HINTS = [
+  "arrow",
+  "axis",
+  "axes",
+  "backdrop",
+  "background",
+  "floor",
+  "gizmo",
+  "ground",
+  "helper",
+  "locator",
+  "origin",
+  "pivot",
+  "reference",
+  "shadow",
+  "stage",
+  "studio",
+];
 
 function shouldShowStudioGround(viewerRole: BabylonViewerProps["viewerRole"]) {
   return SHOW_STUDIO_GROUND && viewerRole === "main";
+}
+
+function hasCustomBackground(
+  background?: BabylonViewerProps["backgroundSettings"],
+) {
+  if (!background) return false;
+  return Boolean(String(background.value || "").trim());
+}
+
+function shouldRenderStudioGround(
+  viewerRole: BabylonViewerProps["viewerRole"],
+  background?: BabylonViewerProps["backgroundSettings"],
+) {
+  return shouldShowStudioGround(viewerRole) && !hasCustomBackground(background);
+}
+
+function hasHelperNameHint(nameLower: string) {
+  return MODEL_HELPER_NAME_HINTS.some((hint) => nameLower.includes(hint));
+}
+
+function isLikelySceneHelperMesh(mesh: Mesh): boolean {
+  const nameLower = (mesh.name ?? "").toLowerCase().trim();
+  if (!nameLower) return false;
+
+  if (
+    MAIN_PRINT_AREA_NAMES.has(nameLower) ||
+    CAP_PRINT_SURFACE_NAMES.has(nameLower) ||
+    isCapPrintSurfaceMesh(nameLower)
+  ) {
+    return false;
+  }
+
+  if (hasHelperNameHint(nameLower)) {
+    return true;
+  }
+
+  if (
+    !(nameLower.includes("plane") || nameLower.includes("card")) ||
+    isLikelyDedicatedPrintSurfaceMesh(mesh)
+  ) {
+    return false;
+  }
+
+  const bi = mesh.getBoundingInfo?.();
+  if (!bi) return false;
+  const size = bi.boundingBox.maximumWorld.subtract(
+    bi.boundingBox.minimumWorld,
+  );
+  const dims = [Math.abs(size.x), Math.abs(size.y), Math.abs(size.z)].sort(
+    (a, b) => a - b,
+  );
+  const minDim = dims[0] ?? 0;
+  const maxDim = dims[2] ?? 0;
+
+  return maxDim > 2 && minDim / Math.max(maxDim, 0.0001) < 0.012;
 }
 
 function isStudioHelperMesh(mesh: AbstractMesh) {
   return (
     mesh.name === STUDIO_FLOOR_GRID_MESH_NAME ||
     mesh.name === STUDIO_SHADOW_BLOB_MESH_NAME ||
-    mesh.name === HOVER_BOX_MESH_NAME ||
-    mesh.name === "__gizmoAnchor"
+    mesh.name === HOVER_BOX_MESH_NAME
   );
 }
 
@@ -784,6 +915,7 @@ function computeSceneBounds(meshes: AbstractMesh[]) {
 
 const IGNORED_BABYLON_MEMO_PROPS = new Set<keyof BabylonViewerProps>([
   "layers",
+  "capLayers",
   "selectedLayerId",
   "onLayerUpdate",
   "onLayerDelete",
@@ -837,11 +969,9 @@ export const BabylonViewer = memo(
       const capShellMatRef = useRef<PBRMaterial | null>(null);
       const shadowGenRef = useRef<ShadowGenerator | null>(null);
       const studioFloorRef = useRef<Mesh | null>(null);
-      const studioFloorMaterialRef = useRef<GridMaterial | null>(null);
+      const studioFloorMaterialRef = useRef<StandardMaterial | null>(null);
       const studioShadowBlobRef = useRef<Mesh | null>(null);
       const studioShadowBlobMaterialRef = useRef<StandardMaterial | null>(null);
-      const gizmoManagerRef = useRef<GizmoManager | null>(null);
-      const gizmoAnchorRef = useRef<Mesh | null>(null);
       const hoverBoxRef = useRef<Mesh | null>(null);
       const hoverBoxMatRef = useRef<StandardMaterial | null>(null);
       const canvasVisibleRef = useRef(true);
@@ -947,19 +1077,6 @@ export const BabylonViewer = memo(
             const hoverBox = hoverBoxRef.current;
             const wasHoverVisible = hoverBox?.isEnabled() ?? false;
             if (hoverBox) hoverBox.setEnabled(false);
-            const gm = gizmoManagerRef.current;
-            const hadGizmo = !!(
-              gm &&
-              (gm.positionGizmoEnabled ||
-                gm.rotationGizmoEnabled ||
-                gm.scaleGizmoEnabled)
-            );
-            if (gm && hadGizmo) {
-              gm.positionGizmoEnabled = false;
-              gm.rotationGizmoEnabled = false;
-              gm.scaleGizmoEnabled = false;
-            }
-
             // Optionally swap to an opaque background
             const prevClear = scene.clearColor.clone();
             if (bgHex) {
@@ -976,9 +1093,6 @@ export const BabylonViewer = memo(
             // Restore
             scene.clearColor = prevClear;
             if (hoverBox) hoverBox.setEnabled(wasHoverVisible);
-            if (gm && hadGizmo) {
-              gm.positionGizmoEnabled = true;
-            }
 
             return dataUrl;
           },
@@ -1188,8 +1302,8 @@ export const BabylonViewer = memo(
           scene.environmentIntensity = 0;
         }
 
-        if (shouldShowStudioGround(p.viewerRole)) {
-          // Pacdora-style studio floor: subtle grey grid with soft edge fade
+        if (shouldRenderStudioGround(p.viewerRole, p.backgroundSettings)) {
+          // Clean studio floor with no visible grid lines.
           const studioFloor = MeshBuilder.CreateGround(
             STUDIO_FLOOR_GRID_MESH_NAME,
             { width: 80, height: 80, subdivisions: 2 },
@@ -1200,20 +1314,16 @@ export const BabylonViewer = memo(
           studioFloor.position = new Vector3(0, -1, 0);
           studioFloor.renderingGroupId = 0;
 
-          const gridMat = new GridMaterial("studioFloorGridMaterial", scene);
-          gridMat.backFaceCulling = false;
-          // Light studio floor
-          gridMat.mainColor = new Color3(0.94, 0.945, 0.95);
-          gridMat.lineColor = new Color3(0.86, 0.875, 0.89);
-          gridMat.opacity = 0.72;
-          gridMat.gridRatio = 1.0;
-          gridMat.majorUnitFrequency = 10;
-          gridMat.minorUnitVisibility = 0.25;
-          // Smooth grid-edge fade-out for depth effect
-          gridMat.gridOffset = new Vector3(0.5, 0, 0.5);
-          studioFloor.material = gridMat;
+          const floorMat = new StandardMaterial("studioFloorMaterial", scene);
+          floorMat.backFaceCulling = false;
+          floorMat.disableLighting = true;
+          floorMat.diffuseColor = new Color3(0.955, 0.96, 0.968);
+          floorMat.emissiveColor = new Color3(0.955, 0.96, 0.968);
+          floorMat.specularColor = new Color3(0, 0, 0);
+          floorMat.alpha = 0.96;
+          studioFloor.material = floorMat;
 
-          // Keep the studio viewport free of floor shadows.
+          // Use an almost invisible grounding fade instead of a visible shadow.
           const shadowBlob = MeshBuilder.CreateDisc(
             STUDIO_SHADOW_BLOB_MESH_NAME,
             { radius: 1.1, tessellation: 72 },
@@ -1230,15 +1340,15 @@ export const BabylonViewer = memo(
             scene,
           );
           shadowBlobMat.disableLighting = true;
-          shadowBlobMat.diffuseColor = new Color3(0, 0, 0);
-          shadowBlobMat.emissiveColor = new Color3(0, 0, 0);
+          shadowBlobMat.diffuseColor = new Color3(0.76, 0.79, 0.84);
+          shadowBlobMat.emissiveColor = new Color3(0.76, 0.79, 0.84);
           shadowBlobMat.specularColor = new Color3(0, 0, 0);
-          shadowBlobMat.alpha = 0;
+          shadowBlobMat.alpha = 0.035;
           shadowBlobMat.backFaceCulling = false;
           shadowBlob.material = shadowBlobMat;
 
           studioFloorRef.current = studioFloor;
-          studioFloorMaterialRef.current = gridMat;
+          studioFloorMaterialRef.current = floorMat;
           studioShadowBlobRef.current = shadowBlob;
           studioShadowBlobMaterialRef.current = shadowBlobMat;
         }
@@ -1266,35 +1376,11 @@ export const BabylonViewer = memo(
 
           hoverBoxRef.current = hoverBox;
           hoverBoxMatRef.current = hoverMat;
-
-          // --- GizmoManager (transform controls) ---
-          const gm = new GizmoManager(scene);
-          gm.positionGizmoEnabled = false;
-          gm.rotationGizmoEnabled = false;
-          gm.scaleGizmoEnabled = false;
-          gm.boundingBoxGizmoEnabled = false;
-          gm.usePointerToAttachGizmos = false; // we control attachment manually
-          gm.attachableMeshes = null; // attach to anything
-          gizmoManagerRef.current = gm;
         }
 
         // Root node
         const rootNode = new TransformNode("modelRoot", scene);
         rootNodeRef.current = rootNode;
-
-        // Invisible anchor mesh that lives at origin, parented to rootNode.
-        // The gizmo attaches here so the *entire* model moves as one unit.
-        if (p.viewerRole === "main") {
-          const gizmoAnchor = MeshBuilder.CreateBox(
-            "__gizmoAnchor",
-            { size: 0.001 },
-            scene,
-          );
-          gizmoAnchor.isVisible = false;
-          gizmoAnchor.isPickable = false;
-          gizmoAnchor.parent = rootNode;
-          gizmoAnchorRef.current = gizmoAnchor;
-        }
 
         // --- Render loop (fps capped by tier) ---
         const baseTargetFps =
@@ -1508,14 +1594,6 @@ export const BabylonViewer = memo(
           studioFloorMaterialRef.current = null;
           studioShadowBlobRef.current = null;
           studioShadowBlobMaterialRef.current = null;
-          if (gizmoManagerRef.current) {
-            gizmoManagerRef.current.dispose();
-            gizmoManagerRef.current = null;
-          }
-          if (gizmoAnchorRef.current) {
-            gizmoAnchorRef.current.dispose();
-            gizmoAnchorRef.current = null;
-          }
           if (hoverBoxRef.current) {
             hoverBoxRef.current.dispose();
             hoverBoxRef.current = null;
@@ -1611,14 +1689,24 @@ export const BabylonViewer = memo(
               const mat = mesh.material;
               if (!mat) continue;
               getMeshOriginalColorHex(mesh);
+              const isDedicatedTargetSurface =
+                isDedicatedTargetSurfaceMesh(mesh);
               if (mat instanceof PBRMaterial) {
                 mat.alpha = 1;
-                mat.transparencyMode = PBRMaterial.MATERIAL_OPAQUE;
-                mat.backFaceCulling = false;
-                mat.twoSidedLighting = true;
+                if (!isDedicatedTargetSurface) {
+                  mat.transparencyMode = PBRMaterial.MATERIAL_OPAQUE;
+                }
+                mat.backFaceCulling = isDedicatedTargetSurface
+                  ? false
+                  : getMeshOriginalBackFaceCulling(mesh, true);
+                mat.twoSidedLighting = isDedicatedTargetSurface
+                  ? true
+                  : getMeshOriginalTwoSidedLighting(mesh, false);
               } else if (mat instanceof StandardMaterial) {
                 mat.alpha = 1;
-                mat.backFaceCulling = false;
+                mat.backFaceCulling = isDedicatedTargetSurface
+                  ? false
+                  : getMeshOriginalBackFaceCulling(mesh, true);
               }
             }
 
@@ -1632,6 +1720,11 @@ export const BabylonViewer = memo(
 
             for (const mesh of allMeshes) {
               if (!(mesh instanceof Mesh)) continue;
+              if (isLikelySceneHelperMesh(mesh)) {
+                mesh.isVisible = false;
+                mesh.isPickable = false;
+                continue;
+              }
               if (!mesh.getTotalVertices || mesh.getTotalVertices() === 0)
                 continue;
 
@@ -1691,6 +1784,15 @@ export const BabylonViewer = memo(
 
             mainTargetMeshRef.current = targetMesh;
             topTargetMeshRef.current = topTargetMesh;
+            setDedicatedSurfaceVisibility(
+              targetMesh,
+              hasVisibleTextureCanvas(propsRef.current.textureCanvas),
+            );
+            setDedicatedSurfaceVisibility(
+              topTargetMesh,
+              !props.disableCap &&
+                hasRenderableLayerContent(propsRef.current.capLayers),
+            );
 
             // --- Compute bounds & bottom-align model ---
             rootNode.computeWorldMatrix(true);
@@ -1714,7 +1816,12 @@ export const BabylonViewer = memo(
             modelCenterYRef.current = modelHeight * 0.5;
 
             // Position and scale the studio floor/grid to match the current model.
-            if (shouldShowStudioGround(propsRef.current.viewerRole)) {
+            if (
+              shouldRenderStudioGround(
+                propsRef.current.viewerRole,
+                propsRef.current.backgroundSettings,
+              )
+            ) {
               const maxFootprint = Math.max(
                 Math.abs(bounds.size.x),
                 Math.abs(bounds.size.z),
@@ -1736,12 +1843,13 @@ export const BabylonViewer = memo(
                 studioFloor.receiveShadows = Boolean(shadowGenRef.current);
               }
 
-              const gridMat = studioFloorMaterialRef.current;
-              if (gridMat) {
-                const ratio = Math.max(0.6, Math.min(2.4, maxFootprint / 3.2));
-                gridMat.gridRatio = ratio;
-                gridMat.majorUnitFrequency = maxFootprint > 8 ? 10 : 8;
-                gridMat.minorUnitVisibility = maxFootprint > 6 ? 0.22 : 0.3;
+              const floorMat = studioFloorMaterialRef.current;
+              if (floorMat) {
+                const floorAlpha = Math.max(
+                  0.9,
+                  Math.min(0.98, 0.94 + maxFootprint * 0.003),
+                );
+                floorMat.alpha = floorAlpha;
               }
 
               const shadowBlob = studioShadowBlobRef.current;
@@ -1757,7 +1865,15 @@ export const BabylonViewer = memo(
                 shadowBlob.scaling.z = 1;
               }
               if (shadowBlobMat) {
-                shadowBlobMat.alpha = 0;
+                const footprint = Math.max(
+                  Math.abs(bounds.size.x),
+                  Math.abs(bounds.size.z),
+                  0.75,
+                );
+                shadowBlobMat.alpha = Math.max(
+                  0.015,
+                  Math.min(0.04, 0.02 + footprint * 0.006),
+                );
               }
             }
 
@@ -2009,6 +2125,7 @@ export const BabylonViewer = memo(
             canvasSignature &&
             lastLabelTextureSignatureRef.current === canvasSignature
           ) {
+            setDedicatedSurfaceVisibility(target, true);
             shellMeshRef.current = target;
             return;
           }
@@ -2057,7 +2174,12 @@ export const BabylonViewer = memo(
             mat.clearCoat.roughness = origPBR?.clearCoat?.isEnabled
               ? origPBR.clearCoat.roughness
               : DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness;
-            mat.backFaceCulling = false;
+            mat.backFaceCulling = isDedicatedTargetSurfaceMesh(target)
+              ? false
+              : getMeshOriginalBackFaceCulling(target, true);
+            mat.twoSidedLighting = isDedicatedTargetSurfaceMesh(target)
+              ? true
+              : getMeshOriginalTwoSidedLighting(target, false);
             target.material = mat;
             shellMatRef.current = mat;
           } else {
@@ -2070,9 +2192,8 @@ export const BabylonViewer = memo(
           // When only the watermark/placeholder is shown, skip the opaque white
           // fill so the jar body colour shows through instead of a white rectangle.
           const currentLayers = propsRef.current.layers ?? [];
-          const hasUserContent = currentLayers.some(
-            (l) => typeof l.content === "string" && l.content.trim().length > 0,
-          );
+          const hasUserContent = hasRenderableLayerContent(currentLayers);
+          setDedicatedSurfaceVisibility(target, true);
           const useOpaqueComposite = !isDedicatedPrintSurface && hasUserContent;
           // Body-mesh fallback targets need an opaque composite to prevent cutout
           // artifacts. Dedicated label meshes should preserve alpha.
@@ -2108,6 +2229,7 @@ export const BabylonViewer = memo(
         if (!scene || !props.textureCanvas) return;
         const analysis = analyzeCanvasTexture(props.textureCanvas);
         if (!analysis.hasVisible) {
+          setDedicatedSurfaceVisibility(mainTargetMeshRef.current, false);
           if (shellMatRef.current && !safeDisposed(shellMatRef.current)) {
             shellMatRef.current.albedoTexture = null;
             shellMatRef.current.useAlphaFromAlbedoTexture = false;
@@ -2153,6 +2275,10 @@ export const BabylonViewer = memo(
             canvasSignature &&
             lastCapTextureSignatureRef.current === canvasSignature
           ) {
+            setDedicatedSurfaceVisibility(
+              capMesh,
+              hasRenderableLayerContent(propsRef.current.capLayers),
+            );
             capShellMeshRef.current = capMesh;
             return;
           }
@@ -2185,12 +2311,22 @@ export const BabylonViewer = memo(
             mat.albedoColor = new Color3(1, 1, 1);
             mat.roughness = origPBR != null ? origPBR.roughness : 0.4;
             mat.metallic = origPBR != null ? origPBR.metallic : 0;
-            mat.backFaceCulling = false;
+            mat.backFaceCulling = isDedicatedTargetSurfaceMesh(capMesh)
+              ? false
+              : getMeshOriginalBackFaceCulling(capMesh, true);
+            mat.twoSidedLighting = isDedicatedTargetSurfaceMesh(capMesh)
+              ? true
+              : getMeshOriginalTwoSidedLighting(capMesh, false);
             capMesh.material = mat;
             capShellMatRef.current = mat;
           } else {
             capShellMatRef.current = mat;
           }
+
+          setDedicatedSurfaceVisibility(
+            capMesh,
+            hasRenderableLayerContent(propsRef.current.capLayers),
+          );
 
           // Keep cap geometry fully solid and blend design over the cap color.
           ctx.globalCompositeOperation = "source-over";
@@ -2216,6 +2352,7 @@ export const BabylonViewer = memo(
         if (!scene || !props.capTextureCanvas || props.disableCap) return;
         const analysis = analyzeCanvasTexture(props.capTextureCanvas);
         if (!analysis.hasVisible) {
+          setDedicatedSurfaceVisibility(topTargetMeshRef.current, false);
           if (capShellMatRef.current && !safeDisposed(capShellMatRef.current)) {
             capShellMatRef.current.albedoTexture = null;
             capShellMatRef.current.useAlphaFromAlbedoTexture = false;
@@ -2492,6 +2629,36 @@ export const BabylonViewer = memo(
         applyCameraToolMode(camera, props.activeTool, props.deviceTier);
       }, [applyCameraToolMode, props.activeTool, props.deviceTier]);
 
+      useEffect(() => {
+        const shouldShowHelpers = shouldRenderStudioGround(
+          props.viewerRole,
+          props.backgroundSettings,
+        );
+        const studioFloor = studioFloorRef.current;
+        const shadowBlob = studioShadowBlobRef.current;
+
+        if (studioFloor && !studioFloor.isDisposed()) {
+          studioFloor.setEnabled(shouldShowHelpers);
+          studioFloor.isVisible = shouldShowHelpers;
+        }
+
+        if (shadowBlob && !shadowBlob.isDisposed()) {
+          shadowBlob.setEnabled(shouldShowHelpers);
+          shadowBlob.isVisible = shouldShowHelpers;
+        }
+      }, [props.backgroundSettings, props.viewerRole]);
+
+      useEffect(() => {
+        setDedicatedSurfaceVisibility(
+          mainTargetMeshRef.current,
+          hasVisibleTextureCanvas(props.textureCanvas),
+        );
+        setDedicatedSurfaceVisibility(
+          topTargetMeshRef.current,
+          !props.disableCap && hasRenderableLayerContent(props.capLayers),
+        );
+      }, [props.textureCanvas, props.capLayers, props.disableCap]);
+
       /* ============================================================ */
       /*  BACKGROUND                                                   */
       /* ============================================================ */
@@ -2638,14 +2805,14 @@ export const BabylonViewer = memo(
       /* ============================================================ */
       useEffect(() => {
         if (props.activeTool !== "hand") return;
-        const canvas = canvasRef.current;
-        if (!canvas) return;
+        const canvasEl = canvasRef.current;
+        if (!canvasEl) return;
 
         const onDown = (e: PointerEvent) => {
           if (e.button !== 0) return;
           const camera = cameraRef.current;
           if (!camera) return;
-          canvas.setPointerCapture(e.pointerId);
+          canvasEl.setPointerCapture(e.pointerId);
           handDragRef.current = {
             pointerId: e.pointerId,
             startX: e.clientX,
@@ -2660,7 +2827,7 @@ export const BabylonViewer = memo(
           const camera = cameraRef.current;
           if (!camera) return;
 
-          const rect = canvas.getBoundingClientRect();
+          const rect = canvasEl.getBoundingClientRect();
           const dx = e.clientX - drag.startX;
           const dy = e.clientY - drag.startY;
 
@@ -2706,7 +2873,7 @@ export const BabylonViewer = memo(
             handDragRef.current.pointerId === e.pointerId
           ) {
             try {
-              canvas.releasePointerCapture(e.pointerId);
+              canvasEl.releasePointerCapture(e.pointerId);
             } catch (_) {
               /* ignore */
             }
@@ -2728,23 +2895,23 @@ export const BabylonViewer = memo(
           camera.radius = Math.min(Math.max(camera.radius * factor, lo), hi);
         };
 
-        canvas.addEventListener("pointerdown", onDown);
-        canvas.addEventListener("pointermove", onMove);
-        canvas.addEventListener("pointerup", onUp);
-        canvas.addEventListener("pointercancel", onUp);
-        canvas.addEventListener("wheel", onWheel, { passive: false });
+        canvasEl.addEventListener("pointerdown", onDown);
+        canvasEl.addEventListener("pointermove", onMove);
+        canvasEl.addEventListener("pointerup", onUp);
+        canvasEl.addEventListener("pointercancel", onUp);
+        canvasEl.addEventListener("wheel", onWheel, { passive: false });
 
         return () => {
           handDragRef.current = null;
-          canvas.removeEventListener("pointerdown", onDown);
-          canvas.removeEventListener("pointermove", onMove);
-          canvas.removeEventListener("pointerup", onUp);
-          canvas.removeEventListener("pointercancel", onUp);
-          canvas.removeEventListener("wheel", onWheel);
+          canvasEl.removeEventListener("pointerdown", onDown);
+          canvasEl.removeEventListener("pointermove", onMove);
+          canvasEl.removeEventListener("pointerup", onUp);
+          canvasEl.removeEventListener("pointercancel", onUp);
+          canvasEl.removeEventListener("wheel", onWheel);
           // Re-attach Babylon control when leaving hand mode
           const camera = cameraRef.current;
-          if (camera && canvasRef.current) {
-            camera.attachControl(canvasRef.current, true);
+          if (camera) {
+            camera.attachControl(canvasEl, true);
             camera.panningSensibility = 0;
             camera.panningInertia = 0;
             camera.angularSensibilityX = 500;
@@ -2754,7 +2921,7 @@ export const BabylonViewer = memo(
       }, [props.activeTool]);
 
       /* ============================================================ */
-      /*  MESH CLICK  (attach / detach gizmo)                         */
+      /*  MESH CLICK                                                  */
       /* ============================================================ */
       useEffect(() => {
         if (props.viewerRole === "pip") return;
@@ -2768,7 +2935,13 @@ export const BabylonViewer = memo(
 
           // Determine if user clicked a real model mesh
           const hitMesh =
-            pick?.hit && pick.pickedMesh && !isStudioHelperMesh(pick.pickedMesh)
+            pick?.hit &&
+            pick.pickedMesh &&
+            !isStudioHelperMesh(pick.pickedMesh) &&
+            !(
+              pick.pickedMesh instanceof Mesh &&
+              isLikelySceneHelperMesh(pick.pickedMesh)
+            )
               ? pick.pickedMesh
               : null;
 
@@ -2776,70 +2949,10 @@ export const BabylonViewer = memo(
           propsRef.current.onMeshSelect(
             hitMesh ? hitMesh.uniqueId.toString() : null,
           );
-
-          const gm = gizmoManagerRef.current;
-          if (!gm) return;
-
-          if (hitMesh) {
-            // Attach gizmo to the invisible anchor at the rootNode
-            // so the ENTIRE model moves as a single group.
-            const anchor = gizmoAnchorRef.current;
-            if (anchor) {
-              gm.attachToMesh(anchor);
-            } else {
-              gm.attachToMesh(hitMesh as any);
-            }
-            gm.positionGizmoEnabled = true;
-            gm.rotationGizmoEnabled = false;
-            gm.scaleGizmoEnabled = false;
-
-            // Style the gizmo axes: RGB axis colors (Red=X, Green=Y, Blue=Z)
-            if (gm.gizmos.positionGizmo) {
-              gm.gizmos.positionGizmo.scaleRatio = 0.6;
-              try {
-                const pg = gm.gizmos.positionGizmo;
-                if (pg.xGizmo?.coloredMaterial) {
-                  pg.xGizmo.coloredMaterial.diffuseColor = new Color3(
-                    1,
-                    0.25,
-                    0.25,
-                  );
-                }
-                // Disable Y-axis gizmo so the model can’t float/sink through the floor
-                if (pg.yGizmo) {
-                  pg.yGizmo.isEnabled = false;
-                }
-                if (pg.zGizmo?.coloredMaterial) {
-                  pg.zGizmo.coloredMaterial.diffuseColor = new Color3(
-                    0.3,
-                    0.5,
-                    1,
-                  );
-                }
-              } catch {
-                /* gizmo sub-properties may vary */
-              }
-            }
-            // Rotation and scale gizmos are hidden — only position shown for simplicity
-          } else {
-            // Click on background → detach gizmo
-            gm.attachToMesh(null);
-            gm.positionGizmoEnabled = false;
-            gm.rotationGizmoEnabled = false;
-            gm.scaleGizmoEnabled = false;
-          }
         });
 
         return () => {
           scene.onPointerObservable.remove(obs);
-          // Detach gizmo on cleanup
-          const gm = gizmoManagerRef.current;
-          if (gm) {
-            gm.attachToMesh(null);
-            gm.positionGizmoEnabled = false;
-            gm.rotationGizmoEnabled = false;
-            gm.scaleGizmoEnabled = false;
-          }
         };
       }, [props.viewerRole, props.activeTool]);
 
@@ -2859,7 +2972,10 @@ export const BabylonViewer = memo(
           const pick = scene.pick(
             scene.pointerX,
             scene.pointerY,
-            (m) => m.isPickable && !isStudioHelperMesh(m),
+            (m) =>
+              m.isPickable &&
+              !isStudioHelperMesh(m) &&
+              !(m instanceof Mesh && isLikelySceneHelperMesh(m)),
           );
 
           if (pick?.hit && pick.pickedMesh) {

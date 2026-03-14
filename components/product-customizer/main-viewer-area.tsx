@@ -114,23 +114,10 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     return size ? { x: size.x, y: size.y, z: size.z } : null;
   }, [capTargetDims]);
   const showViewerChrome = true;
-  const showStudioViewportBackdrop = useMemo(() => {
-    // Always show the studio backdrop for a professional 3D-studio look
-    if (!backgroundSettings) return true;
-    if (backgroundSettings.type === "solid") {
-      const value = String(backgroundSettings.value || "")
-        .trim()
-        .toLowerCase();
-      // Hide only for dark / custom backgrounds
-      const isDark =
-        value === "#000" ||
-        value === "#000000" ||
-        value === "black" ||
-        value === "rgb(0,0,0)";
-      return !isDark;
-    }
-    return true;
-  }, [backgroundSettings]);
+  const showStudioViewportBackdrop = useMemo(
+    () => !backgroundSettings,
+    [backgroundSettings],
+  );
 
   const forceLightWatermarkTheme = useMemo(() => {
     const lowerModelUrl = String(modelUrl || "").toLowerCase();
@@ -181,6 +168,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
             customization={customization}
             textureCanvas={textureCanvas}
             capTextureCanvas={capTextureCanvas}
+            capLayers={capLayers}
             onCapMeshPresenceChange={setHasCapMesh}
             onCapPresenceChange={setHasCap}
             onCapTargetFound={handleCapTargetFound}

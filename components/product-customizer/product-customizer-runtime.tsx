@@ -2,6 +2,8 @@
 
 import type React from "react";
 import {
+  Suspense,
+  lazy,
   startTransition,
   useCallback,
   useEffect,
@@ -96,24 +98,8 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { MockupLayout } from "@/components/mockup-layout";
-import { ModelErrorBoundary } from "@/components/model-error-boundary";
-import {
-  AiDesignStepSection,
-  BackgroundStepSection,
-  ColorStepSection,
-  ExportStepSection,
-  FinishStepSection,
-  MaterialStepSection,
-  ModelsStepSection,
-} from "@/components/product-customizer/left-panel-sections";
-import { ProductCustomizerMainViewerArea } from "@/components/product-customizer/main-viewer-area";
-import { MobileDielineEditor } from "@/components/product-customizer/mobile-dieline-editor";
-import { PerfDebugHud } from "@/components/product-customizer/perf-debug-hud";
 import { TextureEditor } from "@/components/texture-editor";
-import {
-  BabylonViewer,
-  type BabylonViewerHandle,
-} from "@/components/three/babylon-viewer";
+import type { BabylonViewerHandle } from "@/components/three/babylon-viewer";
 
 import {
   CAMERA_VIEW_PRESETS,
@@ -153,8 +139,92 @@ const MAX_SAVED_AI_IMAGE_DATA_URL_LENGTH = 1_800_000;
 const NOOP = () => {};
 const TOP_SURFACE_UNAVAILABLE_MESSAGE =
   "Top print area is not available for this model.";
+
+const ColorStepSection = lazy(() =>
+  import("@/components/product-customizer/left-panel-sections").then(
+    (module) => ({ default: module.ColorStepSection }),
+  ),
+);
+const MaterialStepSection = lazy(() =>
+  import("@/components/product-customizer/left-panel-sections").then(
+    (module) => ({ default: module.MaterialStepSection }),
+  ),
+);
+const FinishStepSection = lazy(() =>
+  import("@/components/product-customizer/left-panel-sections").then(
+    (module) => ({ default: module.FinishStepSection }),
+  ),
+);
+const ModelsStepSection = lazy(() =>
+  import("@/components/product-customizer/left-panel-sections").then(
+    (module) => ({ default: module.ModelsStepSection }),
+  ),
+);
+const BackgroundStepSection = lazy(() =>
+  import("@/components/product-customizer/left-panel-sections").then(
+    (module) => ({ default: module.BackgroundStepSection }),
+  ),
+);
+const AiDesignStepSection = lazy(() =>
+  import("@/components/product-customizer/left-panel-sections").then(
+    (module) => ({ default: module.AiDesignStepSection }),
+  ),
+);
+const ExportStepSection = lazy(() =>
+  import("@/components/product-customizer/left-panel-sections").then(
+    (module) => ({ default: module.ExportStepSection }),
+  ),
+);
+const ProductCustomizerMainViewerArea = lazy(() =>
+  import("@/components/product-customizer/main-viewer-area").then((module) => ({
+    default: module.ProductCustomizerMainViewerArea,
+  })),
+);
+const MobileDielineEditor = lazy(() =>
+  import("@/components/product-customizer/mobile-dieline-editor").then(
+    (module) => ({ default: module.MobileDielineEditor }),
+  ),
+);
+const BabylonViewer = lazy(() =>
+  import("@/components/three/babylon-viewer").then((module) => ({
+    default: module.BabylonViewer,
+  })),
+);
+
 type LayerPlacementSurface = "main" | "cap";
 type LayerPlacementMode = "ask" | LayerPlacementSurface;
+
+function StepSectionFallback() {
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-white/70 p-4">
+      <div className="h-4 w-32 animate-pulse rounded bg-slate-200" />
+      <div className="h-10 animate-pulse rounded-lg bg-slate-100" />
+      <div className="h-10 animate-pulse rounded-lg bg-slate-100" />
+      <div className="h-20 animate-pulse rounded-lg bg-slate-100" />
+    </div>
+  );
+}
+
+function ViewerFallback() {
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-white/70 backdrop-blur-sm">
+      <div className="flex flex-col items-center gap-2.5">
+        <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-neutral-200 border-t-neutral-600" />
+        <span className="text-xs font-medium tracking-wide text-neutral-500">
+          Loading workspace...
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function MiniViewerFallback() {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center bg-slate-100">
+      <Loader2 className="h-4 w-4 animate-spin text-slate-500" />
+    </div>
+  );
+}
 
 function resolveModelPlaceholderTextColor(modelUrl?: string | null) {
   const tokens = decodeURIComponent(String(modelUrl || ""))
@@ -2966,36 +3036,6 @@ export default function ProductCustomizer() {
 
   // UI Rendering helpers
 
-  const loadImage = (url: string) =>
-    new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = reject;
-      img.src = url;
-    });
-
-  const composeTextureWithEdges = async (
-    base: HTMLCanvasElement,
-    edgesUrl?: string | null,
-  ) => {
-    if (!edgesUrl) return base;
-
-    const out = document.createElement("canvas");
-    out.width = base.width;
-    out.height = base.height;
-    const ctx = out.getContext("2d");
-    if (!ctx) return base;
-
-    ctx.drawImage(base, 0, 0);
-    try {
-      const img = await loadImage(edgesUrl);
-      ctx.drawImage(img, 0, 0, out.width, out.height);
-    } catch {
-      return base;
-    }
-    return out;
-  };
-
   const handleExportImage = async () => {
     const viewer = mainViewerRef.current;
     const canvas = viewer?.getCanvas() ?? getMainViewerCanvas();
@@ -3012,18 +3052,6 @@ export default function ProductCustomizer() {
     // Clear selection for clean export
     const prevSelected = selectedLayerId;
     setSelectedLayerId(null);
-
-    // Temporarily swap in a dieline version of the label texture for exports
-    const prevTexture = textureCanvas;
-    const dielineTexture = prevTexture
-      ? await (dielineEdgesUrl
-          ? composeTextureWithEdges(prevTexture, dielineEdgesUrl)
-          : applyDielineOverlay(prevTexture, uvBounds, undefined, {
-              modelSize: modelDims,
-              targetSize: targetDims?.size ?? null,
-            }))
-      : null;
-    if (dielineTexture) setTextureCanvas(dielineTexture);
 
     // Allow React + Babylon a couple frames to render the texture update
     await nextFrame();
@@ -3109,8 +3137,6 @@ export default function ProductCustomizer() {
       toast.error("Image export failed.", { id: "img-export" });
     }
 
-    // Restore
-    if (dielineTexture) setTextureCanvas(prevTexture);
     if (prevSelected) setSelectedLayerId(prevSelected);
   };
 
@@ -4102,6 +4128,7 @@ export default function ProductCustomizer() {
               customization={customization}
               textureCanvas={textureCanvas}
               capTextureCanvas={capTextureCanvas}
+              capLayers={capUploadEditorLayers}
               onCapPresenceChange={NOOP}
               onCapTargetFound={NOOP}
               onTargetFound={NOOP}
@@ -4190,76 +4217,90 @@ export default function ProductCustomizer() {
 
             {/* COLOR STEP */}
             {currentStep.id === "color" && (
-              <ColorStepSection
-                customization={customization}
-                updateCustomization={updateCustomization}
-              />
+              <Suspense fallback={<StepSectionFallback />}>
+                <ColorStepSection
+                  customization={customization}
+                  updateCustomization={updateCustomization}
+                />
+              </Suspense>
             )}
 
             {/* MATERIAL STEP */}
             {currentStep.id === "material" && (
-              <MaterialStepSection
-                customization={customization}
-                updateCustomization={updateCustomization}
-              />
+              <Suspense fallback={<StepSectionFallback />}>
+                <MaterialStepSection
+                  customization={customization}
+                  updateCustomization={updateCustomization}
+                />
+              </Suspense>
             )}
 
             {/* FINISH STEP */}
             {currentStep.id === "finish" && (
-              <FinishStepSection
-                customization={customization}
-                updateCustomization={updateCustomization}
-                isGlobalMaterialOverrideActive={isGlobalMaterialOverrideActive}
-              />
+              <Suspense fallback={<StepSectionFallback />}>
+                <FinishStepSection
+                  customization={customization}
+                  updateCustomization={updateCustomization}
+                  isGlobalMaterialOverrideActive={
+                    isGlobalMaterialOverrideActive
+                  }
+                />
+              </Suspense>
             )}
             {/* MODELS STEP */}
             {currentStep.id === "models" && (
-              <ModelsStepSection
-                modelCategories={modelCategories}
-                ALL_CATEGORIES_FILTER={ALL_CATEGORIES_FILTER}
-                searchQuery={searchQuery}
-                setSearchQuery={setSearchQuery}
-                modelCategoryFilter={modelCategoryFilter}
-                setModelCategoryFilter={setModelCategoryFilter}
-                groupedCategories={groupedCategories}
-                displayModels={displayModels}
-                modelUrl={modelUrl}
-                setModelUrl={setModelUrl}
-                setCurrentCategory={setCurrentCategory}
-                activeModelConfig={activeModelConfig}
-              />
+              <Suspense fallback={<StepSectionFallback />}>
+                <ModelsStepSection
+                  modelCategories={modelCategories}
+                  ALL_CATEGORIES_FILTER={ALL_CATEGORIES_FILTER}
+                  searchQuery={searchQuery}
+                  setSearchQuery={setSearchQuery}
+                  modelCategoryFilter={modelCategoryFilter}
+                  setModelCategoryFilter={setModelCategoryFilter}
+                  groupedCategories={groupedCategories}
+                  displayModels={displayModels}
+                  modelUrl={modelUrl}
+                  setModelUrl={setModelUrl}
+                  setCurrentCategory={setCurrentCategory}
+                  activeModelConfig={activeModelConfig}
+                />
+              </Suspense>
             )}
 
             {/* BACKGROUND STEP */}
             {currentStep.id === "background" && (
-              <BackgroundStepSection
-                backgroundSettings={backgroundSettings}
-                setBackgroundSettings={setBackgroundSettings}
-                bgAiPrompt={bgAiPrompt}
-                setBgAiPrompt={setBgAiPrompt}
-                isBgAiGenerating={isBgAiGenerating}
-                handleBgAiGenerate={handleBgAiGenerate}
-                handleBgImageUpload={handleBgImageUpload}
-              />
+              <Suspense fallback={<StepSectionFallback />}>
+                <BackgroundStepSection
+                  backgroundSettings={backgroundSettings}
+                  setBackgroundSettings={setBackgroundSettings}
+                  bgAiPrompt={bgAiPrompt}
+                  setBgAiPrompt={setBgAiPrompt}
+                  isBgAiGenerating={isBgAiGenerating}
+                  handleBgAiGenerate={handleBgAiGenerate}
+                  handleBgImageUpload={handleBgImageUpload}
+                />
+              </Suspense>
             )}
 
             {/* AI DESIGN STEP */}
             {currentStep.id === "ai_design" && (
-              <AiDesignStepSection
-                aiPrompt={aiPrompt}
-                setAiPrompt={setAiPrompt}
-                isAiGenerating={isAiGenerating}
-                handleAiGenerate={handleAiGenerate}
-                aiGeneratedImage={aiGeneratedImage}
-                setAiGeneratedImage={setAiGeneratedImage}
-                handleApplyAiImage={handleApplyAiImage}
-                handleSaveAiImage={handleSaveAiImage}
-                handleDownloadAiImage={handleDownloadAiImage}
-                savedAiImages={savedAiImages}
-                setDeleteConfirmId={setDeleteConfirmId}
-                deleteConfirmId={deleteConfirmId}
-                handleDeleteSavedAiImage={handleDeleteSavedAiImage}
-              />
+              <Suspense fallback={<StepSectionFallback />}>
+                <AiDesignStepSection
+                  aiPrompt={aiPrompt}
+                  setAiPrompt={setAiPrompt}
+                  isAiGenerating={isAiGenerating}
+                  handleAiGenerate={handleAiGenerate}
+                  aiGeneratedImage={aiGeneratedImage}
+                  setAiGeneratedImage={setAiGeneratedImage}
+                  handleApplyAiImage={handleApplyAiImage}
+                  handleSaveAiImage={handleSaveAiImage}
+                  handleDownloadAiImage={handleDownloadAiImage}
+                  savedAiImages={savedAiImages}
+                  setDeleteConfirmId={setDeleteConfirmId}
+                  deleteConfirmId={deleteConfirmId}
+                  handleDeleteSavedAiImage={handleDeleteSavedAiImage}
+                />
+              </Suspense>
             )}
 
             {/* UPLOAD STEP */}
@@ -4406,22 +4447,6 @@ export default function ProductCustomizer() {
                     ? "Close Upload & Design"
                     : "Open Upload & Design"}
                 </Button>
-
-                {/* Dieline Info */}
-                <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold text-blue-700">
-                      Canvas Size
-                    </span>
-                    <span className="text-[10px] font-bold text-blue-900">
-                      {currentDielineDims.width}mm × {currentDielineDims.height}
-                      mm
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[9px] text-blue-600">
-                    {currentDielineDims.label} label dieline
-                  </p>
-                </div>
 
                 {/* Upload Actions */}
                 <div className="grid grid-cols-2 gap-2">
@@ -5133,25 +5158,27 @@ export default function ProductCustomizer() {
 
             {/* EXPORT STEP */}
             {currentStep.id === "export" && (
-              <ExportStepSection
-                isRecording={isRecording}
-                exportFormat={exportFormat}
-                setExportFormat={setExportFormat}
-                exportResolution={exportResolution}
-                setExportResolution={setExportResolution}
-                handleExportImage={handleExportImage}
-                videoFormat={videoFormat}
-                setVideoFormat={setVideoFormat}
-                handlePreviewVideo={handlePreviewVideo}
-                handleExportVideo={handleExportVideo}
-                handleAddToCart={handleAddToCart}
-                isAddingToCart={isAddingToCart}
-                isDielinePreviewOpen={isDielinePreviewOpen}
-                setIsDielinePreviewOpen={setIsDielinePreviewOpen}
-                modelDims={modelDims}
-                dielinePreviewUrl={dielinePreviewUrl}
-                handleDownloadDielinePreview={handleDownloadDielinePreview}
-              />
+              <Suspense fallback={<StepSectionFallback />}>
+                <ExportStepSection
+                  isRecording={isRecording}
+                  exportFormat={exportFormat}
+                  setExportFormat={setExportFormat}
+                  exportResolution={exportResolution}
+                  setExportResolution={setExportResolution}
+                  handleExportImage={handleExportImage}
+                  videoFormat={videoFormat}
+                  setVideoFormat={setVideoFormat}
+                  handlePreviewVideo={handlePreviewVideo}
+                  handleExportVideo={handleExportVideo}
+                  handleAddToCart={handleAddToCart}
+                  isAddingToCart={isAddingToCart}
+                  isDielinePreviewOpen={isDielinePreviewOpen}
+                  setIsDielinePreviewOpen={setIsDielinePreviewOpen}
+                  modelDims={modelDims}
+                  dielinePreviewUrl={dielinePreviewUrl}
+                  handleDownloadDielinePreview={handleDownloadDielinePreview}
+                />
+              </Suspense>
             )}
           </div>
         }
@@ -5618,93 +5645,101 @@ export default function ProductCustomizer() {
 
               {/* ─── Canvas Area + PiP Preview ─── */}
               {isMobileViewport ? (
-                <MobileDielineEditor
-                  dielineCanvasContainerRef={dielineCanvasContainerRef}
-                  dielineCanvasScrollRef={dielineCanvasScrollRef}
-                  dielineEditorRef={dielineEditorRef}
-                  handleDielineCanvasWheel={handleDielineCanvasWheel}
-                  TEXTURE_SIZE={TEXTURE_SIZE}
-                  uploadEditorLayers={uploadEditorLayers}
-                  selectedLayerId={selectedLayerId}
-                  setSelectedLayerId={setSelectedLayerId}
-                  handleUploadEditorLayerUpdate={handleUploadEditorLayerUpdate}
-                  removeLayer={removeLayer}
-                  duplicateLayer={duplicateLayer}
-                  handleTextureUpdate={handleTextureUpdate}
-                  uvOverlayUrl={uvOverlayUrl || undefined}
-                  uvBounds={uvBounds}
-                  dielineEditorTargetSize={dielineEditorTargetSize}
-                  mainAutoTextColor={mainAutoTextColor}
-                  mainWatermarkLogo={mainWatermarkLogo}
-                  customization={customization}
-                  mobileDielineDrawWidth={mobileDielineDrawWidth}
-                  mobileDielineDrawHeight={mobileDielineDrawHeight}
-                  dielineEditorTool={dielineEditorTool}
-                  setDielineEditorTool={setDielineEditorTool}
-                  isDielineCanvasPanning={isDielineCanvasPanning}
-                  handleDielinePanPointerDown={handleDielinePanPointerDown}
-                  handleDielinePanPointerMove={handleDielinePanPointerMove}
-                  handleDielinePanPointerUp={handleDielinePanPointerUp}
-                  handleDielinePanPointerCancel={handleDielinePanPointerCancel}
-                  dielineZoom={dielineZoom}
-                  setDielineZoom={setDielineZoom}
-                  adjustDielineZoom={adjustDielineZoom}
-                  canUndoLayerHistory={canUndoLayerHistory}
-                  canRedoLayerHistory={canRedoLayerHistory}
-                  handleUndoLayerHistory={handleUndoLayerHistory}
-                  handleRedoLayerHistory={handleRedoLayerHistory}
-                  showDielinePreview3D={showDielinePreview3D}
-                  setShowDielinePreview3D={setShowDielinePreview3D}
-                  modelUrl={modelUrl}
-                  activePrintAreaMeshName={activePrintAreaMeshName}
-                  isCapDisabled={isCapDisabled}
-                  textureCanvas={textureCanvas}
-                  capTextureCanvas={capTextureCanvas}
-                  meshColorOverrides={meshColorOverrides}
-                  currentCategory={currentCategory}
-                  dielinePreviewAutoRotate={dielinePreviewAutoRotate}
-                  isGlobalMaterialOverrideActive={
-                    isGlobalMaterialOverrideActive
-                  }
-                  dielinePreviewEffectiveDpr={dielinePreviewEffectiveDpr}
-                  dielinePreviewUseHd={dielinePreviewUseHd}
-                  useReducedEffects={useReducedEffects}
-                  backgroundSettings={backgroundSettings}
-                  deviceTier={deviceTier}
-                  capRotationAngle={capRotationAngle}
-                  currentDielineDims={currentDielineDims}
-                  setIsDielineEditorOpen={setIsDielineEditorOpen}
-                  editorSidebarTab={editorSidebarTab}
-                  setEditorSidebarTab={setEditorSidebarTab}
-                  mobileEditorPanelOpen={mobileEditorPanelOpen}
-                  setMobileEditorPanelOpen={setMobileEditorPanelOpen}
-                  handleAddImageRequest={handleAddImageRequest}
-                  handlePasteImageFromClipboard={handlePasteImageFromClipboard}
-                  uploadUrlInput={uploadUrlInput}
-                  setUploadUrlInput={setUploadUrlInput}
-                  handleAddImageFromUrl={handleAddImageFromUrl}
-                  isAddingUploadUrl={isAddingUploadUrl}
-                  dielineEditorImageLayers={dielineEditorImageLayers}
-                  clearUploadedImageLayers={clearUploadedImageLayers}
-                  removeUploadedImageLayer={removeUploadedImageLayer}
-                  handleAddTextRequest={handleAddTextRequest}
-                  selectedEditorLayer={selectedEditorLayer}
-                  hasSelectedEditorLayer={hasSelectedEditorLayer}
-                  selectedEditorLayerIsText={selectedEditorLayerIsText}
-                  selectedEditorLayerIsImage={selectedEditorLayerIsImage}
-                  quickLayerActions={quickLayerActions}
-                  textFeatureActions={textFeatureActions}
-                  dielineEditorTextLayers={dielineEditorTextLayers}
-                  aiPrompt={aiPrompt}
-                  setAiPrompt={setAiPrompt}
-                  handleAiGenerate={handleAiGenerate}
-                  isAiGenerating={isAiGenerating}
-                  aiGeneratedImage={aiGeneratedImage}
-                  handleApplyAiImage={handleApplyAiImage}
-                  handleSaveAiImage={handleSaveAiImage}
-                  savedAiImages={savedAiImages}
-                  addImageLayer={addImageLayer}
-                />
+                <Suspense fallback={<ViewerFallback />}>
+                  <MobileDielineEditor
+                    dielineCanvasContainerRef={dielineCanvasContainerRef}
+                    dielineCanvasScrollRef={dielineCanvasScrollRef}
+                    dielineEditorRef={dielineEditorRef}
+                    handleDielineCanvasWheel={handleDielineCanvasWheel}
+                    TEXTURE_SIZE={TEXTURE_SIZE}
+                    uploadEditorLayers={uploadEditorLayers}
+                    selectedLayerId={selectedLayerId}
+                    setSelectedLayerId={setSelectedLayerId}
+                    handleUploadEditorLayerUpdate={
+                      handleUploadEditorLayerUpdate
+                    }
+                    removeLayer={removeLayer}
+                    duplicateLayer={duplicateLayer}
+                    handleTextureUpdate={handleTextureUpdate}
+                    uvOverlayUrl={uvOverlayUrl || undefined}
+                    uvBounds={uvBounds}
+                    dielineEditorTargetSize={dielineEditorTargetSize}
+                    mainAutoTextColor={mainAutoTextColor}
+                    mainWatermarkLogo={mainWatermarkLogo}
+                    customization={customization}
+                    mobileDielineDrawWidth={mobileDielineDrawWidth}
+                    mobileDielineDrawHeight={mobileDielineDrawHeight}
+                    dielineEditorTool={dielineEditorTool}
+                    setDielineEditorTool={setDielineEditorTool}
+                    isDielineCanvasPanning={isDielineCanvasPanning}
+                    handleDielinePanPointerDown={handleDielinePanPointerDown}
+                    handleDielinePanPointerMove={handleDielinePanPointerMove}
+                    handleDielinePanPointerUp={handleDielinePanPointerUp}
+                    handleDielinePanPointerCancel={
+                      handleDielinePanPointerCancel
+                    }
+                    dielineZoom={dielineZoom}
+                    setDielineZoom={setDielineZoom}
+                    adjustDielineZoom={adjustDielineZoom}
+                    canUndoLayerHistory={canUndoLayerHistory}
+                    canRedoLayerHistory={canRedoLayerHistory}
+                    handleUndoLayerHistory={handleUndoLayerHistory}
+                    handleRedoLayerHistory={handleRedoLayerHistory}
+                    showDielinePreview3D={showDielinePreview3D}
+                    setShowDielinePreview3D={setShowDielinePreview3D}
+                    modelUrl={modelUrl}
+                    activePrintAreaMeshName={activePrintAreaMeshName}
+                    isCapDisabled={isCapDisabled}
+                    textureCanvas={textureCanvas}
+                    capTextureCanvas={capTextureCanvas}
+                    meshColorOverrides={meshColorOverrides}
+                    currentCategory={currentCategory}
+                    dielinePreviewAutoRotate={dielinePreviewAutoRotate}
+                    isGlobalMaterialOverrideActive={
+                      isGlobalMaterialOverrideActive
+                    }
+                    dielinePreviewEffectiveDpr={dielinePreviewEffectiveDpr}
+                    dielinePreviewUseHd={dielinePreviewUseHd}
+                    useReducedEffects={useReducedEffects}
+                    backgroundSettings={backgroundSettings}
+                    deviceTier={deviceTier}
+                    capRotationAngle={capRotationAngle}
+                    currentDielineDims={currentDielineDims}
+                    setIsDielineEditorOpen={setIsDielineEditorOpen}
+                    editorSidebarTab={editorSidebarTab}
+                    setEditorSidebarTab={setEditorSidebarTab}
+                    mobileEditorPanelOpen={mobileEditorPanelOpen}
+                    setMobileEditorPanelOpen={setMobileEditorPanelOpen}
+                    handleAddImageRequest={handleAddImageRequest}
+                    handlePasteImageFromClipboard={
+                      handlePasteImageFromClipboard
+                    }
+                    uploadUrlInput={uploadUrlInput}
+                    setUploadUrlInput={setUploadUrlInput}
+                    handleAddImageFromUrl={handleAddImageFromUrl}
+                    isAddingUploadUrl={isAddingUploadUrl}
+                    dielineEditorImageLayers={dielineEditorImageLayers}
+                    clearUploadedImageLayers={clearUploadedImageLayers}
+                    removeUploadedImageLayer={removeUploadedImageLayer}
+                    handleAddTextRequest={handleAddTextRequest}
+                    selectedEditorLayer={selectedEditorLayer}
+                    hasSelectedEditorLayer={hasSelectedEditorLayer}
+                    selectedEditorLayerIsText={selectedEditorLayerIsText}
+                    selectedEditorLayerIsImage={selectedEditorLayerIsImage}
+                    quickLayerActions={quickLayerActions}
+                    textFeatureActions={textFeatureActions}
+                    dielineEditorTextLayers={dielineEditorTextLayers}
+                    aiPrompt={aiPrompt}
+                    setAiPrompt={setAiPrompt}
+                    handleAiGenerate={handleAiGenerate}
+                    isAiGenerating={isAiGenerating}
+                    aiGeneratedImage={aiGeneratedImage}
+                    handleApplyAiImage={handleApplyAiImage}
+                    handleSaveAiImage={handleSaveAiImage}
+                    savedAiImages={savedAiImages}
+                    addImageLayer={addImageLayer}
+                  />
+                </Suspense>
               ) : (
                 <div
                   ref={dielineCanvasContainerRef}
@@ -5728,49 +5763,52 @@ export default function ProductCustomizer() {
                   {isMobileViewport && showDielinePreview3D && (
                     <div className="absolute top-2 right-2 z-50 w-[120px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[var(--surface-shadow-md)]">
                       <div className="relative aspect-[4/5] w-full">
-                        <BabylonViewer
-                          className="absolute inset-0"
-                          modelUrl={modelUrl}
-                          printAreaMeshName={activePrintAreaMeshName}
-                          disableCap={isCapDisabled}
-                          customization={customization}
-                          textureCanvas={textureCanvas}
-                          capTextureCanvas={capTextureCanvas}
-                          onCapPresenceChange={NOOP}
-                          onCapTargetFound={NOOP}
-                          onTargetFound={NOOP}
-                          requestUvOverlay={false}
-                          meshColorOverrides={meshColorOverrides}
-                          onMeshSelect={NOOP}
-                          onMeshesReady={NOOP}
-                          currentCategory={currentCategory}
-                          autoRotate={dielinePreviewAutoRotate}
-                          layers={uploadEditorLayers}
-                          selectedLayerId={null}
-                          onLayerUpdate={NOOP}
-                          onLayerDelete={NOOP}
-                          onLayerDuplicate={NOOP}
-                          onLayerSelect={NOOP}
-                          onLayerRotate={NOOP}
-                          globalMaterialOverride={
-                            isGlobalMaterialOverrideActive
-                          }
-                          activeTool="select"
-                          activeAnimation="none"
-                          isRecording={false}
-                          zoomAction={null}
-                          cameraViewAction={null}
-                          onCameraPoseChange={undefined}
-                          capRotationAngle={capRotationAngle}
-                          renderQuality={
-                            dielinePreviewUseHd ? "full" : "preview"
-                          }
-                          lowPerformanceMode={useReducedEffects}
-                          backgroundSettings={backgroundSettings}
-                          deviceTier={deviceTier}
-                          dpr={dielinePreviewEffectiveDpr}
-                          viewerRole="pip"
-                        />
+                        <Suspense fallback={<MiniViewerFallback />}>
+                          <BabylonViewer
+                            className="absolute inset-0"
+                            modelUrl={modelUrl}
+                            printAreaMeshName={activePrintAreaMeshName}
+                            disableCap={isCapDisabled}
+                            customization={customization}
+                            textureCanvas={textureCanvas}
+                            capTextureCanvas={capTextureCanvas}
+                            capLayers={capUploadEditorLayers}
+                            onCapPresenceChange={NOOP}
+                            onCapTargetFound={NOOP}
+                            onTargetFound={NOOP}
+                            requestUvOverlay={false}
+                            meshColorOverrides={meshColorOverrides}
+                            onMeshSelect={NOOP}
+                            onMeshesReady={NOOP}
+                            currentCategory={currentCategory}
+                            autoRotate={dielinePreviewAutoRotate}
+                            layers={uploadEditorLayers}
+                            selectedLayerId={null}
+                            onLayerUpdate={NOOP}
+                            onLayerDelete={NOOP}
+                            onLayerDuplicate={NOOP}
+                            onLayerSelect={NOOP}
+                            onLayerRotate={NOOP}
+                            globalMaterialOverride={
+                              isGlobalMaterialOverrideActive
+                            }
+                            activeTool="select"
+                            activeAnimation="none"
+                            isRecording={false}
+                            zoomAction={null}
+                            cameraViewAction={null}
+                            onCameraPoseChange={undefined}
+                            capRotationAngle={capRotationAngle}
+                            renderQuality={
+                              dielinePreviewUseHd ? "full" : "preview"
+                            }
+                            lowPerformanceMode={useReducedEffects}
+                            backgroundSettings={backgroundSettings}
+                            deviceTier={deviceTier}
+                            dpr={dielinePreviewEffectiveDpr}
+                            viewerRole="pip"
+                          />
+                        </Suspense>
                         {/* Toggle PiP visibility */}
                         <button
                           type="button"
@@ -6091,82 +6129,84 @@ export default function ProductCustomizer() {
 
         {/* 3D Viewer Area with Floating Controls */}
         {!isUploadDielineMode && (
-          <ProductCustomizerMainViewerArea
-            modelUrl={modelUrl}
-            setModelUrl={setModelUrl}
-            mainViewerRef={mainViewerRef}
-            activePrintAreaMeshName={activePrintAreaMeshName}
-            isCapDisabled={isCapDisabled}
-            customization={customization}
-            textureCanvas={textureCanvas}
-            capTextureCanvas={capTextureCanvas}
-            setHasCap={setHasCap}
-            setHasCapMesh={setHasCapMesh}
-            handleCapTargetFound={handleCapTargetFound}
-            handleTargetFound={handleTargetFound}
-            currentStep={currentStep}
-            meshColorOverrides={meshColorOverrides}
-            handleMeshSelection={handleMeshSelection}
-            handleMeshesDetected={handleMeshesDetected}
-            currentCategory={currentCategory}
-            autoRotate={autoRotate}
-            layers={layers}
-            selectedLayerId={selectedLayerId}
-            handleLayerUpdate={handleLayerUpdate}
-            removeLayer={removeLayer}
-            duplicateLayer={duplicateLayer}
-            setSelectedLayerId={setSelectedLayerId}
-            handleRotateLayer={handleRotateLayer}
-            canUndoLayerHistory={canUndoLayerHistory}
-            canRedoLayerHistory={canRedoLayerHistory}
-            handleUndoLayerHistory={handleUndoLayerHistory}
-            handleRedoLayerHistory={handleRedoLayerHistory}
-            isGlobalMaterialOverrideActive={isGlobalMaterialOverrideActive}
-            activeTool={activeTool}
-            setActiveTool={setActiveTool}
-            activeAnimation={activeAnimation}
-            isRecording={isRecording}
-            zoomAction={zoomAction}
-            cameraViewAction={cameraViewAction}
-            handleCameraPoseChange={handleCameraPoseChange}
-            capRotationAngle={capRotationAngle}
-            useReducedEffects={useReducedEffects}
-            backgroundSettings={backgroundSettings}
-            enableShadows={enableShadows}
-            deviceTier={deviceTier}
-            renderDpr={renderDpr}
-            isModelLoading={isModelLoading}
-            showPerfHud={showPerfHud}
-            perfStats={perfStats}
-            debugClientInfo={debugClientInfo}
-            isCameraDockOpen={isCameraDockOpen}
-            setIsCameraDockOpen={setIsCameraDockOpen}
-            activeCameraViewKey={activeCameraViewKey}
-            savedCameraViews={savedCameraViews}
-            applyCameraPreset={applyCameraPreset}
-            applySavedCameraView={applySavedCameraView}
-            handleSaveCameraView={handleSaveCameraView}
-            isUploading={isUploading}
-            TEXTURE_SIZE={TEXTURE_SIZE}
-            handleTextureUpdate={handleTextureUpdate}
-            showWatermarkOverlay={showWatermarkOverlay}
-            mainAutoTextColor={mainAutoTextColor}
-            mainWatermarkLogo={mainWatermarkLogo}
-            uvBounds={uvBounds}
-            targetDims={targetDims}
-            modelDims={modelDims}
-            hasCap={hasCap}
-            capLayers={capLayers}
-            selectedCapLayerId={selectedCapLayerId}
-            setSelectedCapLayerId={setSelectedCapLayerId}
-            handleCapLayerUpdate={handleCapLayerUpdate}
-            handleCapTextureUpdate={handleCapTextureUpdate}
-            capTextureEditorRef={capTextureEditorRef}
-            capShowWatermarkOverlay={capShowWatermarkOverlay}
-            capUvBounds={capUvBounds}
-            capTargetDims={capTargetDims}
-            capEffectiveColor={capEffectiveColor}
-          />
+          <Suspense fallback={<ViewerFallback />}>
+            <ProductCustomizerMainViewerArea
+              modelUrl={modelUrl}
+              setModelUrl={setModelUrl}
+              mainViewerRef={mainViewerRef}
+              activePrintAreaMeshName={activePrintAreaMeshName}
+              isCapDisabled={isCapDisabled}
+              customization={customization}
+              textureCanvas={textureCanvas}
+              capTextureCanvas={capTextureCanvas}
+              setHasCap={setHasCap}
+              setHasCapMesh={setHasCapMesh}
+              handleCapTargetFound={handleCapTargetFound}
+              handleTargetFound={handleTargetFound}
+              currentStep={currentStep}
+              meshColorOverrides={meshColorOverrides}
+              handleMeshSelection={handleMeshSelection}
+              handleMeshesDetected={handleMeshesDetected}
+              currentCategory={currentCategory}
+              autoRotate={autoRotate}
+              layers={layers}
+              selectedLayerId={selectedLayerId}
+              handleLayerUpdate={handleLayerUpdate}
+              removeLayer={removeLayer}
+              duplicateLayer={duplicateLayer}
+              setSelectedLayerId={setSelectedLayerId}
+              handleRotateLayer={handleRotateLayer}
+              canUndoLayerHistory={canUndoLayerHistory}
+              canRedoLayerHistory={canRedoLayerHistory}
+              handleUndoLayerHistory={handleUndoLayerHistory}
+              handleRedoLayerHistory={handleRedoLayerHistory}
+              isGlobalMaterialOverrideActive={isGlobalMaterialOverrideActive}
+              activeTool={activeTool}
+              setActiveTool={setActiveTool}
+              activeAnimation={activeAnimation}
+              isRecording={isRecording}
+              zoomAction={zoomAction}
+              cameraViewAction={cameraViewAction}
+              handleCameraPoseChange={handleCameraPoseChange}
+              capRotationAngle={capRotationAngle}
+              useReducedEffects={useReducedEffects}
+              backgroundSettings={backgroundSettings}
+              enableShadows={enableShadows}
+              deviceTier={deviceTier}
+              renderDpr={renderDpr}
+              isModelLoading={isModelLoading}
+              showPerfHud={showPerfHud}
+              perfStats={perfStats}
+              debugClientInfo={debugClientInfo}
+              isCameraDockOpen={isCameraDockOpen}
+              setIsCameraDockOpen={setIsCameraDockOpen}
+              activeCameraViewKey={activeCameraViewKey}
+              savedCameraViews={savedCameraViews}
+              applyCameraPreset={applyCameraPreset}
+              applySavedCameraView={applySavedCameraView}
+              handleSaveCameraView={handleSaveCameraView}
+              isUploading={isUploading}
+              TEXTURE_SIZE={TEXTURE_SIZE}
+              handleTextureUpdate={handleTextureUpdate}
+              showWatermarkOverlay={showWatermarkOverlay}
+              mainAutoTextColor={mainAutoTextColor}
+              mainWatermarkLogo={mainWatermarkLogo}
+              uvBounds={uvBounds}
+              targetDims={targetDims}
+              modelDims={modelDims}
+              hasCap={hasCap}
+              capLayers={capLayers}
+              selectedCapLayerId={selectedCapLayerId}
+              setSelectedCapLayerId={setSelectedCapLayerId}
+              handleCapLayerUpdate={handleCapLayerUpdate}
+              handleCapTextureUpdate={handleCapTextureUpdate}
+              capTextureEditorRef={capTextureEditorRef}
+              capShowWatermarkOverlay={capShowWatermarkOverlay}
+              capUvBounds={capUvBounds}
+              capTargetDims={capTargetDims}
+              capEffectiveColor={capEffectiveColor}
+            />
+          </Suspense>
         )}
 
         {/* Floating Zoom Controls removed */}

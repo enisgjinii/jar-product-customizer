@@ -322,6 +322,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
                 customization={customization}
                 textureCanvas={textureCanvas}
                 capTextureCanvas={capTextureCanvas}
+                capLayers={[]}
                 onCapPresenceChange={NOOP}
                 onCapTargetFound={NOOP}
                 onTargetFound={NOOP}

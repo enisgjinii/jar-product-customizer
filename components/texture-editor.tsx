@@ -591,38 +591,17 @@ export const TextureEditor = forwardRef<
       };
 
       const fromTarget = computeFromTargetSize();
+      if (fromTarget) return `${fromTarget.w} x ${fromTarget.h} px`;
 
-      // Prefer UV-derived pixel size when UV bounds appear trustworthy.
-      // If UV bounds span nearly the full texture (common for some meshes)
-      // or strongly disagree with mesh-derived aspect, use target-derived size.
+      // Fallback to UV-derived size only when mesh dimensions are unavailable.
       if (uvBounds) {
         const uvW = Math.max(0, uvBounds.max[0] - uvBounds.min[0]);
         const uvH = Math.max(0, uvBounds.max[1] - uvBounds.min[1]);
         const areaW = Math.round(uvW * width);
         const areaH = Math.round(uvH * height);
 
-        if (areaW > 0 && areaH > 0) {
-          if (fromTarget) {
-            const uvLooksFullTexture = uvW >= 0.96 && uvH >= 0.96;
-            const uvAspect = areaW / Math.max(areaH, 1);
-            const targetAspect = fromTarget.w / Math.max(fromTarget.h, 1);
-            const aspectMismatch =
-              Math.abs(
-                Math.log(
-                  Math.max(uvAspect, 1e-5) / Math.max(targetAspect, 1e-5),
-                ),
-              ) > 0.25;
-
-            if (uvLooksFullTexture || aspectMismatch) {
-              return `${fromTarget.w} x ${fromTarget.h} px`;
-            }
-          }
-
-          return `${areaW} x ${areaH} px`;
-        }
+        if (areaW > 0 && areaH > 0) return `${areaW} x ${areaH} px`;
       }
-
-      if (fromTarget) return `${fromTarget.w} x ${fromTarget.h} px`;
 
       // Avoid misleading "full texture" placeholder sizes in hidden 3D mode
       // while target bounds are still resolving.
