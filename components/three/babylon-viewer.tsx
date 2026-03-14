@@ -682,6 +682,31 @@ function getMeshOriginalTwoSidedLighting(
   return current;
 }
 
+function applyMeshSidedness(
+  mesh: Mesh,
+  material: PBRMaterial | StandardMaterial,
+  forceDoubleSided = false,
+): void {
+  const originalBackFaceCulling = getMeshOriginalBackFaceCulling(mesh, true);
+  const backFaceCulling = forceDoubleSided ? false : originalBackFaceCulling;
+
+  material.backFaceCulling = backFaceCulling;
+
+  if (material instanceof PBRMaterial) {
+    const originalTwoSidedLighting = getMeshOriginalTwoSidedLighting(
+      mesh,
+      false,
+    );
+    const shouldUseTwoSidedLighting =
+      forceDoubleSided || !backFaceCulling || originalTwoSidedLighting;
+
+    material.twoSidedLighting = shouldUseTwoSidedLighting;
+    // Imported double-sided solids often look fine in Blender but show black
+    // backside facets in Babylon unless normals are forced forward.
+    material.forceNormalForward = shouldUseTwoSidedLighting;
+  }
+}
+
 function getMeshOriginalColorHex(mesh: Mesh): string | undefined {
   const meta = (mesh.metadata ??= {}) as Record<string, unknown>;
   const saved = meta.__originalDisplayColorHex;
@@ -1696,17 +1721,10 @@ export const BabylonViewer = memo(
                 if (!isDedicatedTargetSurface) {
                   mat.transparencyMode = PBRMaterial.MATERIAL_OPAQUE;
                 }
-                mat.backFaceCulling = isDedicatedTargetSurface
-                  ? false
-                  : getMeshOriginalBackFaceCulling(mesh, true);
-                mat.twoSidedLighting = isDedicatedTargetSurface
-                  ? true
-                  : getMeshOriginalTwoSidedLighting(mesh, false);
+                applyMeshSidedness(mesh, mat, isDedicatedTargetSurface);
               } else if (mat instanceof StandardMaterial) {
                 mat.alpha = 1;
-                mat.backFaceCulling = isDedicatedTargetSurface
-                  ? false
-                  : getMeshOriginalBackFaceCulling(mesh, true);
+                applyMeshSidedness(mesh, mat, isDedicatedTargetSurface);
               }
             }
 
@@ -2174,29 +2192,32 @@ export const BabylonViewer = memo(
             mat.clearCoat.roughness = origPBR?.clearCoat?.isEnabled
               ? origPBR.clearCoat.roughness
               : DEFAULT_LABEL_FINISH_MATERIAL.clearcoatRoughness;
-            mat.backFaceCulling = isDedicatedTargetSurfaceMesh(target)
-              ? false
-              : getMeshOriginalBackFaceCulling(target, true);
-            mat.twoSidedLighting = isDedicatedTargetSurfaceMesh(target)
-              ? true
-              : getMeshOriginalTwoSidedLighting(target, false);
+            applyMeshSidedness(
+              target,
+              mat,
+              isDedicatedTargetSurfaceMesh(target),
+            );
             target.material = mat;
             shellMatRef.current = mat;
           } else {
             shellMatRef.current = mat;
+            applyMeshSidedness(
+              target,
+              mat,
+              isDedicatedTargetSurfaceMesh(target),
+            );
           }
 
           const isDedicatedPrintSurface =
             isLikelyDedicatedPrintSurfaceMesh(target);
           // Check whether there is actual user-uploaded content (text/image layers).
-          // When only the watermark/placeholder is shown, skip the opaque white
-          // fill so the jar body colour shows through instead of a white rectangle.
           const currentLayers = propsRef.current.layers ?? [];
           const hasUserContent = hasRenderableLayerContent(currentLayers);
           setDedicatedSurfaceVisibility(target, true);
-          const useOpaqueComposite = !isDedicatedPrintSurface && hasUserContent;
-          // Body-mesh fallback targets need an opaque composite to prevent cutout
-          // artifacts. Dedicated label meshes should preserve alpha.
+          const useOpaqueComposite = !isDedicatedPrintSurface;
+          // Body-mesh fallback targets should always receive a flattened
+          // composite so placeholder/logo artwork stays readable on dark models
+          // instead of being multiplied away by the container color.
           if (useOpaqueComposite) {
             ctx.globalCompositeOperation = "source-over";
             ctx.fillStyle = color3ToCssRgb(compositeBaseColor);
@@ -2207,12 +2228,9 @@ export const BabylonViewer = memo(
           lastLabelTextureSignatureRef.current = canvasSignature ?? null;
           shellMeshRef.current = target;
 
-          // When there is user content, keep material white so texture pixels
-          // are not tinted. When only the watermark is visible, use the body
-          // colour so the placeholder blends naturally with the jar.
-          mat.albedoColor = hasUserContent
-            ? new Color3(1, 1, 1)
-            : compositeBaseColor;
+          // Keep texture pixels true-to-source so auto-contrast placeholder
+          // artwork remains readable on dark containers.
+          mat.albedoColor = new Color3(1, 1, 1);
           mat.albedoTexture = tex;
           mat.albedoTexture.hasAlpha = !useOpaqueComposite;
           mat.useAlphaFromAlbedoTexture = !useOpaqueComposite;
@@ -2311,16 +2329,20 @@ export const BabylonViewer = memo(
             mat.albedoColor = new Color3(1, 1, 1);
             mat.roughness = origPBR != null ? origPBR.roughness : 0.4;
             mat.metallic = origPBR != null ? origPBR.metallic : 0;
-            mat.backFaceCulling = isDedicatedTargetSurfaceMesh(capMesh)
-              ? false
-              : getMeshOriginalBackFaceCulling(capMesh, true);
-            mat.twoSidedLighting = isDedicatedTargetSurfaceMesh(capMesh)
-              ? true
-              : getMeshOriginalTwoSidedLighting(capMesh, false);
+            applyMeshSidedness(
+              capMesh,
+              mat,
+              isDedicatedTargetSurfaceMesh(capMesh),
+            );
             capMesh.material = mat;
             capShellMatRef.current = mat;
           } else {
             capShellMatRef.current = mat;
+            applyMeshSidedness(
+              capMesh,
+              mat,
+              isDedicatedTargetSurfaceMesh(capMesh),
+            );
           }
 
           setDedicatedSurfaceVisibility(
