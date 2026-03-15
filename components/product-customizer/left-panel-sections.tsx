@@ -431,14 +431,7 @@ interface ModelsStepSectionProps {
   modelUrl: string;
   setModelUrl: (value: string) => void;
   setCurrentCategory: (value: string) => void;
-  selectedDisplayModel?: DisplayModel | null;
   selectedModelIndex: number;
-  activeModelConfig?: {
-    name: string;
-    path: string;
-    printAreaMeshName?: string;
-    disableCap?: boolean;
-  } | null;
 }
 
 export function ModelsStepSection({
@@ -453,18 +446,13 @@ export function ModelsStepSection({
   modelUrl,
   setModelUrl,
   setCurrentCategory,
-  selectedDisplayModel,
   selectedModelIndex,
-  activeModelConfig,
 }: ModelsStepSectionProps) {
   const [visibleModelLimit, setVisibleModelLimit] = useState(
     INITIAL_MODEL_CARD_COUNT,
   );
   const totalModels = modelCategories.reduce((s, c) => s + c.models.length, 0);
   const hasSearchQuery = searchQuery.trim().length > 0;
-  const selectedModelName =
-    activeModelConfig?.name ?? selectedDisplayModel?.name;
-  const selectedModelCategory = selectedDisplayModel?.categoryName ?? null;
   const effectiveVisibleLimit = Math.max(
     visibleModelLimit,
     selectedModelIndex >= 0 ? selectedModelIndex + 1 : 0,
@@ -488,34 +476,6 @@ export function ModelsStepSection({
             {modelCategories.length} categories &middot; {totalModels} verified
             models
           </p>
-        </div>
-
-        <div className="rounded-xl border border-gray-100 bg-gradient-to-b from-white to-gray-50 p-2.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
-                Current Model
-              </p>
-              <p className="truncate text-xs font-semibold text-gray-800">
-                {selectedModelName ?? "No model selected"}
-              </p>
-              <p className="truncate text-[10px] text-gray-500">
-                {selectedModelCategory
-                  ? cleanCategoryName(selectedModelCategory)
-                  : "Waiting for model selection"}
-              </p>
-            </div>
-            {activeModelConfig?.disableCap && (
-              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-semibold text-amber-700">
-                No Cap
-              </span>
-            )}
-          </div>
-          {activeModelConfig?.path && (
-            <div className="mt-2 truncate rounded-md bg-white px-2 py-1 font-mono text-[9px] text-gray-500 ring-1 ring-gray-100">
-              {activeModelConfig.path}
-            </div>
-          )}
         </div>
       </div>
 

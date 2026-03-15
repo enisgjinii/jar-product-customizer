@@ -2335,6 +2335,12 @@ export const BabylonViewer = memo(
           const hasUserContent = hasRenderableLayerContent(currentLayers);
           setDedicatedSurfaceVisibility(target, true);
           const useOpaqueComposite = !isDedicatedPrintSurface;
+          // When the dedicated print surface has no real user content (only
+          // a placeholder/watermark), render it with alpha blending so the
+          // underlying jar body colour shows through instead of a solid
+          // white band.
+          const showTransparentPlaceholder =
+            isDedicatedPrintSurface && !hasUserContent;
           // Body-mesh fallback targets should always receive a flattened
           // composite so placeholder/logo artwork stays readable on dark models
           // instead of being multiplied away by the container color.
@@ -2352,12 +2358,14 @@ export const BabylonViewer = memo(
           // artwork remains readable on dark containers.
           mat.albedoColor = new Color3(1, 1, 1);
           mat.albedoTexture = tex;
-          mat.albedoTexture.hasAlpha = !useOpaqueComposite;
-          mat.useAlphaFromAlbedoTexture = !useOpaqueComposite;
-          mat.alpha = 1;
-          mat.transparencyMode = useOpaqueComposite
-            ? PBRMaterial.MATERIAL_OPAQUE
-            : PBRMaterial.PBRMATERIAL_ALPHABLEND;
+          const useAlpha = !useOpaqueComposite || showTransparentPlaceholder;
+          mat.albedoTexture.hasAlpha = useAlpha;
+          mat.useAlphaFromAlbedoTexture = useAlpha;
+          mat.alpha = showTransparentPlaceholder ? 0.35 : 1;
+          mat.transparencyMode =
+            useAlpha || showTransparentPlaceholder
+              ? PBRMaterial.PBRMATERIAL_ALPHABLEND
+              : PBRMaterial.MATERIAL_OPAQUE;
         },
         [],
       );
