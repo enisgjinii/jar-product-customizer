@@ -3,18 +3,24 @@
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
 
 import type {
+  CameraViewPresetId,
   CustomizationState,
   CustomizationUpdater,
 } from "@/types/customizer";
 import {
   Box,
+  Camera,
   ChevronRight,
   Download,
+  Hand,
   Image as ImageIcon,
   Layers,
   Loader2,
+  MousePointer2,
   Play,
   Plus,
+  RotateCcw,
+  RotateCw,
   Search,
   Sparkles,
   Trash2,
@@ -40,7 +46,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import type { BackgroundSettings } from "@/components/mockup-layout";
 
-import { MATERIALS, VIDEO_PRESETS } from "@/lib/constants";
+import { CAMERA_VIEW_PRESETS, MATERIALS, VIDEO_PRESETS } from "@/lib/constants";
 import {
   LABEL_FINISH_OPTIONS,
   applyExclusiveExtraFinishSelection,
@@ -680,6 +686,204 @@ export function ModelsStepSection({
             </div>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface LayoutStepSectionProps {
+  activeTool: "select" | "hand";
+  setActiveTool: (value: "select" | "hand") => void;
+  autoRotate: boolean;
+  setAutoRotate: (value: boolean) => void;
+  triggerZoom: (type: "in" | "out" | "reset") => void;
+  applyCameraPreset: (preset: CameraViewPresetId) => void;
+  activeCameraViewKey: string;
+  savedCameraViews: Array<{ id: string; label: string }>;
+  applySavedCameraView: (viewId: string) => void;
+  handleSaveCameraView: () => void;
+}
+
+export function LayoutStepSection({
+  activeTool,
+  setActiveTool,
+  autoRotate,
+  setAutoRotate,
+  triggerZoom,
+  applyCameraPreset,
+  activeCameraViewKey,
+  savedCameraViews,
+  applySavedCameraView,
+  handleSaveCameraView,
+}: LayoutStepSectionProps) {
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl border border-gray-100 bg-white p-3">
+        <div className="mb-2 flex items-center gap-2">
+          <div className="rounded-md bg-gray-900 p-1 text-white">
+            <Camera className="h-3.5 w-3.5" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-gray-900">3D Layout</p>
+            <p className="text-[10px] text-gray-500">
+              Control view, camera, and model navigation.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTool("select")}
+            className={`flex h-9 items-center justify-center gap-2 rounded-lg border text-[11px] font-semibold transition-colors ${
+              activeTool === "select"
+                ? "border-gray-900 bg-gray-900 text-white"
+                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+            }`}
+          >
+            <MousePointer2 className="h-3.5 w-3.5" />
+            Select
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTool("hand")}
+            className={`flex h-9 items-center justify-center gap-2 rounded-lg border text-[11px] font-semibold transition-colors ${
+              activeTool === "hand"
+                ? "border-gray-900 bg-gray-900 text-white"
+                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+            }`}
+          >
+            <Hand className="h-3.5 w-3.5" />
+            Pan
+          </button>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
+          <div>
+            <p className="text-[11px] font-semibold text-gray-800">
+              Auto Rotate
+            </p>
+            <p className="text-[10px] text-gray-500">
+              Spin the model while previewing.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAutoRotate(!autoRotate)}
+            className={`flex h-8 items-center gap-1 rounded-full px-3 text-[10px] font-semibold transition-colors ${
+              autoRotate
+                ? "bg-gray-900 text-white"
+                : "bg-white text-gray-600 ring-1 ring-gray-200"
+            }`}
+          >
+            <RotateCw className="h-3.5 w-3.5" />
+            {autoRotate ? "On" : "Off"}
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-gray-100 bg-white p-3">
+        <p className="mb-2 text-[11px] font-bold tracking-wider text-gray-900 uppercase">
+          View Presets
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {CAMERA_VIEW_PRESETS.map((preset) => {
+            const active = activeCameraViewKey === `preset:${preset.id}`;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyCameraPreset(preset.id)}
+                className={`flex h-9 items-center justify-center rounded-lg border px-2 text-[11px] font-semibold transition-colors ${
+                  active
+                    ? "border-gray-900 bg-gray-900 text-white"
+                    : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-gray-100 bg-white p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-[11px] font-bold tracking-wider text-gray-900 uppercase">
+            Zoom & Reset
+          </p>
+          <button
+            type="button"
+            onClick={() => triggerZoom("reset")}
+            className="inline-flex items-center gap-1 rounded-md border border-gray-200 px-2 py-1 text-[10px] font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 text-[11px]"
+            onClick={() => triggerZoom("in")}
+          >
+            Zoom In
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 text-[11px]"
+            onClick={() => triggerZoom("out")}
+          >
+            Zoom Out
+          </Button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-gray-100 bg-white p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-[11px] font-bold tracking-wider text-gray-900 uppercase">
+            Saved Views
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 bg-black px-2.5 text-[10px] text-white hover:bg-gray-800"
+            onClick={handleSaveCameraView}
+          >
+            <Plus className="mr-1 h-3 w-3" />
+            Save View
+          </Button>
+        </div>
+        {savedCameraViews.length > 0 ? (
+          <div className="space-y-1.5">
+            {savedCameraViews.map((view) => {
+              const active = activeCameraViewKey === `saved:${view.id}`;
+              return (
+                <button
+                  key={view.id}
+                  type="button"
+                  onClick={() => applySavedCameraView(view.id)}
+                  className={`flex h-9 w-full items-center justify-between rounded-lg border px-2.5 text-xs transition-colors ${
+                    active
+                      ? "border-gray-900 bg-gray-900 text-white"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                  }`}
+                >
+                  <span className="truncate font-medium">{view.label}</span>
+                  <Box className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-4 text-center text-[11px] text-gray-500">
+            Save a camera angle to reuse it later.
+          </div>
+        )}
       </div>
     </div>
   );

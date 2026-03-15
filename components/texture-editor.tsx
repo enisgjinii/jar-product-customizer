@@ -1174,19 +1174,19 @@ export const TextureEditor = forwardRef<
     );
     const isSelectedImageLayer = selectedLayer?.type === "image";
     const transformerPadding = isSelectedImageLayer
-      ? 24
+      ? 2
       : selectedLayer
-        ? 16
-        : 10;
+        ? 10
+        : 8;
     const transformerRotateOffset = isSelectedImageLayer
-      ? 54
+      ? 28
       : selectedLayer
-        ? 46
-        : 40;
+        ? 34
+        : 30;
     const transformerAnchorSize = isSelectedImageLayer
-      ? 14
+      ? 16
       : selectedLayer
-        ? 13
+        ? 14
         : 12;
 
     return (
@@ -2388,7 +2388,7 @@ export const TextureEditor = forwardRef<
                 // 6 resize anchors (4 corners + middle-left + middle-right)
                 // + 1 rotation anchor at top-center.
                 // Corners → proportional scaling; middle L/R → horizontal stretch.
-                keepRatio={true}
+                keepRatio={isSelectedImageLayer}
                 centeredScaling={false}
                 enabledAnchors={[
                   "top-left",
@@ -2400,14 +2400,15 @@ export const TextureEditor = forwardRef<
                 ]}
                 anchorSize={transformerAnchorSize}
                 anchorCornerRadius={0}
-                anchorStroke="#2196F3"
-                anchorFill="#2196F3"
-                anchorStrokeWidth={1}
-                borderStroke="#2196F3"
+                anchorStroke="#4da3ff"
+                anchorFill="#ffffff"
+                anchorStrokeWidth={2}
+                borderStroke="#4da3ff"
                 borderStrokeWidth={2}
-                borderDash={[8, 5]}
+                borderDash={[10, 6]}
                 rotateAnchorOffset={transformerRotateOffset}
                 rotateAnchorCursor="grab"
+                rotateLineVisible={true}
                 padding={transformerPadding}
                 flipEnabled={false}
                 ignoreStroke={true}
@@ -2415,26 +2416,24 @@ export const TextureEditor = forwardRef<
                 useSingleNodeRotation={true}
                 anchorStyleFunc={(anchor: Konva.Shape) => {
                   const rect = anchor as unknown as Konva.Rect;
-                  // Make the rotation anchor a circle with a rotation-arrow look
                   if (anchor.hasName("rotater")) {
-                    rect.cornerRadius(8);
-                    anchor.fill("#2196F3");
-                    anchor.stroke("#1565C0");
+                    rect.cornerRadius(5);
+                    anchor.fill("#ffffff");
+                    anchor.stroke("#4da3ff");
                     anchor.strokeWidth(2);
-                    anchor.width(16);
-                    anchor.height(16);
-                    anchor.offsetX(8);
-                    anchor.offsetY(8);
+                    anchor.width(18);
+                    anchor.height(18);
+                    anchor.offsetX(9);
+                    anchor.offsetY(9);
                   } else {
-                    // Resize anchors: solid blue squares
-                    rect.cornerRadius(0);
-                    anchor.fill("#2196F3");
-                    anchor.stroke("#1565C0");
-                    anchor.strokeWidth(1);
-                    anchor.width(12);
-                    anchor.height(12);
-                    anchor.offsetX(6);
-                    anchor.offsetY(6);
+                    rect.cornerRadius(2);
+                    anchor.fill("#ffffff");
+                    anchor.stroke("#4da3ff");
+                    anchor.strokeWidth(2);
+                    anchor.width(14);
+                    anchor.height(14);
+                    anchor.offsetX(7);
+                    anchor.offsetY(7);
                   }
                 }}
                 boundBoxFunc={(oldBox, newBox) => {

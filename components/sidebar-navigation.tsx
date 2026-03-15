@@ -9,6 +9,8 @@ import {
   Download,
   Layers,
   MoreHorizontal,
+  Move3d,
+  Palette,
   Wallpaper,
   Wand2,
 } from "lucide-react";
@@ -23,7 +25,9 @@ interface SidebarItem {
 const sidebarItems: SidebarItem[] = [
   { id: "upload", icon: Wand2, label: "Edit" },
   { id: "models", icon: Box, label: "Models" },
-  { id: "material", icon: Layers, label: "Layout" },
+  { id: "color", icon: Palette, label: "Color" },
+  { id: "material", icon: Layers, label: "Material" },
+  { id: "layout", icon: Move3d, label: "Layout" },
   { id: "background", icon: Wallpaper, label: "Background" },
   { id: "export", icon: Download, label: "Export" },
   { id: "finish", icon: MoreHorizontal, label: "More" },

@@ -150,6 +150,11 @@ const MaterialStepSection = lazy(() =>
     (module) => ({ default: module.MaterialStepSection }),
   ),
 );
+const LayoutStepSection = lazy(() =>
+  import("@/components/product-customizer/left-panel-sections").then(
+    (module) => ({ default: module.LayoutStepSection }),
+  ),
+);
 const FinishStepSection = lazy(() =>
   import("@/components/product-customizer/left-panel-sections").then(
     (module) => ({ default: module.FinishStepSection }),
@@ -274,6 +279,17 @@ function getImagePlacementScale(options: {
       : Math.min(areaWidth / base.width, areaHeight / base.height);
 
   return Math.max(minScale, Math.min(maxScale, rawScale * fitRatio));
+}
+
+function getSurfacePixelSize(textureSize: number, uvBounds?: UvBounds | null) {
+  return {
+    width: uvBounds
+      ? (uvBounds.max[0] - uvBounds.min[0]) * textureSize
+      : textureSize,
+    height: uvBounds
+      ? (uvBounds.max[1] - uvBounds.min[1]) * textureSize
+      : textureSize,
+  };
 }
 
 function getLayerSizeForSurface(layer: DesignLayer, imageBaseSize: number) {
@@ -825,16 +841,47 @@ export default function ProductCustomizer() {
 
   // Model loading state — driven by BabylonViewer's onMeshesReady callback
   const [isModelLoading, setIsModelLoading] = useState(false);
+  const modelLoadTimeoutRef = useRef<number | null>(null);
+
+  const clearModelLoadingState = useCallback(() => {
+    setIsModelLoading(false);
+    if (modelLoadTimeoutRef.current !== null) {
+      window.clearTimeout(modelLoadTimeoutRef.current);
+      modelLoadTimeoutRef.current = null;
+    }
+  }, []);
 
   // Mark loading complete when meshes are ready
-  const handleMeshesReadyWithLoading = useCallback((_meshes: MeshInfo[]) => {
-    setIsModelLoading(false);
-  }, []);
+  const handleMeshesReadyWithLoading = useCallback(
+    (_meshes: MeshInfo[]) => {
+      clearModelLoadingState();
+    },
+    [clearModelLoadingState],
+  );
 
   // When modelUrl changes, mark as loading until meshes arrive
   useEffect(() => {
-    if (modelUrl) setIsModelLoading(true);
-  }, [modelUrl]);
+    if (!modelUrl) {
+      clearModelLoadingState();
+      return;
+    }
+
+    setIsModelLoading(true);
+    if (modelLoadTimeoutRef.current !== null) {
+      window.clearTimeout(modelLoadTimeoutRef.current);
+    }
+    modelLoadTimeoutRef.current = window.setTimeout(() => {
+      setIsModelLoading(false);
+      modelLoadTimeoutRef.current = null;
+    }, 15000);
+
+    return () => {
+      if (modelLoadTimeoutRef.current !== null) {
+        window.clearTimeout(modelLoadTimeoutRef.current);
+        modelLoadTimeoutRef.current = null;
+      }
+    };
+  }, [clearModelLoadingState, modelUrl]);
 
   const [isGlobalMaterialOverrideActive, setIsGlobalMaterialOverrideActive] =
     useState(false);
@@ -842,6 +889,9 @@ export default function ProductCustomizer() {
     type: "in" | "out" | "reset";
     timestamp: number;
   } | null>(null);
+  const triggerViewerZoom = useCallback((type: "in" | "out" | "reset") => {
+    setZoomAction({ type, timestamp: Date.now() });
+  }, []);
 
   // 2D Dieline Editor Mode
   const [isDielineEditorOpen, setIsDielineEditorOpen] = useState(false);
@@ -2208,6 +2258,35 @@ export default function ProductCustomizer() {
     [getMainLabelCenter],
   );
 
+  const getMainImageAutoPlacement = useCallback(
+    (aspect: number) => {
+      const surfaceSize = getSurfacePixelSize(TEXTURE_SIZE, uvBounds);
+      const center = getMainLabelCenter();
+      const visiblePadding = Math.max(18, Math.round(TEXTURE_SIZE * 0.018));
+      const safeAreaWidth = Math.max(1, surfaceSize.width - visiblePadding * 2);
+      const safeAreaHeight = Math.max(
+        1,
+        surfaceSize.height - visiblePadding * 2,
+      );
+      const scale = getImagePlacementScale({
+        aspect,
+        areaWidth: safeAreaWidth,
+        areaHeight: safeAreaHeight,
+        baseSize: IMAGE_BASE_SIZE,
+        mode: "contain",
+        fitRatio: 0.96,
+        maxScale: 4,
+      });
+
+      return {
+        x: center.x,
+        y: center.y,
+        scale,
+      };
+    },
+    [IMAGE_BASE_SIZE, TEXTURE_SIZE, getMainLabelCenter, uvBounds],
+  );
+
   useEffect(() => {
     if (!uvBounds) return;
     applyLayersChange(
@@ -2364,12 +2443,6 @@ export default function ProductCustomizer() {
   const addImageLayer = useCallback(
     (url: string) => {
       const id = Math.random().toString(36).substr(2, 9);
-      const uvW = uvBounds
-        ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
-        : TEXTURE_SIZE;
-      const uvH = uvBounds
-        ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
-        : TEXTURE_SIZE;
       // Open the dieline editor immediately, but only add the image layer
       // after its real dimensions are known (prevents aspect-jump/downward shift).
       setStepIndex(0);
@@ -2379,23 +2452,16 @@ export default function ProductCustomizer() {
       loadImageFromSource(url)
         .then((img) => {
           const aspect = img.width / Math.max(1, img.height);
-          const scale = getImagePlacementScale({
-            aspect,
-            areaWidth: uvW,
-            areaHeight: uvH,
-            baseSize: IMAGE_BASE_SIZE,
-            mode: "contain",
-            fitRatio: AUTO_IMAGE_INITIAL_FIT_RATIO,
-          });
+          const placement = getMainImageAutoPlacement(aspect);
           const newLayer: DesignLayer = clampLayerPosition({
             id,
             type: "image",
             content: url,
-            x: defaultLayerCenter.x,
-            y: defaultLayerCenter.y,
-            scale,
-            scaleX: scale,
-            scaleY: scale,
+            x: placement.x,
+            y: placement.y,
+            scale: placement.scale,
+            scaleX: placement.scale,
+            scaleY: placement.scale,
             rotation: 0,
             imageAspect: aspect,
             visible: true,
@@ -2415,14 +2481,10 @@ export default function ProductCustomizer() {
         });
     },
     [
-      AUTO_IMAGE_INITIAL_FIT_RATIO,
-      IMAGE_BASE_SIZE,
-      TEXTURE_SIZE,
       applyLayersChange,
       clampLayerPosition,
-      defaultLayerCenter,
+      getMainImageAutoPlacement,
       loadImageFromSource,
-      uvBounds,
     ],
   );
 
@@ -2483,14 +2545,10 @@ export default function ProductCustomizer() {
       applyLayersChange((prev) =>
         prev.map((layer) => {
           if (layer.id !== id) return layer;
-
-          const uvW = uvBounds
-            ? (uvBounds.max[0] - uvBounds.min[0]) * TEXTURE_SIZE
-            : TEXTURE_SIZE;
-          const uvH = uvBounds
-            ? (uvBounds.max[1] - uvBounds.min[1]) * TEXTURE_SIZE
-            : TEXTURE_SIZE;
-          const { x: centerX, y: centerY } = getMainLabelCenter();
+          const surfaceSize = getSurfacePixelSize(TEXTURE_SIZE, uvBounds);
+          const imagePlacement = getMainImageAutoPlacement(
+            layer.imageAspect ?? 1,
+          );
 
           let baseW = IMAGE_BASE_SIZE;
           let baseH = IMAGE_BASE_SIZE;
@@ -2506,23 +2564,19 @@ export default function ProductCustomizer() {
           // Fill the printable area and center the image automatically.
           const scale =
             layer.type === "image"
-              ? getImagePlacementScale({
-                  aspect: layer.imageAspect ?? 1,
-                  areaWidth: uvW,
-                  areaHeight: uvH,
-                  baseSize: IMAGE_BASE_SIZE,
-                  mode: "cover",
-                  fitRatio: FIT_TO_LABEL_FILL_RATIO,
-                  maxScale: 4,
-                })
+              ? imagePlacement.scale
               : Math.max(
                   0.05,
                   Math.min(
                     4,
-                    Math.max(uvW / baseW, uvH / baseH) *
-                      FIT_TO_LABEL_FILL_RATIO,
+                    Math.max(
+                      surfaceSize.width / baseW,
+                      surfaceSize.height / baseH,
+                    ) * FIT_TO_LABEL_FILL_RATIO,
                   ),
                 );
+          const { x: centerX, y: centerY } =
+            layer.type === "image" ? imagePlacement : getMainLabelCenter();
 
           return clampLayerPosition({
             ...layer,
@@ -2537,12 +2591,13 @@ export default function ProductCustomizer() {
     },
     [
       applyLayersChange,
-      uvBounds,
       TEXTURE_SIZE,
       IMAGE_BASE_SIZE,
       FIT_TO_LABEL_FILL_RATIO,
       getMainLabelCenter,
+      getMainImageAutoPlacement,
       clampLayerPosition,
+      uvBounds,
     ],
   );
 
@@ -4235,6 +4290,23 @@ export default function ProductCustomizer() {
               </Suspense>
             )}
 
+            {currentStep.id === "layout" && (
+              <Suspense fallback={<StepSectionFallback />}>
+                <LayoutStepSection
+                  activeTool={activeTool}
+                  setActiveTool={setActiveTool}
+                  autoRotate={autoRotate}
+                  setAutoRotate={setAutoRotate}
+                  triggerZoom={triggerViewerZoom}
+                  applyCameraPreset={applyCameraPreset}
+                  activeCameraViewKey={activeCameraViewKey}
+                  savedCameraViews={savedCameraViews}
+                  applySavedCameraView={applySavedCameraView}
+                  handleSaveCameraView={handleSaveCameraView}
+                />
+              </Suspense>
+            )}
+
             {/* FINISH STEP */}
             {currentStep.id === "finish" && (
               <Suspense fallback={<StepSectionFallback />}>
@@ -5749,20 +5821,94 @@ export default function ProductCustomizer() {
                       : "order-2 items-center rounded-2xl border border-slate-200 p-2 pt-4 pb-14"
                   }`}
                   style={{
-                    backgroundColor: "#f0f4f8",
-                    backgroundImage:
-                      "radial-gradient(circle, #cbd5e1 0.5px, transparent 0.5px)",
+                    backgroundColor: "#eef4fb",
+                    backgroundImage: `
+                      linear-gradient(rgba(148,163,184,0.18) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(148,163,184,0.18) 1px, transparent 1px),
+                      linear-gradient(rgba(148,163,184,0.08) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(148,163,184,0.08) 1px, transparent 1px),
+                      radial-gradient(circle at top, rgba(255,255,255,0.92), rgba(255,255,255,0) 58%)
+                    `,
                     backgroundSize: isMobileViewport
-                      ? "16px 16px"
-                      : "20px 20px",
+                      ? "72px 72px, 72px 72px, 18px 18px, 18px 18px, 100% 100%"
+                      : "96px 96px, 96px 96px, 24px 24px, 24px 24px, 100% 100%",
+                    backgroundPosition:
+                      "-1px -1px, -1px -1px, -1px -1px, -1px -1px, 0 0",
                   }}
                 >
                   {!isMobileViewport && renderDielineRightDock("overlay")}
 
                   {/* Floating 3D PiP Preview (mobile only) */}
                   {isMobileViewport && showDielinePreview3D && (
-                    <div className="absolute top-2 right-2 z-50 w-[120px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[var(--surface-shadow-md)]">
-                      <div className="relative aspect-[4/5] w-full">
+                    <div className="absolute top-2 right-2 z-50 flex w-[min(272px,calc(100vw-1rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-[var(--surface-shadow-md)] backdrop-blur-md">
+                      <div className="flex items-center justify-between gap-2 px-3 py-2">
+                        <span className="text-[11px] font-semibold text-slate-700">
+                          3D Preview
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDielinePreviewHdMode((prev) => !prev)
+                            }
+                            disabled={
+                              !dielinePreviewCanUseHd || useReducedEffects
+                            }
+                            className={`rounded-md px-2 py-1 text-[10px] font-semibold transition-colors ${
+                              dielinePreviewUseHd
+                                ? "bg-sky-50 text-sky-700"
+                                : "text-slate-500 hover:bg-slate-100"
+                            } disabled:cursor-not-allowed disabled:opacity-45`}
+                            title={
+                              dielinePreviewCanUseHd
+                                ? "Toggle HD preview quality"
+                                : "HD preview is disabled on low-power devices"
+                            }
+                          >
+                            HD
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDielinePreviewAutoRotate((prev) => !prev)
+                            }
+                            className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100"
+                            title={
+                              dielinePreviewAutoRotate
+                                ? "Stop rotation"
+                                : "Rotate preview"
+                            }
+                          >
+                            <RotateCw
+                              className={`h-3.5 w-3.5 ${
+                                dielinePreviewAutoRotate
+                                  ? "animate-spin [animation-duration:2.4s]"
+                                  : ""
+                              }`}
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (hasPlacedDesignContent) {
+                                setShowDielinePreview3D(true);
+                                return;
+                              }
+                              setShowDielinePreview3D(false);
+                            }}
+                            disabled={hasPlacedDesignContent}
+                            className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+                            title={
+                              hasPlacedDesignContent
+                                ? "3D preview stays visible while reviewing placed designs"
+                                : "Hide 3D preview"
+                            }
+                          >
+                            <EyeOff className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="relative aspect-[5/4] w-full overflow-hidden bg-gradient-to-b from-slate-50 via-white to-slate-100">
                         <Suspense fallback={<MiniViewerFallback />}>
                           <BabylonViewer
                             className="absolute inset-0"
@@ -5809,34 +5955,6 @@ export default function ProductCustomizer() {
                             viewerRole="pip"
                           />
                         </Suspense>
-                        {/* Toggle PiP visibility */}
-                        <button
-                          type="button"
-                          onClick={() => setShowDielinePreview3D(false)}
-                          className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between px-1.5 py-1">
-                        <span className="text-[8px] font-semibold text-slate-500">
-                          Live 3D
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDielinePreviewAutoRotate((prev) => !prev)
-                          }
-                          className={`flex h-4 w-4 items-center justify-center rounded-full transition-colors ${
-                            dielinePreviewAutoRotate
-                              ? "bg-slate-800 text-white"
-                              : "bg-slate-100 text-slate-500"
-                          }`}
-                        >
-                          <RotateCw
-                            className={`h-2.5 w-2.5 ${dielinePreviewAutoRotate ? "animate-spin [animation-duration:2.4s]" : ""}`}
-                          />
-                        </button>
                       </div>
                     </div>
                   )}
@@ -6175,6 +6293,7 @@ export default function ProductCustomizer() {
               deviceTier={deviceTier}
               renderDpr={renderDpr}
               isModelLoading={isModelLoading}
+              clearModelLoadingState={clearModelLoadingState}
               showPerfHud={showPerfHud}
               perfStats={perfStats}
               debugClientInfo={debugClientInfo}

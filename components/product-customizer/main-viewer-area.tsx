@@ -71,6 +71,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     deviceTier,
     renderDpr,
     isModelLoading,
+    clearModelLoadingState,
     showPerfHud,
     perfStats,
     debugClientInfo,
@@ -134,12 +135,16 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     setTimeout(() => setModelUrl(currentUrl), 100);
   }, [modelUrl, setModelUrl]);
 
-  const handleViewerError = useCallback((error: unknown) => {
-    console.error("[3D Viewer] Error:", error);
-    toast.error("Failed to load 3D model. Retrying...", {
-      duration: 3000,
-    });
-  }, []);
+  const handleViewerError = useCallback(
+    (error: unknown) => {
+      console.error("[3D Viewer] Error:", error);
+      clearModelLoadingState?.();
+      toast.error("Failed to load 3D model. Retrying...", {
+        duration: 3000,
+      });
+    },
+    [clearModelLoadingState],
+  );
 
   const handleMainCanvasReady = useCallback((canvas: HTMLCanvasElement) => {
     canvas.dataset.viewerRole = "main";

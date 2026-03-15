@@ -271,6 +271,7 @@ export const STEPS = [
   { id: "upload", label: "Upload" },
   { id: "color", label: "Color" },
   { id: "material", label: "Material" },
+  { id: "layout", label: "Layout" },
   { id: "finish", label: "Finish" },
   { id: "models", label: "Models" },
   { id: "background", label: "Background" },

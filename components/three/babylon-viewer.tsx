@@ -156,6 +156,7 @@ type MeshCandidate = {
   mesh: Mesh;
   size: Vector3;
   volume: number;
+  vertexCount: number;
   nameLower: string;
   centerY: number;
   dims: [number, number, number];
@@ -295,10 +296,80 @@ function buildMeshCandidate(mesh: Mesh): MeshCandidate | null {
     mesh,
     size,
     volume: Math.abs(size.x * size.y * size.z),
+    vertexCount: mesh.getTotalVertices?.() ?? 0,
     nameLower: mesh.name?.toLowerCase().trim() ?? "",
     centerY: bi.boundingBox.centerWorld.y,
     dims,
   };
+}
+
+function resolveEmbossedCapOverlayMeshIds(
+  candidates: MeshCandidate[],
+): Set<number> {
+  if (candidates.length < 2) return new Set();
+
+  const topCenterY = Math.max(
+    ...candidates.map((candidate) => candidate.centerY),
+  );
+  const bottomCenterY = Math.min(
+    ...candidates.map((candidate) => candidate.centerY),
+  );
+  const centerSpan = Math.max(topCenterY - bottomCenterY, 0.0001);
+  const overallFootprint = Math.max(
+    ...candidates.map((candidate) =>
+      Math.max(candidate.dims[1], candidate.dims[2]),
+    ),
+    0.0001,
+  );
+  const overlayIds = new Set<number>();
+
+  for (const candidate of candidates) {
+    const footprint = Math.max(candidate.dims[1], candidate.dims[2]);
+    const thickness = candidate.dims[0];
+    const thinness = thickness / Math.max(candidate.dims[2], 0.0001);
+    const verticalRatio = (candidate.centerY - bottomCenterY) / centerSpan;
+    const coverage = footprint / overallFootprint;
+
+    if (candidate.vertexCount < 20000) continue;
+    if (verticalRatio < 0.76) continue;
+    if (thinness > 0.28) continue;
+    if (coverage < 0.68) continue;
+    if (
+      candidate.nameLower.includes("plane") ||
+      hasPrintSurfaceHint(candidate.nameLower)
+    ) {
+      continue;
+    }
+
+    const hasSupportingMeshUnderneath = candidates.some((other) => {
+      if (other.mesh.uniqueId === candidate.mesh.uniqueId) return false;
+      if (other.centerY >= candidate.centerY) return false;
+      if (other.vertexCount <= 0) return false;
+      if (
+        other.nameLower.includes("plane") ||
+        hasPrintSurfaceHint(other.nameLower)
+      ) {
+        return false;
+      }
+
+      const otherFootprint = Math.max(other.dims[1], other.dims[2]);
+      const footprintDelta =
+        Math.abs(otherFootprint - footprint) / Math.max(footprint, 0.0001);
+      const verticalGap = candidate.centerY - other.centerY;
+
+      return (
+        footprintDelta < 0.18 &&
+        other.dims[0] > thickness * 2.2 &&
+        verticalGap < centerSpan * 0.3
+      );
+    });
+
+    if (hasSupportingMeshUnderneath) {
+      overlayIds.add(candidate.mesh.uniqueId);
+    }
+  }
+
+  return overlayIds;
 }
 
 function resolveMainPrintTarget(
@@ -1735,6 +1806,7 @@ export const BabylonViewer = memo(
             const labelCandidates: MeshCandidate[] = [];
             const topSurfaceCandidates: MeshCandidate[] = [];
             const capGeometryCandidates: MeshCandidate[] = [];
+            const geometryCandidates: MeshCandidate[] = [];
 
             for (const mesh of allMeshes) {
               if (!(mesh instanceof Mesh)) continue;
@@ -1759,6 +1831,9 @@ export const BabylonViewer = memo(
               counter++;
 
               const candidate = buildMeshCandidate(mesh);
+              if (candidate) {
+                geometryCandidates.push(candidate);
+              }
               const isCapGeometry = isCapMesh(mesh.name);
               if (isCapGeometry) {
                 if (props.disableCap) mesh.isVisible = false;
@@ -1783,19 +1858,44 @@ export const BabylonViewer = memo(
               }
             }
 
+            const embossedCapOverlayMeshIds =
+              resolveEmbossedCapOverlayMeshIds(geometryCandidates);
+            if (embossedCapOverlayMeshIds.size > 0) {
+              for (const candidate of geometryCandidates) {
+                if (!embossedCapOverlayMeshIds.has(candidate.mesh.uniqueId)) {
+                  continue;
+                }
+                candidate.mesh.isVisible = false;
+                candidate.mesh.isPickable = false;
+              }
+            }
+
+            const filteredLabelCandidates = labelCandidates.filter(
+              (candidate) =>
+                !embossedCapOverlayMeshIds.has(candidate.mesh.uniqueId),
+            );
+            const filteredTopSurfaceCandidates = topSurfaceCandidates.filter(
+              (candidate) =>
+                !embossedCapOverlayMeshIds.has(candidate.mesh.uniqueId),
+            );
+            const filteredCapGeometryCandidates = capGeometryCandidates.filter(
+              (candidate) =>
+                !embossedCapOverlayMeshIds.has(candidate.mesh.uniqueId),
+            );
+
             const mainTargetCandidate = resolveMainPrintTarget(
-              labelCandidates,
+              filteredLabelCandidates,
               props.printAreaMeshName,
             );
             const topTargetCandidate = resolveTopPrintTarget(
-              topSurfaceCandidates,
+              filteredTopSurfaceCandidates,
               [
-                ...labelCandidates,
-                ...topSurfaceCandidates,
-                ...capGeometryCandidates,
+                ...filteredLabelCandidates,
+                ...filteredTopSurfaceCandidates,
+                ...filteredCapGeometryCandidates,
               ],
               mainTargetCandidate,
-              capGeometryCandidates,
+              filteredCapGeometryCandidates,
             );
             const targetMesh = mainTargetCandidate?.mesh ?? null;
             const topTargetMesh = topTargetCandidate?.mesh ?? null;
