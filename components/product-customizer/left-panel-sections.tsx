@@ -431,6 +431,8 @@ interface ModelsStepSectionProps {
   modelUrl: string;
   setModelUrl: (value: string) => void;
   setCurrentCategory: (value: string) => void;
+  selectedDisplayModel?: DisplayModel | null;
+  selectedModelIndex: number;
   activeModelConfig?: {
     name: string;
     path: string;
@@ -451,6 +453,8 @@ export function ModelsStepSection({
   modelUrl,
   setModelUrl,
   setCurrentCategory,
+  selectedDisplayModel,
+  selectedModelIndex,
   activeModelConfig,
 }: ModelsStepSectionProps) {
   const [visibleModelLimit, setVisibleModelLimit] = useState(
@@ -459,14 +463,8 @@ export function ModelsStepSection({
   const totalModels = modelCategories.reduce((s, c) => s + c.models.length, 0);
   const hasSearchQuery = searchQuery.trim().length > 0;
   const selectedModelName =
-    activeModelConfig?.name ??
-    displayModels.find((m) => m.path === modelUrl)?.name;
-  const selectedModelCategory =
-    displayModels.find((m) => m.path === modelUrl)?.categoryName ?? null;
-  const selectedModelIndex = useMemo(
-    () => displayModels.findIndex((m) => m.path === modelUrl),
-    [displayModels, modelUrl],
-  );
+    activeModelConfig?.name ?? selectedDisplayModel?.name;
+  const selectedModelCategory = selectedDisplayModel?.categoryName ?? null;
   const effectiveVisibleLimit = Math.max(
     visibleModelLimit,
     selectedModelIndex >= 0 ? selectedModelIndex + 1 : 0,

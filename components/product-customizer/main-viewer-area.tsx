@@ -1,7 +1,25 @@
 "use client";
 
-import { memo, useCallback, useMemo } from "react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  memo,
+  useCallback,
+  useMemo,
+} from "react";
 
+import type {
+  CustomizationState,
+  DesignLayer,
+  DeviceTier,
+  SavedCameraView,
+  UvBounds,
+  Vec3,
+  ViewerTool,
+  ViewerZoomAction,
+} from "@/types/customizer";
 import {
   Box,
   Copy,
@@ -17,15 +35,447 @@ import {
   X,
 } from "lucide-react";
 
+import type { AnimationType } from "@/components/animation-controller";
+import type { BackgroundSettings } from "@/components/mockup-layout";
 import { ModelErrorBoundary } from "@/components/model-error-boundary";
 import { PerfDebugHud } from "@/components/product-customizer/perf-debug-hud";
-import { TextureEditor } from "@/components/texture-editor";
-import { BabylonViewer } from "@/components/three/babylon-viewer";
+import {
+  TextureEditor,
+  type TextureEditorHandle,
+} from "@/components/texture-editor";
+import {
+  BabylonViewer,
+  type BabylonViewerHandle,
+  type BabylonViewerProps,
+} from "@/components/three/babylon-viewer";
 
 import { CAMERA_VIEW_PRESETS } from "@/lib/constants";
 import { toast } from "@/lib/texture-utils";
 
-function ProductCustomizerMainViewerAreaComponent(props: any) {
+import type { PerfDebugStats } from "@/hooks/use-product-customizer-perf-debug";
+
+type ViewerTargetDimensions = {
+  center: Vec3;
+  size: Vec3;
+};
+
+type StepSummary = {
+  id: string;
+  label: string;
+};
+
+interface ProductCustomizerMainViewerAreaProps {
+  modelUrl: string;
+  setModelUrl: Dispatch<SetStateAction<string>>;
+  mainViewerRef: RefObject<BabylonViewerHandle | null>;
+  activePrintAreaMeshName?: string | null;
+  isCapDisabled: boolean;
+  customization: CustomizationState;
+  textureCanvas: HTMLCanvasElement | null;
+  capTextureCanvas: HTMLCanvasElement | null;
+  setHasCap: Dispatch<SetStateAction<boolean>>;
+  setHasCapMesh: Dispatch<SetStateAction<boolean>>;
+  handleCapTargetFound: NonNullable<BabylonViewerProps["onCapTargetFound"]>;
+  handleTargetFound: NonNullable<BabylonViewerProps["onTargetFound"]>;
+  currentStep: StepSummary;
+  meshColorOverrides: Record<string, string>;
+  handleMeshSelection: BabylonViewerProps["onMeshSelect"];
+  handleMeshesDetected: NonNullable<BabylonViewerProps["onMeshesReady"]>;
+  currentCategory: string;
+  autoRotate: boolean;
+  layers: DesignLayer[];
+  selectedLayerId: string | null;
+  handleLayerUpdate: BabylonViewerProps["onLayerUpdate"];
+  removeLayer: BabylonViewerProps["onLayerDelete"];
+  duplicateLayer: BabylonViewerProps["onLayerDuplicate"];
+  setSelectedLayerId: BabylonViewerProps["onLayerSelect"];
+  handleRotateLayer?: BabylonViewerProps["onLayerRotate"];
+  canUndoLayerHistory: boolean;
+  canRedoLayerHistory: boolean;
+  handleUndoLayerHistory: () => void;
+  handleRedoLayerHistory: () => void;
+  isGlobalMaterialOverrideActive: boolean;
+  activeTool: ViewerTool;
+  setActiveTool: Dispatch<SetStateAction<ViewerTool>>;
+  activeAnimation: AnimationType;
+  isRecording: boolean;
+  zoomAction: ViewerZoomAction | null;
+  cameraViewAction: BabylonViewerProps["cameraViewAction"];
+  handleCameraPoseChange?: BabylonViewerProps["onCameraPoseChange"];
+  capRotationAngle: number;
+  useReducedEffects: boolean;
+  backgroundSettings: BackgroundSettings;
+  enableShadows: boolean;
+  deviceTier: DeviceTier;
+  renderDpr: number;
+  isModelLoading: boolean;
+  clearModelLoadingState?: () => void;
+  showPerfHud: boolean;
+  perfStats: PerfDebugStats;
+  debugClientInfo: string;
+  isCameraDockOpen: boolean;
+  setIsCameraDockOpen: Dispatch<SetStateAction<boolean>>;
+  activeCameraViewKey: string;
+  savedCameraViews: SavedCameraView[];
+  applyCameraPreset: (
+    presetId: (typeof CAMERA_VIEW_PRESETS)[number]["id"],
+  ) => void;
+  applySavedCameraView: (viewId: string) => void;
+  handleSaveCameraView: () => void;
+  isUploading: boolean;
+  TEXTURE_SIZE: number;
+  handleTextureUpdate: (canvas: HTMLCanvasElement) => void;
+  showWatermarkOverlay: boolean;
+  mainAutoTextColor: string;
+  mainWatermarkLogo: string;
+  uvBounds: UvBounds | null;
+  targetDims: ViewerTargetDimensions | null;
+  modelDims: Vec3 | null;
+  hasCap: boolean;
+  capLayers: DesignLayer[];
+  handleCapLayerUpdate: BabylonViewerProps["onLayerUpdate"];
+  handleCapTextureUpdate: (canvas: HTMLCanvasElement) => void;
+  capTextureEditorRef: RefObject<TextureEditorHandle | null>;
+  capShowWatermarkOverlay: boolean;
+  capUvBounds: UvBounds | null;
+  capTargetDims: ViewerTargetDimensions | null;
+  capEffectiveColor?: string;
+}
+
+interface ViewerToolbarButtonProps {
+  title: string;
+  onClick: () => void;
+  children: ReactNode;
+  disabled?: boolean;
+  active?: boolean;
+  sizeClassName?: string;
+  inactiveClassName?: string;
+  hoverClassName?: string;
+  activeClassName?: string;
+  disabledClassName?: string;
+  className?: string;
+}
+
+interface CameraViewsDockProps {
+  isOpen: boolean;
+  setIsOpen: Dispatch<SetStateAction<boolean>>;
+  activeCameraViewKey: string;
+  savedCameraViews: SavedCameraView[];
+  applyCameraPreset: (
+    presetId: (typeof CAMERA_VIEW_PRESETS)[number]["id"],
+  ) => void;
+  applySavedCameraView: (viewId: string) => void;
+  handleSaveCameraView: () => void;
+}
+
+interface SelectionActionToolbarProps {
+  activeTool: ViewerTool;
+  setActiveTool: Dispatch<SetStateAction<ViewerTool>>;
+  selectedLayerId: string | null;
+  duplicateLayer: BabylonViewerProps["onLayerDuplicate"];
+  removeLayer: BabylonViewerProps["onLayerDelete"];
+}
+
+interface HiddenTextureEditorsProps {
+  modelUrl: string;
+  TEXTURE_SIZE: number;
+  layers: DesignLayer[];
+  handleLayerUpdate: BabylonViewerProps["onLayerUpdate"];
+  handleTextureUpdate: (canvas: HTMLCanvasElement) => void;
+  showWatermarkOverlay: boolean;
+  mainAutoTextColor: string;
+  customization: CustomizationState;
+  mainWatermarkLogo: string;
+  uvBounds: UvBounds | null;
+  hiddenEditorTargetSize: { x: number; y: number; z: number } | null;
+  hasCap: boolean;
+  capTextureEditorRef: RefObject<TextureEditorHandle | null>;
+  capLayers: DesignLayer[];
+  handleCapLayerUpdate: BabylonViewerProps["onLayerUpdate"];
+  handleCapTextureUpdate: (canvas: HTMLCanvasElement) => void;
+  capShowWatermarkOverlay: boolean;
+  capEffectiveColor?: string;
+  capUvBounds: UvBounds | null;
+  hiddenCapEditorTargetSize: { x: number; y: number; z: number } | null;
+}
+
+function ViewerToolbarDivider({ vertical = false }: { vertical?: boolean }) {
+  return vertical ? (
+    <div className="mx-0.5 h-5 w-px bg-neutral-200" />
+  ) : (
+    <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
+  );
+}
+
+function ViewerToolbarButton({
+  title,
+  onClick,
+  children,
+  disabled = false,
+  active = false,
+  sizeClassName = "h-9 w-9",
+  inactiveClassName = "text-neutral-500",
+  hoverClassName = "hover:bg-neutral-100 hover:text-neutral-800",
+  activeClassName = "bg-neutral-900 text-white shadow-sm",
+  disabledClassName = "disabled:pointer-events-none disabled:opacity-30",
+  className = "",
+}: ViewerToolbarButtonProps) {
+  const stateClasses = active
+    ? activeClassName
+    : `${inactiveClassName} ${hoverClassName}`;
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`group relative flex ${sizeClassName} items-center justify-center rounded-lg transition-all ${stateClasses} ${disabledClassName} ${className}`}
+      title={title}
+    >
+      {children}
+    </button>
+  );
+}
+
+function CameraViewsDock({
+  isOpen,
+  setIsOpen,
+  activeCameraViewKey,
+  savedCameraViews,
+  applyCameraPreset,
+  applySavedCameraView,
+  handleSaveCameraView,
+}: CameraViewsDockProps) {
+  return (
+    <div className="relative">
+      {isOpen && (
+        <div className="border-border/80 bg-background/95 absolute right-full bottom-0 mr-3 w-[280px] overflow-hidden rounded-2xl border shadow-[var(--surface-shadow-lg)] backdrop-blur-sm">
+          <div className="border-border/70 flex items-center justify-between border-b px-3 py-2.5">
+            <span className="text-foreground text-xs font-semibold tracking-wide">
+              Camera Views
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              className="text-muted-foreground hover:text-foreground rounded-md p-1 transition-colors"
+              title="Close views"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="max-h-[46vh] overflow-y-auto p-3">
+            <div className="grid grid-cols-2 gap-2">
+              {CAMERA_VIEW_PRESETS.map((preset) => {
+                const isActive = activeCameraViewKey === `preset:${preset.id}`;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyCameraPreset(preset.id)}
+                    className={`flex h-10 items-center justify-center rounded-lg border px-2 text-[11px] font-semibold transition-all ${
+                      isActive
+                        ? "border-foreground/15 bg-foreground text-background shadow-sm"
+                        : "border-border bg-muted/20 text-foreground/80 hover:bg-muted/35 hover:text-foreground"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {savedCameraViews.length > 0 && (
+              <>
+                <div className="border-border/70 my-3 border-t" />
+                <p className="text-muted-foreground mb-2 text-[10px] font-semibold tracking-wider uppercase">
+                  Saved
+                </p>
+                <div className="space-y-1.5">
+                  {savedCameraViews.map((view) => {
+                    const isActive = activeCameraViewKey === `saved:${view.id}`;
+                    return (
+                      <button
+                        key={view.id}
+                        type="button"
+                        onClick={() => applySavedCameraView(view.id)}
+                        className={`flex h-9 w-full items-center justify-between rounded-lg border px-2.5 text-xs transition-colors ${
+                          isActive
+                            ? "border-foreground/20 bg-foreground text-background"
+                            : "border-border bg-muted/15 text-foreground/80 hover:bg-muted/35 hover:text-foreground"
+                        }`}
+                      >
+                        <span className="truncate font-medium">
+                          {view.label}
+                        </span>
+                        <Box className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={handleSaveCameraView}
+              className="bg-foreground text-background hover:bg-foreground/90 mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Save Current View
+            </button>
+          </div>
+        </div>
+      )}
+
+      <ViewerToolbarButton
+        title={isOpen ? "Hide views" : "Camera views"}
+        onClick={() => setIsOpen((prev) => !prev)}
+        active={isOpen}
+      >
+        <Box className="h-4 w-4 transition-transform group-hover:scale-105" />
+        {savedCameraViews.length > 0 && (
+          <span className="absolute -top-1 -right-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-neutral-900 px-1 text-[9px] font-bold text-white">
+            {savedCameraViews.length}
+          </span>
+        )}
+      </ViewerToolbarButton>
+    </div>
+  );
+}
+
+function SelectionActionToolbar({
+  activeTool,
+  setActiveTool,
+  selectedLayerId,
+  duplicateLayer,
+  removeLayer,
+}: SelectionActionToolbarProps) {
+  if (!selectedLayerId) return null;
+
+  return (
+    <div className="absolute bottom-4 left-1/2 z-20 hidden -translate-x-1/2 md:flex">
+      <div className="flex items-center gap-1 rounded-xl border border-neutral-200/60 bg-white/95 px-2 py-1.5 shadow-[var(--surface-shadow-md)] backdrop-blur-md">
+        <ViewerToolbarButton
+          title="Move"
+          onClick={() => setActiveTool("select")}
+          active={activeTool === "select"}
+          sizeClassName="h-8 w-8"
+          className="group"
+        >
+          <Move className="h-4 w-4" />
+        </ViewerToolbarButton>
+
+        <ViewerToolbarDivider vertical />
+
+        <ViewerToolbarButton
+          title="Duplicate"
+          onClick={() => duplicateLayer(selectedLayerId)}
+          sizeClassName="h-8 w-8"
+          inactiveClassName="text-neutral-400"
+          hoverClassName="hover:bg-neutral-100 hover:text-neutral-700"
+        >
+          <Copy className="h-4 w-4" />
+        </ViewerToolbarButton>
+
+        <ViewerToolbarButton
+          title="Delete"
+          onClick={() => removeLayer(selectedLayerId)}
+          sizeClassName="h-8 w-8"
+          inactiveClassName="text-neutral-400"
+          hoverClassName="hover:bg-red-500/20 hover:text-red-400"
+        >
+          <Trash2 className="h-4 w-4" />
+        </ViewerToolbarButton>
+      </div>
+    </div>
+  );
+}
+
+const NOOP_LAYER_SELECT = () => {};
+
+const HiddenTextureEditors = memo(function HiddenTextureEditors({
+  modelUrl,
+  TEXTURE_SIZE,
+  layers,
+  handleLayerUpdate,
+  handleTextureUpdate,
+  showWatermarkOverlay,
+  mainAutoTextColor,
+  customization,
+  mainWatermarkLogo,
+  uvBounds,
+  hiddenEditorTargetSize,
+  hasCap,
+  capTextureEditorRef,
+  capLayers,
+  handleCapLayerUpdate,
+  handleCapTextureUpdate,
+  capShowWatermarkOverlay,
+  capEffectiveColor,
+  capUvBounds,
+  hiddenCapEditorTargetSize,
+}: HiddenTextureEditorsProps) {
+  const forceLightWatermarkTheme = useMemo(() => {
+    const lowerModelUrl = String(modelUrl || "").toLowerCase();
+    const modelLooksBlack = lowerModelUrl.includes("black");
+    const textContrastIsLight =
+      String(mainAutoTextColor || "").toLowerCase() === "#ffffff" ||
+      String(mainAutoTextColor || "").toLowerCase() === "white";
+    return modelLooksBlack || textContrastIsLight;
+  }, [mainAutoTextColor, modelUrl]);
+
+  return (
+    <div className="pointer-events-none absolute top-0 left-0 h-0 w-0 overflow-hidden opacity-0">
+      <TextureEditor
+        width={TEXTURE_SIZE}
+        height={TEXTURE_SIZE}
+        layers={layers}
+        selectedLayerId={null}
+        onLayerSelect={NOOP_LAYER_SELECT}
+        onLayerUpdate={handleLayerUpdate}
+        onTextureUpdate={handleTextureUpdate}
+        uvOverlayUrl={undefined}
+        showWatermarkOverlay={showWatermarkOverlay}
+        watermarkOpacity={0.36}
+        placeholderTextColor={mainAutoTextColor}
+        surfaceColorHint={customization.color}
+        forceLightWatermarkTheme={forceLightWatermarkTheme}
+        watermarkUrl={mainWatermarkLogo}
+        uvBounds={uvBounds}
+        targetSize={hiddenEditorTargetSize}
+        stickerMaterial={customization.labelFinish.stickerMaterial}
+        labelFinishes={customization.labelFinish.finishes}
+        extraFinishes={customization.labelFinish.extraFinishes}
+        interactive={false}
+      />
+      {hasCap && (
+        <TextureEditor
+          ref={capTextureEditorRef}
+          width={512}
+          height={512}
+          layers={capLayers}
+          selectedLayerId={null}
+          onLayerSelect={NOOP_LAYER_SELECT}
+          onLayerUpdate={handleCapLayerUpdate}
+          onTextureUpdate={handleCapTextureUpdate}
+          uvOverlayUrl={undefined}
+          showWatermarkOverlay={capShowWatermarkOverlay}
+          watermarkOpacity={0.36}
+          surfaceColorHint={capEffectiveColor ?? customization.color}
+          uvBounds={capUvBounds ?? undefined}
+          targetSize={hiddenCapEditorTargetSize}
+          interactive={false}
+        />
+      )}
+    </div>
+  );
+});
+HiddenTextureEditors.displayName = "HiddenTextureEditors";
+
+function ProductCustomizerMainViewerAreaComponent(
+  props: ProductCustomizerMainViewerAreaProps,
+) {
   const {
     modelUrl,
     setModelUrl,
@@ -94,8 +544,6 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     // Cap-related props for hidden cap TextureEditor
     hasCap,
     capLayers,
-    selectedCapLayerId,
-    setSelectedCapLayerId,
     handleCapLayerUpdate,
     handleCapTextureUpdate,
     capTextureEditorRef,
@@ -120,15 +568,6 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     [backgroundSettings],
   );
 
-  const forceLightWatermarkTheme = useMemo(() => {
-    const lowerModelUrl = String(modelUrl || "").toLowerCase();
-    const modelLooksBlack = lowerModelUrl.includes("black");
-    const textContrastIsLight =
-      String(mainAutoTextColor || "").toLowerCase() === "#ffffff" ||
-      String(mainAutoTextColor || "").toLowerCase() === "white";
-    return modelLooksBlack || textContrastIsLight;
-  }, [modelUrl, mainAutoTextColor]);
-
   const handleViewerRetry = useCallback(() => {
     const currentUrl = modelUrl;
     setModelUrl("");
@@ -145,6 +584,10 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
     },
     [clearModelLoadingState],
   );
+
+  const handleViewerModelReady = useCallback(() => {
+    clearModelLoadingState?.();
+  }, [clearModelLoadingState]);
 
   const handleMainCanvasReady = useCallback((canvas: HTMLCanvasElement) => {
     canvas.dataset.viewerRole = "main";
@@ -168,7 +611,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
             ref={mainViewerRef}
             className="absolute inset-0 z-10 h-full w-full"
             modelUrl={modelUrl}
-            printAreaMeshName={activePrintAreaMeshName}
+            printAreaMeshName={activePrintAreaMeshName ?? undefined}
             disableCap={isCapDisabled}
             customization={customization}
             textureCanvas={textureCanvas}
@@ -213,6 +656,7 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
             preserveDrawingBuffer={true}
             viewerRole="main"
             onCanvasReady={handleMainCanvasReady}
+            onModelReady={handleViewerModelReady}
             onError={handleViewerError}
           />
         </ModelErrorBoundary>
@@ -244,264 +688,102 @@ function ProductCustomizerMainViewerAreaComponent(props: any) {
 
         {showViewerChrome && (
           <div className="absolute top-1/2 right-3 z-20 hidden -translate-y-1/2 flex-col items-center gap-0.5 rounded-xl border border-neutral-200/60 bg-white/95 p-1 shadow-[var(--surface-shadow-sm)] backdrop-blur-md md:flex">
-            {/* Select */}
-            <button
-              onClick={() => setActiveTool("select")}
-              className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition-all ${
-                activeTool === "select"
-                  ? "bg-neutral-900 text-white shadow-sm"
-                  : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
-              }`}
+            <ViewerToolbarButton
               title="Select Tool (V)"
+              onClick={() => setActiveTool("select")}
+              active={activeTool === "select"}
             >
               <MousePointer2 className="h-4 w-4" />
-            </button>
+            </ViewerToolbarButton>
 
-            {/* Hand / Pan */}
-            <button
-              onClick={() => setActiveTool("hand")}
-              className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition-all ${
-                activeTool === "hand"
-                  ? "bg-neutral-900 text-white shadow-sm"
-                  : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
-              }`}
+            <ViewerToolbarButton
               title="Hand / Pan (H)"
+              onClick={() => setActiveTool("hand")}
+              active={activeTool === "hand"}
             >
               <Hand className="h-4 w-4" />
-            </button>
+            </ViewerToolbarButton>
 
-            <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
+            <ViewerToolbarDivider />
 
-            {/* Undo */}
-            <button
+            <ViewerToolbarButton
+              title="Undo (Cmd+Z)"
               onClick={handleUndoLayerHistory}
               disabled={!canUndoLayerHistory}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700 disabled:pointer-events-none disabled:opacity-30"
-              title="Undo (Cmd+Z)"
+              inactiveClassName="text-neutral-400"
+              hoverClassName="hover:bg-neutral-100 hover:text-neutral-700"
             >
               <Undo2 className="h-4 w-4" />
-            </button>
+            </ViewerToolbarButton>
 
-            {/* Redo */}
-            <button
+            <ViewerToolbarButton
+              title="Redo (Cmd+Shift+Z)"
               onClick={handleRedoLayerHistory}
               disabled={!canRedoLayerHistory}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700 disabled:pointer-events-none disabled:opacity-30"
-              title="Redo (Cmd+Shift+Z)"
+              inactiveClassName="text-neutral-400"
+              hoverClassName="hover:bg-neutral-100 hover:text-neutral-700"
             >
               <Redo2 className="h-4 w-4" />
-            </button>
+            </ViewerToolbarButton>
 
-            <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
+            <ViewerToolbarDivider />
 
-            {/* Reset Camera */}
-            <button
-              onClick={() => {
-                if (mainViewerRef?.current?.resetCamera) {
-                  mainViewerRef.current.resetCamera();
-                }
-              }}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700"
+            <ViewerToolbarButton
               title="Reset Camera"
+              onClick={() => mainViewerRef.current?.resetCamera?.()}
+              inactiveClassName="text-neutral-400"
+              hoverClassName="hover:bg-neutral-100 hover:text-neutral-700"
             >
               <RotateCcw className="h-4 w-4" />
-            </button>
+            </ViewerToolbarButton>
 
-            <div className="mx-1.5 my-0.5 w-5 border-t border-neutral-200" />
+            <ViewerToolbarDivider />
 
-            <div className="relative">
-              {isCameraDockOpen && (
-                <div className="border-border/80 bg-background/95 absolute right-full bottom-0 mr-3 w-[280px] overflow-hidden rounded-2xl border shadow-[var(--surface-shadow-lg)] backdrop-blur-sm">
-                  <div className="border-border/70 flex items-center justify-between border-b px-3 py-2.5">
-                    <span className="text-foreground text-xs font-semibold tracking-wide">
-                      Camera Views
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setIsCameraDockOpen(false)}
-                      className="text-muted-foreground hover:text-foreground rounded-md p-1 transition-colors"
-                      title="Close views"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="max-h-[46vh] overflow-y-auto p-3">
-                    <div className="grid grid-cols-2 gap-2">
-                      {CAMERA_VIEW_PRESETS.map((preset) => {
-                        const active =
-                          activeCameraViewKey === `preset:${preset.id}`;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            onClick={() => applyCameraPreset(preset.id)}
-                            className={`flex h-10 items-center justify-center rounded-lg border px-2 text-[11px] font-semibold transition-all ${
-                              active
-                                ? "border-foreground/15 bg-foreground text-background shadow-sm"
-                                : "border-border bg-muted/20 text-foreground/80 hover:bg-muted/35 hover:text-foreground"
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {savedCameraViews.length > 0 && (
-                      <>
-                        <div className="border-border/70 my-3 border-t" />
-                        <p className="text-muted-foreground mb-2 text-[10px] font-semibold tracking-wider uppercase">
-                          Saved
-                        </p>
-                        <div className="space-y-1.5">
-                          {savedCameraViews.map((view: any) => {
-                            const active =
-                              activeCameraViewKey === `saved:${view.id}`;
-                            return (
-                              <button
-                                key={view.id}
-                                type="button"
-                                onClick={() => applySavedCameraView(view.id)}
-                                className={`flex h-9 w-full items-center justify-between rounded-lg border px-2.5 text-xs transition-colors ${
-                                  active
-                                    ? "border-foreground/20 bg-foreground text-background"
-                                    : "border-border bg-muted/15 text-foreground/80 hover:bg-muted/35 hover:text-foreground"
-                                }`}
-                              >
-                                <span className="truncate font-medium">
-                                  {view.label}
-                                </span>
-                                <Box className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={handleSaveCameraView}
-                      className="bg-foreground text-background hover:bg-foreground/90 mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Save Current View
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setIsCameraDockOpen((prev: boolean) => !prev)}
-                className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition-all ${
-                  isCameraDockOpen
-                    ? "bg-neutral-900 text-white shadow-sm"
-                    : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
-                }`}
-                title={isCameraDockOpen ? "Hide views" : "Camera views"}
-              >
-                <Box className="h-4 w-4 transition-transform group-hover:scale-105" />
-                {savedCameraViews.length > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-neutral-900 px-1 text-[9px] font-bold text-white">
-                    {savedCameraViews.length}
-                  </span>
-                )}
-              </button>
-            </div>
+            <CameraViewsDock
+              isOpen={isCameraDockOpen}
+              setIsOpen={setIsCameraDockOpen}
+              activeCameraViewKey={activeCameraViewKey}
+              savedCameraViews={savedCameraViews}
+              applyCameraPreset={applyCameraPreset}
+              applySavedCameraView={applySavedCameraView}
+              handleSaveCameraView={handleSaveCameraView}
+            />
           </div>
         )}
 
-        {/* Pacdora-style bottom floating action toolbar */}
-        {showViewerChrome && selectedLayerId && (
-          <div className="absolute bottom-4 left-1/2 z-20 hidden -translate-x-1/2 md:flex">
-            <div className="flex items-center gap-1 rounded-xl border border-neutral-200/60 bg-white/95 px-2 py-1.5 shadow-[var(--surface-shadow-md)] backdrop-blur-md">
-              {/* Move / Select */}
-              <button
-                onClick={() => setActiveTool("select")}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-all ${
-                  activeTool === "select"
-                    ? "bg-neutral-900 text-white"
-                    : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
-                }`}
-                title="Move"
-              >
-                <Move className="h-4 w-4" />
-              </button>
-
-              <div className="mx-0.5 h-5 w-px bg-neutral-200" />
-
-              {/* Duplicate */}
-              <button
-                onClick={() => {
-                  if (selectedLayerId) duplicateLayer(selectedLayerId);
-                }}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-neutral-100 hover:text-neutral-700"
-                title="Duplicate"
-              >
-                <Copy className="h-4 w-4" />
-              </button>
-
-              {/* Delete */}
-              <button
-                onClick={() => {
-                  if (selectedLayerId) removeLayer(selectedLayerId);
-                }}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 transition-all hover:bg-red-500/20 hover:text-red-400"
-                title="Delete"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="pointer-events-none absolute top-0 left-0 h-0 w-0 overflow-hidden opacity-0">
-        <TextureEditor
-          width={TEXTURE_SIZE}
-          height={TEXTURE_SIZE}
-          layers={layers}
-          selectedLayerId={selectedLayerId}
-          onLayerSelect={setSelectedLayerId}
-          onLayerUpdate={handleLayerUpdate}
-          onTextureUpdate={handleTextureUpdate}
-          uvOverlayUrl={undefined}
-          showWatermarkOverlay={showWatermarkOverlay}
-          watermarkOpacity={0.36}
-          placeholderTextColor={mainAutoTextColor}
-          surfaceColorHint={customization.color}
-          forceLightWatermarkTheme={forceLightWatermarkTheme}
-          watermarkUrl={mainWatermarkLogo}
-          uvBounds={uvBounds}
-          targetSize={hiddenEditorTargetSize}
-          stickerMaterial={customization.labelFinish.stickerMaterial}
-          labelFinishes={customization.labelFinish.finishes}
-          extraFinishes={customization.labelFinish.extraFinishes}
-          interactive={false}
-        />
-        {/* Hidden Cap TextureEditor — generates cap texture for the 3D model */}
-        {hasCap && (
-          <TextureEditor
-            ref={capTextureEditorRef}
-            width={512}
-            height={512}
-            layers={capLayers ?? []}
-            selectedLayerId={selectedCapLayerId}
-            onLayerSelect={setSelectedCapLayerId ?? (() => {})}
-            onLayerUpdate={handleCapLayerUpdate ?? (() => {})}
-            onTextureUpdate={handleCapTextureUpdate ?? (() => {})}
-            uvOverlayUrl={undefined}
-            showWatermarkOverlay={capShowWatermarkOverlay ?? true}
-            watermarkOpacity={0.36}
-            surfaceColorHint={capEffectiveColor ?? customization.color}
-            uvBounds={capUvBounds ?? undefined}
-            targetSize={hiddenCapEditorTargetSize}
-            interactive={false}
+        {showViewerChrome && (
+          <SelectionActionToolbar
+            activeTool={activeTool}
+            setActiveTool={setActiveTool}
+            selectedLayerId={selectedLayerId}
+            duplicateLayer={duplicateLayer}
+            removeLayer={removeLayer}
           />
         )}
       </div>
+
+      <HiddenTextureEditors
+        modelUrl={modelUrl}
+        TEXTURE_SIZE={TEXTURE_SIZE}
+        layers={layers}
+        handleLayerUpdate={handleLayerUpdate}
+        handleTextureUpdate={handleTextureUpdate}
+        showWatermarkOverlay={showWatermarkOverlay}
+        mainAutoTextColor={mainAutoTextColor}
+        customization={customization}
+        mainWatermarkLogo={mainWatermarkLogo}
+        uvBounds={uvBounds}
+        hiddenEditorTargetSize={hiddenEditorTargetSize}
+        hasCap={hasCap}
+        capTextureEditorRef={capTextureEditorRef}
+        capLayers={capLayers}
+        handleCapLayerUpdate={handleCapLayerUpdate}
+        handleCapTextureUpdate={handleCapTextureUpdate}
+        capShowWatermarkOverlay={capShowWatermarkOverlay}
+        capEffectiveColor={capEffectiveColor}
+        capUvBounds={capUvBounds}
+        hiddenCapEditorTargetSize={hiddenCapEditorTargetSize}
+      />
     </>
   );
 }

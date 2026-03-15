@@ -1,6 +1,6 @@
 "use client";
 
-import React, { type RefObject, useState } from "react";
+import React, { type RefObject, memo, useMemo, useState } from "react";
 
 import type {
   CustomizationState,
@@ -8,6 +8,8 @@ import type {
   DeviceTier,
   DielineFeatureAction,
   UvBounds,
+  ViewerTool,
+  ViewerZoomAction,
 } from "@/types/customizer";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -32,7 +34,11 @@ import {
 
 import { Input } from "@/components/ui/input";
 
-import { TextureEditor } from "@/components/texture-editor";
+import type { BackgroundSettings } from "@/components/mockup-layout";
+import {
+  TextureEditor,
+  type TextureEditorHandle,
+} from "@/components/texture-editor";
 import { BabylonViewer } from "@/components/three/babylon-viewer";
 
 /* ──────────────────────────────────────────────────────────────────────── */
@@ -40,12 +46,39 @@ import { BabylonViewer } from "@/components/three/babylon-viewer";
 /* ──────────────────────────────────────────────────────────────────────── */
 
 const NOOP = () => {};
+const MOBILE_FLOATING_ACTION_IDS = new Set([
+  "duplicate",
+  "delete",
+  "bring-forward",
+  "send-backward",
+  "center-both",
+  "fit-label",
+  "scale-up",
+  "scale-down",
+  "rotate-left",
+  "rotate-right",
+  "rotate-quarter",
+  "lock-toggle",
+  "visibility-toggle",
+]);
+const MOBILE_ACTION_LABEL_IDS = new Set([
+  "duplicate",
+  "delete",
+  "bring-forward",
+]);
+const MOBILE_SMALL_ACTION_ICON_IDS = new Set(["duplicate", "delete"]);
+const TEXT_ACTION_COLOR_MAP: Record<string, string> = {
+  "color-black": "#111827",
+  "color-white": "#ffffff",
+  "color-gold": "#d4a017",
+  "color-navy": "#0f172a",
+};
 
 export interface MobileDielineEditorProps {
   /* ── Canvas / Editor ── */
   dielineCanvasContainerRef: RefObject<HTMLDivElement | null>;
   dielineCanvasScrollRef: RefObject<HTMLDivElement | null>;
-  dielineEditorRef: React.RefObject<any>;
+  dielineEditorRef: RefObject<TextureEditorHandle | null>;
   handleDielineCanvasWheel: (e: React.WheelEvent<HTMLDivElement>) => void;
 
   /* ── Texture editor data ── */
@@ -72,8 +105,8 @@ export interface MobileDielineEditorProps {
   mobileDielineDrawHeight: number;
 
   /* ── Editor tool / hand-pan ── */
-  dielineEditorTool: "select" | "hand";
-  setDielineEditorTool: (tool: "select" | "hand") => void;
+  dielineEditorTool: ViewerTool;
+  setDielineEditorTool: (tool: ViewerTool) => void;
   isDielineCanvasPanning: boolean;
   handleDielinePanPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
   handleDielinePanPointerMove: (e: React.PointerEvent<HTMLDivElement>) => void;
@@ -108,9 +141,10 @@ export interface MobileDielineEditorProps {
   dielinePreviewEffectiveDpr: number;
   dielinePreviewUseHd: boolean;
   useReducedEffects: boolean;
-  backgroundSettings: any;
+  backgroundSettings: BackgroundSettings;
   deviceTier: DeviceTier;
   capRotationAngle: number;
+  dielinePreviewZoomAction: ViewerZoomAction | null;
 
   /* ── Dieline info ── */
   currentDielineDims: { width: number; height: number; label?: string };
@@ -155,11 +189,14 @@ export interface MobileDielineEditorProps {
   addImageLayer: (src: string) => void;
 }
 
+export const MobileDielineEditor = memo(MobileDielineEditorComponent);
+MobileDielineEditor.displayName = "MobileDielineEditor";
+
 /* ──────────────────────────────────────────────────────────────────────── */
 /*  Component                                                              */
 /* ──────────────────────────────────────────────────────────────────────── */
 
-export function MobileDielineEditor(props: MobileDielineEditorProps) {
+function MobileDielineEditorComponent(props: MobileDielineEditorProps) {
   const {
     dielineCanvasContainerRef,
     dielineCanvasScrollRef,
@@ -212,6 +249,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
     backgroundSettings,
     deviceTier,
     capRotationAngle,
+    dielinePreviewZoomAction,
     currentDielineDims,
     setIsDielineEditorOpen,
     editorSidebarTab,
@@ -248,6 +286,46 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
 
   // Track which tab was last tapped (for toggle behavior)
   const [lastTappedTab, setLastTappedTab] = useState<string | null>(null);
+
+  const textFontFamilyActions = useMemo(
+    () =>
+      textFeatureActions.filter(
+        (action) =>
+          action.id.startsWith("font-") &&
+          !action.id.startsWith("font-plus") &&
+          !action.id.startsWith("font-minus"),
+      ),
+    [textFeatureActions],
+  );
+  const textColorActions = useMemo(
+    () => textFeatureActions.filter((action) => action.id.startsWith("color-")),
+    [textFeatureActions],
+  );
+  const textCaseActions = useMemo(
+    () => textFeatureActions.filter((action) => action.id.startsWith("text-")),
+    [textFeatureActions],
+  );
+  const textFontMinusAction = useMemo(
+    () =>
+      textFeatureActions.find((action) => action.id === "font-minus") ?? null,
+    [textFeatureActions],
+  );
+  const textFontPlusAction = useMemo(
+    () =>
+      textFeatureActions.find((action) => action.id === "font-plus") ?? null,
+    [textFeatureActions],
+  );
+  const floatingQuickLayerActions = useMemo(
+    () =>
+      quickLayerActions.filter((action) =>
+        MOBILE_FLOATING_ACTION_IDS.has(action.id),
+      ),
+    [quickLayerActions],
+  );
+  const visibleSavedAiImages = useMemo(
+    () => savedAiImages.slice(0, 9),
+    [savedAiImages],
+  );
 
   const handleTabPress = (tabId: "uploads" | "elements" | "inspirations") => {
     if (mobileEditorPanelOpen && editorSidebarTab === tabId) {
@@ -343,7 +421,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
                 activeTool="select"
                 activeAnimation="none"
                 isRecording={false}
-                zoomAction={null}
+                zoomAction={dielinePreviewZoomAction}
                 cameraViewAction={null}
                 onCameraPoseChange={undefined}
                 capRotationAngle={capRotationAngle}
@@ -448,24 +526,17 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
                       Font
                     </span>
                     <div className="mx-1 h-4 w-px shrink-0 bg-slate-200" />
-                    {textFeatureActions
-                      .filter(
-                        (a) =>
-                          a.id.startsWith("font-") &&
-                          !a.id.startsWith("font-plus") &&
-                          !a.id.startsWith("font-minus"),
-                      )
-                      .map((action) => (
-                        <button
-                          key={action.id}
-                          type="button"
-                          onClick={action.onClick}
-                          disabled={action.disabled}
-                          className="shrink-0 rounded-xl border border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-700 transition-colors active:bg-slate-200 disabled:opacity-30"
-                        >
-                          {action.label}
-                        </button>
-                      ))}
+                    {textFontFamilyActions.map((action) => (
+                      <button
+                        key={action.id}
+                        type="button"
+                        onClick={action.onClick}
+                        disabled={action.disabled}
+                        className="shrink-0 rounded-xl border border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-700 transition-colors active:bg-slate-200 disabled:opacity-30"
+                      >
+                        {action.label}
+                      </button>
+                    ))}
                   </div>
 
                   {/* Formatting row */}
@@ -474,82 +545,67 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
                       Color
                     </span>
                     <div className="mx-1 h-4 w-px shrink-0 bg-slate-200" />
-                    {textFeatureActions
-                      .filter((a) => a.id.startsWith("color-"))
-                      .map((action) => {
-                        const colorMap: Record<string, string> = {
-                          "color-black": "#111827",
-                          "color-white": "#ffffff",
-                          "color-gold": "#d4a017",
-                          "color-navy": "#0f172a",
-                        };
-                        return (
-                          <button
-                            key={action.id}
-                            type="button"
-                            onClick={action.onClick}
-                            disabled={action.disabled}
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition-all active:scale-110 disabled:opacity-30 ${
-                              action.id === "color-white"
-                                ? "border-slate-200"
-                                : "border-transparent ring-1 ring-slate-200"
-                            }`}
-                            title={action.label}
-                            style={{
-                              backgroundColor: colorMap[action.id] || "#888",
-                            }}
-                          />
-                        );
-                      })}
+                    {textColorActions.map((action) => (
+                      <button
+                        key={action.id}
+                        type="button"
+                        onClick={action.onClick}
+                        disabled={action.disabled}
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition-all active:scale-110 disabled:opacity-30 ${
+                          action.id === "color-white"
+                            ? "border-slate-200"
+                            : "border-transparent ring-1 ring-slate-200"
+                        }`}
+                        title={action.label}
+                        style={{
+                          backgroundColor:
+                            TEXT_ACTION_COLOR_MAP[action.id] || "#888",
+                        }}
+                      />
+                    ))}
                     <div className="mx-1 h-4 w-px shrink-0 bg-slate-200" />
                     {/* Text case */}
-                    {textFeatureActions
-                      .filter((a) => a.id.startsWith("text-"))
-                      .map((action) => (
-                        <button
-                          key={action.id}
-                          type="button"
-                          onClick={action.onClick}
-                          disabled={action.disabled}
-                          className="shrink-0 rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[10px] font-medium text-slate-600 transition-colors active:bg-slate-200 disabled:opacity-30"
-                        >
-                          {action.label === "UPPERCASE"
-                            ? "AA"
-                            : action.label === "lowercase"
-                              ? "aa"
-                              : "Aa"}
-                        </button>
-                      ))}
+                    {textCaseActions.map((action) => (
+                      <button
+                        key={action.id}
+                        type="button"
+                        onClick={action.onClick}
+                        disabled={action.disabled}
+                        className="shrink-0 rounded-xl border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[10px] font-medium text-slate-600 transition-colors active:bg-slate-200 disabled:opacity-30"
+                      >
+                        {action.label === "UPPERCASE"
+                          ? "AA"
+                          : action.label === "lowercase"
+                            ? "aa"
+                            : "Aa"}
+                      </button>
+                    ))}
                     <div className="mx-1 h-4 w-px shrink-0 bg-slate-200" />
                     {/* Font size buttons */}
                     <div className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-100 bg-slate-50 p-0.5">
-                      {textFeatureActions
-                        .filter((a) => a.id === "font-minus")
-                        .map((action) => (
-                          <button
-                            key={action.id}
-                            type="button"
-                            onClick={action.onClick}
-                            disabled={action.disabled}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 transition-colors active:bg-slate-200 disabled:opacity-30"
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                        ))}
+                      {textFontMinusAction && (
+                        <button
+                          key={textFontMinusAction.id}
+                          type="button"
+                          onClick={textFontMinusAction.onClick}
+                          disabled={textFontMinusAction.disabled}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 transition-colors active:bg-slate-200 disabled:opacity-30"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <div className="h-3.5 w-px bg-slate-200" />
-                      {textFeatureActions
-                        .filter((a) => a.id === "font-plus")
-                        .map((action) => (
-                          <button
-                            key={action.id}
-                            type="button"
-                            onClick={action.onClick}
-                            disabled={action.disabled}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 transition-colors active:bg-slate-200 disabled:opacity-30"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        ))}
+                      {textFontPlusAction && (
+                        <button
+                          key={textFontPlusAction.id}
+                          type="button"
+                          onClick={textFontPlusAction.onClick}
+                          disabled={textFontPlusAction.disabled}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 transition-colors active:bg-slate-200 disabled:opacity-30"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -557,51 +613,33 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
 
               {/* Quick layer actions row */}
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 px-2.5 py-2 shadow-[var(--surface-shadow-md)] backdrop-blur-md">
-                {quickLayerActions
-                  .filter((a) =>
-                    [
-                      "duplicate",
-                      "delete",
-                      "bring-forward",
-                      "send-backward",
-                      "center-both",
-                      "fit-label",
-                      "scale-up",
-                      "scale-down",
-                      "rotate-left",
-                      "rotate-right",
-                      "rotate-quarter",
-                      "lock-toggle",
-                      "visibility-toggle",
-                    ].includes(a.id),
-                  )
-                  .map((action) => (
-                    <button
-                      key={action.id}
-                      type="button"
-                      onClick={action.onClick}
-                      disabled={action.disabled}
-                      className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:opacity-30 ${
-                        action.tone === "danger"
-                          ? "bg-red-50 text-red-600 active:bg-red-100"
-                          : action.id === "duplicate"
-                            ? "bg-slate-50 text-slate-700 active:bg-slate-200"
-                            : "text-slate-600 active:bg-slate-100"
+                {floatingQuickLayerActions.map((action) => (
+                  <button
+                    key={action.id}
+                    type="button"
+                    onClick={action.onClick}
+                    disabled={action.disabled}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:opacity-30 ${
+                      action.tone === "danger"
+                        ? "bg-red-50 text-red-600 active:bg-red-100"
+                        : action.id === "duplicate"
+                          ? "bg-slate-50 text-slate-700 active:bg-slate-200"
+                          : "text-slate-600 active:bg-slate-100"
+                    }`}
+                    title={action.label}
+                  >
+                    <action.icon
+                      className={`${
+                        MOBILE_SMALL_ACTION_ICON_IDS.has(action.id)
+                          ? "h-3.5 w-3.5"
+                          : "h-4 w-4"
                       }`}
-                      title={action.label}
-                    >
-                      <action.icon
-                        className={`${
-                          ["duplicate", "delete"].includes(action.id)
-                            ? "h-3.5 w-3.5"
-                            : "h-4 w-4"
-                        }`}
-                      />
-                      {["duplicate", "delete", "bring-forward"].includes(
-                        action.id,
-                      ) && <span>{action.label}</span>}
-                    </button>
-                  ))}
+                    />
+                    {MOBILE_ACTION_LABEL_IDS.has(action.id) && (
+                      <span>{action.label}</span>
+                    )}
+                  </button>
+                ))}
               </div>
             </motion.div>
           )}
@@ -1136,7 +1174,7 @@ export function MobileDielineEditor(props: MobileDielineEditorProps) {
                           </span>
                         </div>
                         <div className="grid grid-cols-3 gap-2">
-                          {savedAiImages.slice(0, 9).map((item) => (
+                          {visibleSavedAiImages.map((item) => (
                             <button
                               key={item.id}
                               type="button"

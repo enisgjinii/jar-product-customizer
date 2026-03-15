@@ -81,9 +81,17 @@ export interface MeshInfo {
   name: string;
 }
 
+export type ViewerTool = "select" | "hand";
+
 export type CameraPose = {
   position: [number, number, number];
   target: [number, number, number];
+};
+
+export type SavedCameraView = {
+  id: string;
+  label: string;
+  pose: CameraPose;
 };
 
 export type CameraViewPresetId =
@@ -97,6 +105,11 @@ export type CameraViewPresetId =
 export type CameraViewAction =
   | { kind: "preset"; preset: CameraViewPresetId; timestamp: number }
   | { kind: "saved"; pose: CameraPose; timestamp: number };
+
+export type ViewerZoomAction = {
+  type: "in" | "out" | "reset";
+  timestamp: number;
+};
 
 export type UvBounds = {
   min: [number, number];

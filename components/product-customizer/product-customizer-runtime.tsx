@@ -23,8 +23,10 @@ import {
   useCameraViews,
   useDeviceProfile,
   useModelCategories,
+  useModelLoadingState,
   useOwnedModelObjectUrls,
   useProductCustomizerPerfDebug,
+  useSelectedEditorLayerControls,
   useVideoExport,
 } from "@/hooks";
 // ─── Extracted modules ──────────────────────────────────────────────
@@ -32,10 +34,11 @@ import type {
   CustomizationState,
   CustomizationUpdater,
   DesignLayer,
-  DielineFeatureAction,
   MeshInfo,
   TargetFoundData,
   UvBounds,
+  ViewerTool,
+  ViewerZoomAction,
 } from "@/types/customizer";
 import type { Vec3 } from "@/types/customizer";
 import { AnimatePresence, motion } from "framer-motion";
@@ -98,8 +101,15 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { MockupLayout } from "@/components/mockup-layout";
-import { TextureEditor } from "@/components/texture-editor";
-import type { BabylonViewerHandle } from "@/components/three/babylon-viewer";
+import { SelectedLayerInspector } from "@/components/product-customizer/selected-layer-inspector";
+import {
+  TextureEditor,
+  type TextureEditorHandle,
+} from "@/components/texture-editor";
+import type {
+  BabylonViewerHandle,
+  BabylonViewerProps,
+} from "@/components/three/babylon-viewer";
 
 import {
   CAMERA_VIEW_PRESETS,
@@ -139,6 +149,31 @@ const MAX_SAVED_AI_IMAGE_DATA_URL_LENGTH = 1_800_000;
 const NOOP = () => {};
 const TOP_SURFACE_UNAVAILABLE_MESSAGE =
   "Top print area is not available for this model.";
+const COMPACT_LAYER_ACTION_IDS = new Set([
+  "fit-label",
+  "center-both",
+  "scale-down",
+  "scale-up",
+  "rotate-left",
+  "rotate-right",
+  "bring-forward",
+  "send-backward",
+  "lock-toggle",
+  "visibility-toggle",
+  "duplicate",
+  "delete",
+]);
+const COMPACT_TEXT_ACTION_IDS = new Set([
+  "text-upper",
+  "text-lower",
+  "text-title",
+  "font-plus",
+  "font-minus",
+  "color-black",
+  "color-white",
+  "color-gold",
+  "color-navy",
+]);
 
 const ColorStepSection = lazy(() =>
   import("@/components/product-customizer/left-panel-sections").then(
@@ -315,6 +350,13 @@ function getLayerSizeForSurface(layer: DesignLayer, imageBaseSize: number) {
   };
 }
 
+function hasVisibleDesignLayerContent(layer: DesignLayer) {
+  if (layer.visible === false || (layer.opacity ?? 1) <= 0) return false;
+  if (layer.type === "text") return layer.content.trim().length > 0;
+  if (layer.type === "image") return Boolean(layer.content);
+  return false;
+}
+
 function normalizeImageLayerScaleUpdate(
   layer: DesignLayer,
   updates: Partial<DesignLayer>,
@@ -339,6 +381,65 @@ function normalizeImageLayerScaleUpdate(
     scaleX: currentScaleX * ratio,
     scaleY: currentScaleY * ratio,
   };
+}
+
+function areLayerValuesEqual(a: DesignLayer, b: DesignLayer) {
+  if (a === b) return true;
+
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<
+    keyof DesignLayer
+  >;
+
+  for (const key of keys) {
+    if (a[key] !== b[key]) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function updateLayerCollectionById(
+  layers: DesignLayer[],
+  id: string,
+  updater: (layer: DesignLayer) => DesignLayer,
+) {
+  const index = layers.findIndex((layer) => layer.id === id);
+  if (index === -1) return layers;
+
+  const currentLayer = layers[index];
+  const nextLayer = updater(currentLayer);
+  if (areLayerValuesEqual(currentLayer, nextLayer)) {
+    return layers;
+  }
+
+  const nextLayers = layers.slice();
+  nextLayers[index] = nextLayer;
+  return nextLayers;
+}
+
+function mapLayersIfChanged(
+  layers: DesignLayer[],
+  updater: (layer: DesignLayer) => DesignLayer,
+) {
+  let nextLayers: DesignLayer[] | null = null;
+
+  for (let index = 0; index < layers.length; index += 1) {
+    const currentLayer = layers[index];
+    const nextLayer = updater(currentLayer);
+
+    if (!nextLayers && areLayerValuesEqual(currentLayer, nextLayer)) {
+      continue;
+    }
+
+    if (!nextLayers) {
+      nextLayers = layers.slice();
+    }
+
+    nextLayers[index] = nextLayer;
+  }
+
+  return nextLayers ?? layers;
 }
 
 function clampLayerPositionWithinSurface(
@@ -456,7 +557,6 @@ export default function ProductCustomizer() {
     pipPreviewDpr,
     TEXTURE_SIZE,
     getMainViewerCanvas,
-    scheduleIdleTask,
   } = useDeviceProfile();
   const mainViewerRef = useRef<BabylonViewerHandle | null>(null);
   const { revokeBlobUrl, trackOwnedModelObjectUrl } =
@@ -506,16 +606,17 @@ export default function ProductCustomizer() {
   const {
     ALL_CATEGORIES_FILTER,
     modelCategories,
-    setModelCategories,
     searchQuery,
     setSearchQuery,
     modelCategoryFilter,
     setModelCategoryFilter,
-    filteredCategories,
     groupedCategories,
-    availableCategoryFilters,
     allModelsWithCategory,
+    allModelsByPath,
+    modelsByCategory,
     displayModels,
+    selectedDisplayModel,
+    selectedDisplayModelIndex,
     activeModelConfig,
     isCapDisabled,
     activePrintAreaMeshName,
@@ -524,8 +625,6 @@ export default function ProductCustomizer() {
     modelUrl,
     setModelUrl,
     setCurrentCategory,
-    deviceTier,
-    scheduleIdleTask,
     shopifyTitle,
     shopifyHandle,
   });
@@ -540,10 +639,9 @@ export default function ProductCustomizer() {
       const normalizedRequested =
         normalizeModelUrl(requestedPath) ?? requestedPath;
 
-      const exact = allModelsWithCategory.find(
-        (model) =>
-          model.path === normalizedRequested || model.path === requestedPath,
-      );
+      const exact =
+        allModelsByPath.get(normalizedRequested.toLowerCase()) ??
+        allModelsByPath.get(requestedPath.toLowerCase());
       if (exact) return exact;
 
       const targetFile = (
@@ -553,9 +651,7 @@ export default function ProductCustomizer() {
       ).toLowerCase();
 
       const preferredPool = options?.preferredCategory
-        ? allModelsWithCategory.filter(
-            (model) => model.categoryName === options.preferredCategory,
-          )
+        ? (modelsByCategory.get(options.preferredCategory) ?? [])
         : allModelsWithCategory;
       const pool =
         preferredPool.length > 0 ? preferredPool : allModelsWithCategory;
@@ -616,7 +712,7 @@ export default function ProductCustomizer() {
 
       return best && bestScore >= 10 ? best : null;
     },
-    [allModelsWithCategory],
+    [allModelsByPath, allModelsWithCategory, modelsByCategory],
   );
 
   // ==========================================
@@ -772,9 +868,7 @@ export default function ProductCustomizer() {
 
   useEffect(() => {
     if (!modelUrl || allModelsWithCategory.length === 0) return;
-    const exists = allModelsWithCategory.some(
-      (model) => model.path === modelUrl,
-    );
+    const exists = allModelsByPath.has(modelUrl.toLowerCase());
     if (exists) return;
 
     const repaired =
@@ -796,6 +890,7 @@ export default function ProductCustomizer() {
       duration: 2600,
     });
   }, [
+    allModelsByPath,
     allModelsWithCategory,
     currentCategory,
     modelUrl,
@@ -839,57 +934,44 @@ export default function ProductCustomizer() {
     color?: string;
   } | null>(null);
 
-  // Model loading state — driven by BabylonViewer's onMeshesReady callback
-  const [isModelLoading, setIsModelLoading] = useState(false);
-  const modelLoadTimeoutRef = useRef<number | null>(null);
+  const hasVisibleMainViewerModel = useCallback(() => {
+    const scene = mainViewerRef.current?.getScene();
+    if (!scene || scene.isDisposed) return false;
 
-  const clearModelLoadingState = useCallback(() => {
-    setIsModelLoading(false);
-    if (modelLoadTimeoutRef.current !== null) {
-      window.clearTimeout(modelLoadTimeoutRef.current);
-      modelLoadTimeoutRef.current = null;
-    }
-  }, []);
-
-  // Mark loading complete when meshes are ready
-  const handleMeshesReadyWithLoading = useCallback(
-    (_meshes: MeshInfo[]) => {
-      clearModelLoadingState();
-    },
-    [clearModelLoadingState],
-  );
-
-  // When modelUrl changes, mark as loading until meshes arrive
-  useEffect(() => {
-    if (!modelUrl) {
-      clearModelLoadingState();
-      return;
-    }
-
-    setIsModelLoading(true);
-    if (modelLoadTimeoutRef.current !== null) {
-      window.clearTimeout(modelLoadTimeoutRef.current);
-    }
-    modelLoadTimeoutRef.current = window.setTimeout(() => {
-      setIsModelLoading(false);
-      modelLoadTimeoutRef.current = null;
-    }, 15000);
-
-    return () => {
-      if (modelLoadTimeoutRef.current !== null) {
-        window.clearTimeout(modelLoadTimeoutRef.current);
-        modelLoadTimeoutRef.current = null;
+    return scene.meshes.some((mesh) => {
+      if (!mesh.isVisible || !mesh.isEnabled()) return false;
+      const name = mesh.name?.toLowerCase() ?? "";
+      if (
+        name.includes("floor") ||
+        name.includes("ground") ||
+        name.includes("shadow") ||
+        name.includes("helper") ||
+        name.includes("gizmo") ||
+        name.includes("axis") ||
+        name.includes("arrow") ||
+        name.includes("studio") ||
+        name.includes("hover")
+      ) {
+        return false;
       }
-    };
-  }, [clearModelLoadingState, modelUrl]);
+      return typeof mesh.getTotalVertices === "function"
+        ? mesh.getTotalVertices() > 0
+        : true;
+    });
+  }, [mainViewerRef]);
+
+  const { isModelLoading, clearModelLoadingState, markModelReady } =
+    useModelLoadingState({
+      modelUrl,
+      isModelVisible: hasVisibleMainViewerModel,
+      timeoutMs: 10000,
+      pollIntervalMs: 400,
+    });
 
   const [isGlobalMaterialOverrideActive, setIsGlobalMaterialOverrideActive] =
     useState(false);
-  const [zoomAction, setZoomAction] = useState<{
-    type: "in" | "out" | "reset";
-    timestamp: number;
-  } | null>(null);
-  const triggerViewerZoom = useCallback((type: "in" | "out" | "reset") => {
+  const [zoomAction, setZoomAction] = useState<ViewerZoomAction | null>(null);
+  const triggerViewerZoom = useCallback((type: ViewerZoomAction["type"]) => {
     setZoomAction({ type, timestamp: Date.now() });
   }, []);
 
@@ -905,21 +987,18 @@ export default function ProductCustomizer() {
     useState(false);
   const [dielinePreviewHdMode, setDielinePreviewHdMode] = useState(true);
   const [dielineZoom, setDielineZoom] = useState(1);
-  const [dielineEditorTool, setDielineEditorTool] = useState<"select" | "hand">(
-    "select",
-  );
+  const [dielineEditorTool, setDielineEditorTool] =
+    useState<ViewerTool>("select");
   const [isDielineCanvasPanning, setIsDielineCanvasPanning] = useState(false);
-  const [dielinePreviewZoomAction, setDielinePreviewZoomAction] = useState<{
-    type: "in" | "out" | "reset";
-    timestamp: number;
-  } | null>(null);
+  const [dielinePreviewZoomAction, setDielinePreviewZoomAction] =
+    useState<ViewerZoomAction | null>(null);
   const [mobileEditorPanelOpen, setMobileEditorPanelOpen] = useState(false);
   const [uploadUrlInput, setUploadUrlInput] = useState("");
   const [isAddingUploadUrl, setIsAddingUploadUrl] = useState(false);
   const [showQuickActions, setShowQuickActions] = useState(true);
   const [showTextActions, setShowTextActions] = useState(false);
   const [showTextLayers, setShowTextLayers] = useState(true);
-  const dielineEditorRef = useRef<any>(null);
+  const dielineEditorRef = useRef<TextureEditorHandle | null>(null);
   const dielineCanvasContainerRef = useRef<HTMLDivElement | null>(null);
   const [dielineCanvasRect, setDielineCanvasRect] = useState({
     width: 940,
@@ -1277,8 +1356,7 @@ export default function ProductCustomizer() {
   const AUTO_IMAGE_INITIAL_FIT_RATIO = 0.68;
   const FIT_TO_LABEL_FILL_RATIO = 1.02;
 
-  const textureEditorRef = useRef<any>(null);
-  const capTextureEditorRef = useRef<any>(null);
+  const capTextureEditorRef = useRef<TextureEditorHandle | null>(null);
   const lastCapTargetSignatureRef = useRef<string>("");
   const mainImageInputRef = useRef<HTMLInputElement | null>(null);
   const capImageInputRef = useRef<HTMLInputElement | null>(null);
@@ -1468,10 +1546,7 @@ export default function ProductCustomizer() {
       });
 
       if (data.meshId) {
-        const currentModel = allModelsWithCategory.find(
-          (m) => m.path === modelUrl,
-        );
-        const defaultCapColor = currentModel?.defaultCapColor;
+        const defaultCapColor = activeModelConfig?.defaultCapColor;
         if (defaultCapColor) {
           setMeshColorOverrides((prev) =>
             prev[data.meshId!] === defaultCapColor
@@ -1484,14 +1559,13 @@ export default function ProductCustomizer() {
         }
       }
     },
-    [allModelsWithCategory, modelUrl],
+    [activeModelConfig?.defaultCapColor, modelUrl],
   );
 
   const updateCapLayer = useCallback(
     (id: string, updates: Partial<DesignLayer>) => {
       setCapLayers((prev) =>
-        prev.map((layer) => {
-          if (layer.id !== id) return layer;
+        updateLayerCollectionById(prev, id, (layer) => {
           const normalizedUpdates = normalizeCapLayerUpdates(layer, updates);
           return clampCapLayerPosition({ ...layer, ...normalizedUpdates });
         }),
@@ -1530,34 +1604,37 @@ export default function ProductCustomizer() {
     [CAP_TEXTURE_SIZE, clampCapLayerPosition],
   );
 
-  const updateCustomization = (
-    updater: CustomizationUpdater,
-    options: { activateOverride?: boolean } = {},
-  ) => {
-    if (options.activateOverride === false) {
-      setIsGlobalMaterialOverrideActive(false);
-    } else {
-      setIsGlobalMaterialOverrideActive(true);
-    }
-
-    setCustomization((prev) => {
-      const updates =
-        typeof updater === "function"
-          ? (
-              updater as (
-                prevState: CustomizationState,
-              ) => Partial<CustomizationState>
-            )(prev)
-          : updater;
-      const normalizedUpdates = { ...updates };
-      if ("material" in normalizedUpdates) {
-        normalizedUpdates.material = normalizeMaterialId(
-          String(normalizedUpdates.material ?? "standard"),
-        );
+  const updateCustomization = useCallback(
+    (
+      updater: CustomizationUpdater,
+      options: { activateOverride?: boolean } = {},
+    ) => {
+      if (options.activateOverride === false) {
+        setIsGlobalMaterialOverrideActive(false);
+      } else {
+        setIsGlobalMaterialOverrideActive(true);
       }
-      return { ...prev, ...normalizedUpdates } as CustomizationState;
-    });
-  };
+
+      setCustomization((prev) => {
+        const updates =
+          typeof updater === "function"
+            ? (
+                updater as (
+                  prevState: CustomizationState,
+                ) => Partial<CustomizationState>
+              )(prev)
+            : updater;
+        const normalizedUpdates = { ...updates };
+        if ("material" in normalizedUpdates) {
+          normalizedUpdates.material = normalizeMaterialId(
+            String(normalizedUpdates.material ?? "standard"),
+          );
+        }
+        return { ...prev, ...normalizedUpdates } as CustomizationState;
+      });
+    },
+    [],
+  );
 
   const PRESET_COLORS = COLOR_OPTIONS.map((c) => c.hex);
 
@@ -1573,7 +1650,7 @@ export default function ProductCustomizer() {
 
   const [locale, setLocale] = useState("en-US");
   const [autoRotate, setAutoRotate] = useState(false);
-  const [activeTool, setActiveTool] = useState<"select" | "hand">("select");
+  const [activeTool, setActiveTool] = useState<ViewerTool>("select");
   const [, setLayerHistoryVersion] = useState(0);
   const [exportFormat, setExportFormat] = useState<"png" | "jpg" | "webp">(
     "png",
@@ -1907,7 +1984,13 @@ export default function ProductCustomizer() {
 
     // Fetch models on mount
     fetchModels();
-  }, [fetchModels, resetLayerHistory, router, searchParams]);
+  }, [
+    fetchModels,
+    resetLayerHistory,
+    router,
+    searchParams,
+    updateCustomization,
+  ]);
 
   // Network Status Listeners
   useEffect(() => {
@@ -1957,11 +2040,9 @@ export default function ProductCustomizer() {
       setSelectedMeshId((prev) =>
         prev && meshes.some((mesh) => mesh.id === prev) ? prev : null,
       );
-
-      // Mark loading complete
-      handleMeshesReadyWithLoading(meshes);
+      markModelReady();
     },
-    [handleMeshesReadyWithLoading],
+    [markModelReady],
   );
 
   const handleMeshSelection = useCallback((id: string | null) => {
@@ -2002,14 +2083,18 @@ export default function ProductCustomizer() {
     setCapShowWatermarkOverlay(capLayers.length === 0);
   }, [capLayers.length]);
 
+  const preferredCapLayer = useMemo(
+    () =>
+      capLayers.find((layer) => layer.type === "text") ?? capLayers[0] ?? null,
+    [capLayers],
+  );
+
   useEffect(() => {
     if (selectedCapLayerId || capLayers.length === 0) return;
-    const preferred =
-      capLayers.find((layer) => layer.type === "text") ?? capLayers[0];
-    if (preferred) {
-      setSelectedCapLayerId(preferred.id);
+    if (preferredCapLayer) {
+      setSelectedCapLayerId(preferredCapLayer.id);
     }
-  }, [capLayers, selectedCapLayerId]);
+  }, [preferredCapLayer, capLayers.length, selectedCapLayerId]);
 
   // Ensure the cap gets a placeholder watermark texture when detected
   useEffect(() => {
@@ -2289,15 +2374,14 @@ export default function ProductCustomizer() {
 
   useEffect(() => {
     if (!uvBounds) return;
-    applyLayersChange(
-      (prev) => prev.map((layer) => clampLayerPosition(layer)),
-      { trackHistory: false },
-    );
+    applyLayersChange((prev) => mapLayersIfChanged(prev, clampLayerPosition), {
+      trackHistory: false,
+    });
   }, [uvBounds, clampLayerPosition, applyLayersChange]);
 
   useEffect(() => {
     if (!capUvBounds) return;
-    setCapLayers((prev) => prev.map((layer) => clampCapLayerPosition(layer)));
+    setCapLayers((prev) => mapLayersIfChanged(prev, clampCapLayerPosition));
   }, [capUvBounds, clampCapLayerPosition]);
 
   // Handlers for Layers
@@ -2382,7 +2466,7 @@ export default function ProductCustomizer() {
   const duplicateLayer = useCallback(
     (id: string) => {
       applyLayersChange((prev) => {
-        const layerToDupe = prev.find((l) => l.id === id);
+        const layerToDupe = prev.find((layer) => layer.id === id);
         if (!layerToDupe) return prev;
         const newLayer = {
           ...layerToDupe,
@@ -2422,14 +2506,79 @@ export default function ProductCustomizer() {
   const toggleLayerVisibility = useCallback(
     (id: string) => {
       applyLayersChange((prev) =>
-        prev.map((l) =>
-          l.id === id
-            ? { ...l, visible: l.visible !== false ? false : true }
-            : l,
-        ),
+        updateLayerCollectionById(prev, id, (layer) => ({
+          ...layer,
+          visible: layer.visible === false,
+        })),
       );
     },
     [applyLayersChange],
+  );
+
+  const fitMainLayerToUv = useCallback(
+    (id: string) => {
+      applyLayersChange((prev) =>
+        updateLayerCollectionById(prev, id, (layer) => {
+          const surfaceSize = getSurfacePixelSize(TEXTURE_SIZE, uvBounds);
+          const imagePlacement = getMainImageAutoPlacement(
+            layer.imageAspect ?? 1,
+          );
+
+          let baseW = IMAGE_BASE_SIZE;
+          let baseH = IMAGE_BASE_SIZE;
+          if (layer.type === "image") {
+            const base = getImageLayerBaseDimensions(
+              layer.imageAspect ?? 1,
+              IMAGE_BASE_SIZE,
+            );
+            baseW = base.width;
+            baseH = base.height;
+          }
+
+          const scale =
+            layer.type === "image"
+              ? imagePlacement.scale
+              : Math.max(
+                  0.05,
+                  Math.min(
+                    4,
+                    Math.max(
+                      surfaceSize.width / baseW,
+                      surfaceSize.height / baseH,
+                    ) * FIT_TO_LABEL_FILL_RATIO,
+                  ),
+                );
+          const { x: centerX, y: centerY } =
+            layer.type === "image" ? imagePlacement : getMainLabelCenter();
+
+          return clampLayerPosition({
+            ...layer,
+            x: centerX,
+            y: centerY,
+            scale,
+            scaleX: layer.type === "image" ? scale : layer.scaleX,
+            scaleY: layer.type === "image" ? scale : layer.scaleY,
+          });
+        }),
+      );
+    },
+    [
+      FIT_TO_LABEL_FILL_RATIO,
+      IMAGE_BASE_SIZE,
+      TEXTURE_SIZE,
+      applyLayersChange,
+      clampLayerPosition,
+      getMainImageAutoPlacement,
+      getMainLabelCenter,
+      uvBounds,
+    ],
+  );
+
+  const fitLayerToUv = useCallback(
+    (id: string) => {
+      fitMainLayerToUv(id);
+    },
+    [fitMainLayerToUv],
   );
 
   const removeLayer = useCallback(
@@ -2516,21 +2665,28 @@ export default function ProductCustomizer() {
     [],
   );
 
-  const handleRotateLayer = (layerId: string) => {
-    const layer = layers.find((l) => l.id === layerId);
-    if (!layer) return;
-
-    // Rotate 45 degrees
-    const currentRotation = layer.rotation || 0;
-    handleLayerUpdate(layerId, { rotation: (currentRotation + 45) % 360 });
-  };
+  const handleRotateLayer = useCallback(
+    (layerId: string) => {
+      applyLayersChange(
+        (prev) =>
+          updateLayerCollectionById(prev, layerId, (layer) => {
+            const currentRotation = layer.rotation ?? 0;
+            return clampLayerPosition({
+              ...layer,
+              rotation: (currentRotation + 45) % 360,
+            });
+          }),
+        { coalesceHistory: true },
+      );
+    },
+    [applyLayersChange, clampLayerPosition],
+  );
 
   const handleLayerUpdate = useCallback(
     (id: string, updates: Partial<DesignLayer>) => {
       applyLayersChange(
         (prev) =>
-          prev.map((layer) => {
-            if (layer.id !== id) return layer;
+          updateLayerCollectionById(prev, id, (layer) => {
             const normalizedUpdates = normalizeLayerUpdates(layer, updates);
             return clampLayerPosition({ ...layer, ...normalizedUpdates });
           }),
@@ -2540,65 +2696,25 @@ export default function ProductCustomizer() {
     [applyLayersChange, clampLayerPosition, normalizeLayerUpdates],
   );
 
-  const fitLayerToUv = useCallback(
+  const resetLayerOpacity = useCallback(
     (id: string) => {
-      applyLayersChange((prev) =>
-        prev.map((layer) => {
-          if (layer.id !== id) return layer;
-          const surfaceSize = getSurfacePixelSize(TEXTURE_SIZE, uvBounds);
-          const imagePlacement = getMainImageAutoPlacement(
-            layer.imageAspect ?? 1,
-          );
-
-          let baseW = IMAGE_BASE_SIZE;
-          let baseH = IMAGE_BASE_SIZE;
-          if (layer.type === "image") {
-            const base = getImageLayerBaseDimensions(
-              layer.imageAspect ?? 1,
-              IMAGE_BASE_SIZE,
-            );
-            baseW = base.width;
-            baseH = base.height;
-          }
-
-          // Fill the printable area and center the image automatically.
-          const scale =
-            layer.type === "image"
-              ? imagePlacement.scale
-              : Math.max(
-                  0.05,
-                  Math.min(
-                    4,
-                    Math.max(
-                      surfaceSize.width / baseW,
-                      surfaceSize.height / baseH,
-                    ) * FIT_TO_LABEL_FILL_RATIO,
-                  ),
-                );
-          const { x: centerX, y: centerY } =
-            layer.type === "image" ? imagePlacement : getMainLabelCenter();
-
-          return clampLayerPosition({
-            ...layer,
-            x: centerX,
-            y: centerY,
-            scale,
-            scaleX: layer.type === "image" ? scale : layer.scaleX,
-            scaleY: layer.type === "image" ? scale : layer.scaleY,
-          });
-        }),
-      );
+      handleLayerUpdate(id, { opacity: 1 });
     },
-    [
-      applyLayersChange,
-      TEXTURE_SIZE,
-      IMAGE_BASE_SIZE,
-      FIT_TO_LABEL_FILL_RATIO,
-      getMainLabelCenter,
-      getMainImageAutoPlacement,
-      clampLayerPosition,
-      uvBounds,
-    ],
+    [handleLayerUpdate],
+  );
+
+  const resetLayerScale = useCallback(
+    (id: string) => {
+      handleLayerUpdate(id, { scale: 1 });
+    },
+    [handleLayerUpdate],
+  );
+
+  const resetLayerRotation = useCallback(
+    (id: string) => {
+      handleLayerUpdate(id, { rotation: 0 });
+    },
+    [handleLayerUpdate],
   );
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -3370,42 +3486,35 @@ export default function ProductCustomizer() {
     return size ? { x: size.x, y: size.y, z: size.z } : null;
   }, [modelDims, targetDims]);
 
-  const uploadEditorLayers = useMemo(
-    () => layers.map((layer) => ({ ...layer })),
-    [layers],
-  );
+  const uploadEditorLayers = layers;
+  const capUploadEditorLayers = capLayers;
 
-  const handleUploadEditorLayerUpdate = useCallback(
-    (id: string, updates: Partial<DesignLayer>) => {
-      handleLayerUpdate(id, updates);
-    },
-    [handleLayerUpdate],
-  );
+  const {
+    selectedEditorLayer,
+    hasSelectedEditorLayer,
+    selectedEditorLayerIsText,
+    selectedEditorLayerIsImage,
+    dielineEditorImageLayers,
+    dielineEditorTextLayers,
+    quickLayerActions,
+    textFeatureActions,
+  } = useSelectedEditorLayerControls({
+    layers,
+    selectedLayerId,
+    defaultLayerCenter,
+    handleLayerUpdate,
+    duplicateLayer,
+    removeLayer,
+    moveLayer,
+    fitLayerToUv,
+  });
 
-  const selectedEditorLayer = useMemo(
-    () => layers.find((layer) => layer.id === selectedLayerId) ?? null,
-    [layers, selectedLayerId],
-  );
-  const dielineEditorImageLayers = useMemo(
-    () => layers.filter((layer) => layer.type === "image"),
-    [layers],
-  );
-  const dielineEditorTextLayers = useMemo(
-    () => layers.filter((layer) => layer.type === "text"),
-    [layers],
-  );
-
-  // ── Cap upload-editor derived data ──
-  const capUploadEditorLayers = useMemo(
-    () => capLayers.map((layer) => ({ ...layer })),
-    [capLayers],
-  );
-
-  const handleCapUploadEditorLayerUpdate = useCallback(
-    (id: string, updates: Partial<DesignLayer>) => {
-      handleCapLayerUpdate(id, updates);
-    },
-    [handleCapLayerUpdate],
+  const selectedCapLayer = useMemo(
+    () =>
+      selectedCapLayerId
+        ? (capLayers.find((layer) => layer.id === selectedCapLayerId) ?? null)
+        : null,
+    [capLayers, selectedCapLayerId],
   );
 
   const capDielineEditorTargetSize = useMemo(() => {
@@ -3424,13 +3533,10 @@ export default function ProductCustomizer() {
   }, [dielineCanvasRect.width, dielineCanvasRect.height, dielineZoom]);
 
   const hasPlacedDesignContent = useMemo(() => {
-    const hasVisibleLayer = (layer: DesignLayer) => {
-      if (layer.visible === false || (layer.opacity ?? 1) <= 0) return false;
-      if (layer.type === "text") return layer.content.trim().length > 0;
-      if (layer.type === "image") return Boolean(layer.content);
-      return false;
-    };
-    return layers.some(hasVisibleLayer) || capLayers.some(hasVisibleLayer);
+    return (
+      layers.some(hasVisibleDesignLayerContent) ||
+      capLayers.some(hasVisibleDesignLayerContent)
+    );
   }, [layers, capLayers]);
 
   useEffect(() => {
@@ -3459,598 +3565,36 @@ export default function ProductCustomizer() {
       deviceTier === "high" ? 1.25 : deviceTier === "mid" ? 1.1 : 0.95;
     return Math.min(hdCapByTier, Math.max(pipPreviewDpr, minimumHdDpr));
   }, [dielinePreviewUseHd, pipPreviewDpr, isMobileViewport, deviceTier]);
-  const withSelectedEditorLayer = useCallback(
-    (handler: (layer: DesignLayer) => void) => {
-      if (!selectedLayerId) return;
-      const layer = layers.find((entry) => entry.id === selectedLayerId);
-      if (!layer) return;
-      handler(layer);
-    },
-    [layers, selectedLayerId],
+
+  const compactLayerActions = useMemo(
+    () =>
+      quickLayerActions.filter(
+        (action) =>
+          COMPACT_LAYER_ACTION_IDS.has(action.id) &&
+          (selectedEditorLayer?.type === "image" || action.id !== "fit-label"),
+      ),
+    [quickLayerActions, selectedEditorLayer?.type],
   );
 
-  const nudgeSelectedEditorLayer = useCallback(
-    (dx: number, dy: number) => {
-      withSelectedEditorLayer((layer) => {
-        handleLayerUpdate(layer.id, { x: layer.x + dx, y: layer.y + dy });
-      });
-    },
-    [handleLayerUpdate, withSelectedEditorLayer],
+  const compactTextActions = useMemo(
+    () =>
+      textFeatureActions.filter((action) =>
+        COMPACT_TEXT_ACTION_IDS.has(action.id),
+      ),
+    [textFeatureActions],
   );
-
-  const rotateSelectedEditorLayer = useCallback(
-    (delta: number) => {
-      withSelectedEditorLayer((layer) => {
-        const currentRotation = layer.rotation ?? 0;
-        handleLayerUpdate(layer.id, {
-          rotation: (currentRotation + delta + 360) % 360,
-        });
-      });
-    },
-    [handleLayerUpdate, withSelectedEditorLayer],
-  );
-
-  const scaleSelectedEditorLayer = useCallback(
-    (multiplier: number) => {
-      withSelectedEditorLayer((layer) => {
-        const currentScale = layer.scale ?? 1;
-        handleLayerUpdate(layer.id, {
-          scale: Math.max(0.2, Math.min(6, currentScale * multiplier)),
-        });
-      });
-    },
-    [handleLayerUpdate, withSelectedEditorLayer],
-  );
-
-  const setSelectedEditorLayerOpacity = useCallback(
-    (opacity: number) => {
-      withSelectedEditorLayer((layer) => {
-        handleLayerUpdate(layer.id, {
-          opacity: Math.max(0.15, Math.min(1, opacity)),
-        });
-      });
-    },
-    [handleLayerUpdate, withSelectedEditorLayer],
-  );
-
-  const centerSelectedEditorLayer = useCallback(
-    (axis: "x" | "y" | "both") => {
-      withSelectedEditorLayer((layer) => {
-        handleLayerUpdate(layer.id, {
-          x: axis === "x" || axis === "both" ? defaultLayerCenter.x : layer.x,
-          y: axis === "y" || axis === "both" ? defaultLayerCenter.y : layer.y,
-        });
-      });
-    },
-    [
-      defaultLayerCenter.x,
-      defaultLayerCenter.y,
-      handleLayerUpdate,
-      withSelectedEditorLayer,
-    ],
-  );
-
-  const toggleSelectedEditorLayerLock = useCallback(() => {
-    withSelectedEditorLayer((layer) => {
-      handleLayerUpdate(layer.id, { locked: !(layer.locked ?? false) });
-    });
-  }, [handleLayerUpdate, withSelectedEditorLayer]);
-
-  const toggleSelectedEditorLayerVisibility = useCallback(() => {
-    withSelectedEditorLayer((layer) => {
-      handleLayerUpdate(layer.id, { visible: layer.visible === false });
-    });
-  }, [handleLayerUpdate, withSelectedEditorLayer]);
-
-  const transformSelectedEditorText = useCallback(
-    (mode: "upper" | "lower" | "title") => {
-      withSelectedEditorLayer((layer) => {
-        if (layer.type !== "text") return;
-        const content = layer.content ?? "";
-        if (!content.trim()) return;
-        const transformed =
-          mode === "upper"
-            ? content.toUpperCase()
-            : mode === "lower"
-              ? content.toLowerCase()
-              : content.replace(
-                  /\w\S*/g,
-                  (word) =>
-                    word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
-                );
-        handleLayerUpdate(layer.id, { content: transformed });
-      });
-    },
-    [handleLayerUpdate, withSelectedEditorLayer],
-  );
-
-  const adjustSelectedEditorTextSize = useCallback(
-    (delta: number) => {
-      withSelectedEditorLayer((layer) => {
-        if (layer.type !== "text") return;
-        const currentSize = layer.fontSize ?? 48;
-        handleLayerUpdate(layer.id, {
-          fontSize: Math.max(10, Math.min(260, currentSize + delta)),
-        });
-      });
-    },
-    [handleLayerUpdate, withSelectedEditorLayer],
-  );
-
-  const setSelectedEditorTextFontFamily = useCallback(
-    (fontFamily: string) => {
-      withSelectedEditorLayer((layer) => {
-        if (layer.type !== "text") return;
-        handleLayerUpdate(layer.id, { fontFamily });
-      });
-    },
-    [handleLayerUpdate, withSelectedEditorLayer],
-  );
-
-  const setSelectedEditorTextColor = useCallback(
-    (color: string) => {
-      withSelectedEditorLayer((layer) => {
-        if (layer.type !== "text") return;
-        handleLayerUpdate(layer.id, { color });
-      });
-    },
-    [handleLayerUpdate, withSelectedEditorLayer],
-  );
-
-  const hasSelectedEditorLayer = Boolean(selectedEditorLayer);
-  const selectedEditorLayerIsText = selectedEditorLayer?.type === "text";
-  const selectedEditorLayerIsImage = selectedEditorLayer?.type === "image";
-
-  const quickLayerActions: DielineFeatureAction[] = [
-    {
-      id: "duplicate",
-      label: "Duplicate",
-      icon: Copy,
-      onClick: () => selectedLayerId && duplicateLayer(selectedLayerId),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "delete",
-      label: "Delete",
-      icon: Trash2,
-      onClick: () => selectedLayerId && removeLayer(selectedLayerId),
-      disabled: !hasSelectedEditorLayer,
-      tone: "danger",
-    },
-    {
-      id: "bring-forward",
-      label: "Bring Forward",
-      icon: ChevronUp,
-      onClick: () => selectedLayerId && moveLayer(selectedLayerId, "up"),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "send-backward",
-      label: "Send Backward",
-      icon: ChevronDown,
-      onClick: () => selectedLayerId && moveLayer(selectedLayerId, "down"),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "center-x",
-      label: "Center X",
-      icon: Move,
-      onClick: () => centerSelectedEditorLayer("x"),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "center-y",
-      label: "Center Y",
-      icon: Move,
-      onClick: () => centerSelectedEditorLayer("y"),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "center-both",
-      label: "Center Both",
-      icon: Move,
-      onClick: () => centerSelectedEditorLayer("both"),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "nudge-left",
-      label: "Nudge Left",
-      icon: ChevronLeft,
-      onClick: () => nudgeSelectedEditorLayer(-12, 0),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "nudge-right",
-      label: "Nudge Right",
-      icon: ChevronRight,
-      onClick: () => nudgeSelectedEditorLayer(12, 0),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "nudge-up",
-      label: "Nudge Up",
-      icon: ChevronUp,
-      onClick: () => nudgeSelectedEditorLayer(0, -8),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "nudge-down",
-      label: "Nudge Down",
-      icon: ChevronDown,
-      onClick: () => nudgeSelectedEditorLayer(0, 8),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "rotate-left",
-      label: "Rotate -15°",
-      icon: Undo2,
-      onClick: () => rotateSelectedEditorLayer(-15),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "rotate-right",
-      label: "Rotate +15°",
-      icon: RotateCw,
-      onClick: () => rotateSelectedEditorLayer(15),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "rotate-quarter",
-      label: "Rotate 90°",
-      icon: RefreshCw,
-      onClick: () => rotateSelectedEditorLayer(90),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "scale-up",
-      label: "Scale +10%",
-      icon: Plus,
-      onClick: () => scaleSelectedEditorLayer(1.1),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "scale-down",
-      label: "Scale -10%",
-      icon: Minus,
-      onClick: () => scaleSelectedEditorLayer(0.9),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "fit-label",
-      label: "Fit to Label",
-      icon: Box,
-      onClick: () => selectedLayerId && fitLayerToUv(selectedLayerId),
-      disabled: !selectedEditorLayerIsImage,
-    },
-    {
-      id: "opacity-100",
-      label: "Opacity 100%",
-      icon: SlidersHorizontal,
-      onClick: () => setSelectedEditorLayerOpacity(1),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "opacity-80",
-      label: "Opacity 80%",
-      icon: SlidersHorizontal,
-      onClick: () => setSelectedEditorLayerOpacity(0.8),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "opacity-60",
-      label: "Opacity 60%",
-      icon: SlidersHorizontal,
-      onClick: () => setSelectedEditorLayerOpacity(0.6),
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "lock-toggle",
-      label: selectedEditorLayer?.locked ? "Unlock Layer" : "Lock Layer",
-      icon: selectedEditorLayer?.locked ? LockOpen : Lock,
-      onClick: toggleSelectedEditorLayerLock,
-      disabled: !hasSelectedEditorLayer,
-    },
-    {
-      id: "visibility-toggle",
-      label:
-        selectedEditorLayer?.visible === false ? "Show Layer" : "Hide Layer",
-      icon: selectedEditorLayer?.visible === false ? Eye : EyeOff,
-      onClick: toggleSelectedEditorLayerVisibility,
-      disabled: !hasSelectedEditorLayer,
-    },
-  ];
-
-  const textFeatureActions: DielineFeatureAction[] = [
-    {
-      id: "text-upper",
-      label: "UPPERCASE",
-      icon: Type,
-      onClick: () => transformSelectedEditorText("upper"),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "text-lower",
-      label: "lowercase",
-      icon: Type,
-      onClick: () => transformSelectedEditorText("lower"),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "text-title",
-      label: "Title Case",
-      icon: Type,
-      onClick: () => transformSelectedEditorText("title"),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "font-plus",
-      label: "Font +2",
-      icon: Plus,
-      onClick: () => adjustSelectedEditorTextSize(2),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "font-minus",
-      label: "Font -2",
-      icon: Minus,
-      onClick: () => adjustSelectedEditorTextSize(-2),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "font-bold",
-      label: "Bold",
-      icon: Type,
-      onClick: () => setSelectedEditorTextFontFamily("Arial Black, sans-serif"),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "font-serif",
-      label: "Serif",
-      icon: Type,
-      onClick: () => setSelectedEditorTextFontFamily("Georgia, serif"),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "font-mono",
-      label: "Mono",
-      icon: Type,
-      onClick: () =>
-        setSelectedEditorTextFontFamily(
-          "SFMono-Regular, Menlo, Monaco, monospace",
-        ),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "font-script",
-      label: "Script",
-      icon: Type,
-      onClick: () => setSelectedEditorTextFontFamily("cursive"),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "color-black",
-      label: "Text Black",
-      icon: Palette,
-      onClick: () => setSelectedEditorTextColor("#111827"),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "color-white",
-      label: "Text White",
-      icon: Palette,
-      onClick: () => setSelectedEditorTextColor("#ffffff"),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "color-gold",
-      label: "Text Gold",
-      icon: Palette,
-      onClick: () => setSelectedEditorTextColor("#d4a017"),
-      disabled: !selectedEditorLayerIsText,
-    },
-    {
-      id: "color-navy",
-      label: "Text Navy",
-      icon: Palette,
-      onClick: () => setSelectedEditorTextColor("#0f172a"),
-      disabled: !selectedEditorLayerIsText,
-    },
-  ];
 
   const renderSelectedLayerInspector = (variant: "uploads" | "elements") => {
-    const sectionClass =
-      variant === "uploads"
-        ? "mt-3 border-t border-slate-200/80 pt-3"
-        : "border-t border-slate-200/80 pt-3";
-
-    if (!selectedEditorLayer) {
-      return (
-        <div className={sectionClass}>
-          <p className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
-            Selected Layer
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            {selectedLayerId
-              ? "Your image is loading. Controls will appear here as soon as it is ready."
-              : "Select any uploaded image or text layer to reveal position, scale, rotation, and fit controls here."}
-          </p>
-        </div>
-      );
-    }
-
-    const primaryActionIds = new Set([
-      "fit-label",
-      "center-both",
-      "scale-down",
-      "scale-up",
-      "rotate-left",
-      "rotate-right",
-      "bring-forward",
-      "send-backward",
-      "lock-toggle",
-      "visibility-toggle",
-      "duplicate",
-      "delete",
-    ]);
-    const compactActions = quickLayerActions.filter(
-      (action) =>
-        primaryActionIds.has(action.id) &&
-        (selectedEditorLayer.type === "image" || action.id !== "fit-label"),
-    );
-    const compactTextActions = textFeatureActions.filter((action) =>
-      [
-        "text-upper",
-        "text-lower",
-        "text-title",
-        "font-plus",
-        "font-minus",
-        "color-black",
-        "color-white",
-        "color-gold",
-        "color-navy",
-      ].includes(action.id),
-    );
-    const selectedLayerName =
-      selectedEditorLayer.name ||
-      (selectedEditorLayer.type === "text"
-        ? selectedEditorLayer.content || "Text layer"
-        : "Image layer");
-
     return (
-      <div className={`${sectionClass} space-y-3`}>
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
-              Selected Layer
-            </p>
-            <p className="truncate text-[12px] font-semibold text-slate-800">
-              {selectedLayerName}
-            </p>
-            <p className="text-[11px] text-slate-500">
-              {selectedEditorLayer.type === "image"
-                ? "Image controls are live here."
-                : "Text controls are live here."}
-            </p>
-          </div>
-          {variant === "uploads" && (
-            <button
-              type="button"
-              onClick={() => setEditorSidebarTab("elements")}
-              className="rounded-full border border-slate-200 px-2.5 py-1 text-[10px] font-semibold text-slate-600 transition-colors hover:bg-slate-50"
-            >
-              Open Layers
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5">
-          {compactActions.map((action) => (
-            <button
-              key={action.id}
-              type="button"
-              onClick={action.onClick}
-              disabled={action.disabled}
-              className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[10px] font-medium transition-colors ${
-                action.tone === "danger"
-                  ? "border-red-200 text-red-600 hover:bg-red-50"
-                  : "border-slate-200 text-slate-700 hover:bg-slate-50"
-              } disabled:cursor-not-allowed disabled:opacity-45`}
-            >
-              <action.icon className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{action.label}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="space-y-2 border-t border-slate-200/70 pt-3">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <Label className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
-                Scale
-              </Label>
-              <span className="text-[10px] font-semibold text-slate-500">
-                {(selectedEditorLayer.scale ?? 1).toFixed(2)}x
-              </span>
-            </div>
-            <Slider
-              value={[selectedEditorLayer.scale ?? 1]}
-              min={0.1}
-              max={5}
-              step={0.01}
-              onValueChange={([value]) =>
-                handleLayerUpdate(selectedEditorLayer.id, { scale: value })
-              }
-            />
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <Label className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
-                Rotation
-              </Label>
-              <span className="text-[10px] font-semibold text-slate-500">
-                {selectedEditorLayer.rotation ?? 0}deg
-              </span>
-            </div>
-            <Slider
-              value={[selectedEditorLayer.rotation ?? 0]}
-              min={0}
-              max={360}
-              step={1}
-              onValueChange={([value]) =>
-                handleLayerUpdate(selectedEditorLayer.id, { rotation: value })
-              }
-            />
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <Label className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
-                Opacity
-              </Label>
-              <span className="text-[10px] font-semibold text-slate-500">
-                {Math.round((selectedEditorLayer.opacity ?? 1) * 100)}%
-              </span>
-            </div>
-            <Slider
-              value={[selectedEditorLayer.opacity ?? 1]}
-              min={0.1}
-              max={1}
-              step={0.01}
-              onValueChange={([value]) =>
-                handleLayerUpdate(selectedEditorLayer.id, { opacity: value })
-              }
-            />
-          </div>
-        </div>
-
-        {selectedEditorLayer.type === "text" && (
-          <div className="space-y-2 border-t border-slate-200/70 pt-3">
-            <div className="flex items-center justify-between">
-              <p className="text-[10px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
-                Text Shortcuts
-              </p>
-              <span className="text-[10px] text-slate-400">
-                {compactTextActions.length}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {compactTextActions.map((action) => (
-                <button
-                  key={action.id}
-                  type="button"
-                  onClick={action.onClick}
-                  disabled={action.disabled}
-                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 text-left text-[10px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <action.icon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{action.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+      <SelectedLayerInspector
+        variant={variant}
+        selectedLayerId={selectedLayerId}
+        selectedEditorLayer={selectedEditorLayer}
+        compactLayerActions={compactLayerActions}
+        compactTextActions={compactTextActions}
+        handleLayerUpdate={handleLayerUpdate}
+        setEditorSidebarTab={setEditorSidebarTab}
+      />
     );
   };
 
@@ -4077,6 +3621,66 @@ export default function ProductCustomizer() {
       style: { borderRadius: "10px", background: "#333", color: "#fff" },
     });
   };
+
+  const dielinePreviewViewerBaseProps = useMemo<
+    Omit<
+      BabylonViewerProps,
+      "activeTool" | "className" | "dpr" | "renderQuality" | "zoomAction"
+    >
+  >(
+    () => ({
+      modelUrl,
+      printAreaMeshName: activePrintAreaMeshName,
+      disableCap: isCapDisabled,
+      customization,
+      textureCanvas,
+      capTextureCanvas,
+      capLayers: capUploadEditorLayers,
+      onCapPresenceChange: NOOP,
+      onCapTargetFound: NOOP,
+      onTargetFound: NOOP,
+      requestUvOverlay: false,
+      meshColorOverrides,
+      onMeshSelect: NOOP,
+      onMeshesReady: NOOP,
+      currentCategory,
+      autoRotate: dielinePreviewAutoRotate,
+      layers: uploadEditorLayers,
+      selectedLayerId: null,
+      onLayerUpdate: NOOP,
+      onLayerDelete: NOOP,
+      onLayerDuplicate: NOOP,
+      onLayerSelect: NOOP,
+      onLayerRotate: NOOP,
+      globalMaterialOverride: isGlobalMaterialOverrideActive,
+      activeAnimation: "none",
+      isRecording: false,
+      cameraViewAction: null,
+      capRotationAngle,
+      lowPerformanceMode: useReducedEffects,
+      backgroundSettings,
+      deviceTier,
+      viewerRole: "pip",
+    }),
+    [
+      activePrintAreaMeshName,
+      backgroundSettings,
+      capRotationAngle,
+      capTextureCanvas,
+      capUploadEditorLayers,
+      currentCategory,
+      customization,
+      deviceTier,
+      dielinePreviewAutoRotate,
+      isCapDisabled,
+      isGlobalMaterialOverrideActive,
+      meshColorOverrides,
+      modelUrl,
+      textureCanvas,
+      uploadEditorLayers,
+      useReducedEffects,
+    ],
+  );
 
   const renderDielineRightDock = (layout: "overlay" | "panel" | "mobile") => (
     <div
@@ -4176,44 +3780,12 @@ export default function ProductCustomizer() {
             }`}
           >
             <BabylonViewer
+              {...dielinePreviewViewerBaseProps}
               className="absolute inset-0"
-              modelUrl={modelUrl}
-              printAreaMeshName={activePrintAreaMeshName}
-              disableCap={isCapDisabled}
-              customization={customization}
-              textureCanvas={textureCanvas}
-              capTextureCanvas={capTextureCanvas}
-              capLayers={capUploadEditorLayers}
-              onCapPresenceChange={NOOP}
-              onCapTargetFound={NOOP}
-              onTargetFound={NOOP}
-              requestUvOverlay={false}
-              meshColorOverrides={meshColorOverrides}
-              onMeshSelect={NOOP}
-              onMeshesReady={NOOP}
-              currentCategory={currentCategory}
-              autoRotate={dielinePreviewAutoRotate}
-              layers={uploadEditorLayers}
-              selectedLayerId={null}
-              onLayerUpdate={NOOP}
-              onLayerDelete={NOOP}
-              onLayerDuplicate={NOOP}
-              onLayerSelect={NOOP}
-              onLayerRotate={NOOP}
-              globalMaterialOverride={isGlobalMaterialOverrideActive}
               activeTool={dielineEditorTool}
-              activeAnimation="none"
-              isRecording={false}
               zoomAction={dielinePreviewZoomAction}
-              cameraViewAction={null}
-              onCameraPoseChange={undefined}
-              capRotationAngle={capRotationAngle}
               renderQuality={dielinePreviewUseHd ? "full" : "preview"}
-              lowPerformanceMode={useReducedEffects}
-              backgroundSettings={backgroundSettings}
-              deviceTier={deviceTier}
               dpr={dielinePreviewEffectiveDpr}
-              viewerRole="pip"
             />
           </div>
         )}
@@ -4334,6 +3906,8 @@ export default function ProductCustomizer() {
                   modelUrl={modelUrl}
                   setModelUrl={setModelUrl}
                   setCurrentCategory={setCurrentCategory}
+                  selectedDisplayModel={selectedDisplayModel}
+                  selectedModelIndex={selectedDisplayModelIndex}
                   activeModelConfig={activeModelConfig}
                 />
               </Suspense>
@@ -4818,413 +4392,397 @@ export default function ProductCustomizer() {
                 )}
 
                 {/* Layer Properties Panel */}
-                {selectedLayerId &&
-                  layers.find((l) => l.id === selectedLayerId) && (
-                    <div className="border-border bg-secondary/10 mt-4 space-y-4 rounded-xl border p-4">
-                      <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                        <h3 className="flex items-center gap-2 text-sm font-semibold">
-                          <SlidersHorizontal className="text-primary h-4 w-4" />
-                          Layer Properties
-                        </h3>
-                        <button
-                          onClick={() => setSelectedLayerId(null)}
-                          className="text-muted-foreground hover:text-foreground p-1"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
+                {selectedEditorLayer && (
+                  <div className="border-border bg-secondary/10 mt-4 space-y-4 rounded-xl border p-4">
+                    <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold">
+                        <SlidersHorizontal className="text-primary h-4 w-4" />
+                        Layer Properties
+                      </h3>
+                      <button
+                        onClick={() => setSelectedLayerId(null)}
+                        className="text-muted-foreground hover:text-foreground p-1"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
 
-                      {(() => {
-                        const layer = layers.find(
-                          (l) => l.id === selectedLayerId,
-                        )!;
-                        return (
-                          <div className="space-y-4">
-                            {/* Common Transform Controls */}
-                            <div className="space-y-3">
+                    {(() => {
+                      const layer = selectedEditorLayer;
+                      return (
+                        <div className="space-y-4">
+                          {/* Common Transform Controls */}
+                          <div className="space-y-3">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Opacity (
+                                  {Math.round((layer.opacity ?? 1) * 100)}%)
+                                </Label>
+                                <button
+                                  onClick={() => resetLayerOpacity(layer.id)}
+                                  className="text-primary text-[10px] font-medium hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.opacity ?? 1]}
+                                min={0}
+                                max={1}
+                                step={0.01}
+                                onValueChange={([val]) =>
+                                  handleLayerUpdate(layer.id, {
+                                    opacity: val,
+                                  })
+                                }
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Scale ({layer.scale?.toFixed(2)}x)
+                                </Label>
+                                <button
+                                  onClick={() => resetLayerScale(layer.id)}
+                                  className="text-primary text-[10px] font-medium hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.scale || 1]}
+                                min={0.1}
+                                max={5}
+                                step={0.01}
+                                onValueChange={([val]) =>
+                                  handleLayerUpdate(layer.id, { scale: val })
+                                }
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Rotation ({layer.rotation || 0}°)
+                                </Label>
+                                <button
+                                  onClick={() => resetLayerRotation(layer.id)}
+                                  className="text-primary text-[10px] font-medium hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.rotation || 0]}
+                                min={0}
+                                max={360}
+                                step={1}
+                                onValueChange={([val]) =>
+                                  handleLayerUpdate(layer.id, {
+                                    rotation: val,
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+
+                          {/* Text Specific Controls */}
+                          {layer.type === "text" && (
+                            <div className="space-y-3 border-t border-gray-100 pt-3">
                               <div className="space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
-                                    Opacity (
-                                    {Math.round((layer.opacity ?? 1) * 100)}%)
-                                  </Label>
-                                  <button
-                                    onClick={() =>
-                                      handleLayerUpdate(layer.id, {
-                                        opacity: 1,
-                                      })
-                                    }
-                                    className="text-primary text-[10px] font-medium hover:underline"
-                                  >
-                                    Reset
-                                  </button>
-                                </div>
-                                <Slider
-                                  value={[layer.opacity ?? 1]}
-                                  min={0}
-                                  max={1}
-                                  step={0.01}
-                                  onValueChange={([val]) =>
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Text Content
+                                </Label>
+                                <Input
+                                  value={layer.content}
+                                  onChange={(e) =>
                                     handleLayerUpdate(layer.id, {
-                                      opacity: val,
+                                      content: e.target.value,
                                     })
                                   }
+                                  className="h-8 text-xs"
                                 />
                               </div>
 
                               <div className="space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
-                                    Scale ({layer.scale?.toFixed(2)}x)
-                                  </Label>
-                                  <button
-                                    onClick={() =>
-                                      handleLayerUpdate(layer.id, { scale: 1 })
-                                    }
-                                    className="text-primary text-[10px] font-medium hover:underline"
-                                  >
-                                    Reset
-                                  </button>
-                                </div>
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Font Size ({layer.fontSize || 24}px)
+                                </Label>
                                 <Slider
-                                  value={[layer.scale || 1]}
-                                  min={0.1}
-                                  max={5}
-                                  step={0.01}
-                                  onValueChange={([val]) =>
-                                    handleLayerUpdate(layer.id, { scale: val })
-                                  }
-                                />
-                              </div>
-
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
-                                    Rotation ({layer.rotation || 0}°)
-                                  </Label>
-                                  <button
-                                    onClick={() =>
-                                      handleLayerUpdate(layer.id, {
-                                        rotation: 0,
-                                      })
-                                    }
-                                    className="text-primary text-[10px] font-medium hover:underline"
-                                  >
-                                    Reset
-                                  </button>
-                                </div>
-                                <Slider
-                                  value={[layer.rotation || 0]}
-                                  min={0}
-                                  max={360}
+                                  value={[layer.fontSize || 24]}
+                                  min={8}
+                                  max={120}
                                   step={1}
                                   onValueChange={([val]) =>
                                     handleLayerUpdate(layer.id, {
-                                      rotation: val,
+                                      fontSize: val,
                                     })
+                                  }
+                                />
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Font Family
+                                </Label>
+                                <Select
+                                  value={
+                                    layer.fontFamily || "Poppins, sans-serif"
+                                  }
+                                  onValueChange={(val) =>
+                                    handleLayerUpdate(layer.id, {
+                                      fontFamily: val,
+                                    })
+                                  }
+                                >
+                                  <SelectTrigger className="h-8 w-full text-xs">
+                                    <SelectValue placeholder="Select Font" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectGroup>
+                                      {FONT_FAMILIES.map((font) => (
+                                        <SelectItem
+                                          key={font}
+                                          value={font}
+                                          style={{ fontFamily: font }}
+                                        >
+                                          {font.split(",")[0]}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectGroup>
+                                  </SelectContent>
+                                </Select>
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
+                                  Text Color
+                                </Label>
+                                <AdvancedColorPicker
+                                  value={layer.color || "#000000"}
+                                  onChange={(c) =>
+                                    handleLayerUpdate(layer.id, { color: c })
                                   }
                                 />
                               </div>
                             </div>
+                          )}
 
-                            {/* Text Specific Controls */}
-                            {layer.type === "text" && (
-                              <div className="space-y-3 border-t border-gray-100 pt-3">
-                                <div className="space-y-1.5">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
-                                    Text Content
-                                  </Label>
-                                  <Input
-                                    value={layer.content}
-                                    onChange={(e) =>
-                                      handleLayerUpdate(layer.id, {
-                                        content: e.target.value,
-                                      })
-                                    }
-                                    className="h-8 text-xs"
-                                  />
-                                </div>
+                          {/* Fit to Model action */}
+                          <div className="border-t border-gray-100 pt-3">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 w-full text-[10px] font-semibold tracking-wider uppercase"
+                              onClick={() => fitMainLayerToUv(layer.id)}
+                            >
+                              <Move className="mr-2 h-3 w-3" />
+                              Center on Model
+                            </Button>
+                          </div>
 
-                                <div className="space-y-1.5">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
-                                    Font Size ({layer.fontSize || 24}px)
-                                  </Label>
-                                  <Slider
-                                    value={[layer.fontSize || 24]}
-                                    min={8}
-                                    max={120}
-                                    step={1}
-                                    onValueChange={([val]) =>
-                                      handleLayerUpdate(layer.id, {
-                                        fontSize: val,
-                                      })
-                                    }
-                                  />
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
-                                    Font Family
-                                  </Label>
-                                  <Select
-                                    value={
-                                      layer.fontFamily || "Poppins, sans-serif"
-                                    }
-                                    onValueChange={(val) =>
-                                      handleLayerUpdate(layer.id, {
-                                        fontFamily: val,
-                                      })
-                                    }
-                                  >
-                                    <SelectTrigger className="h-8 w-full text-xs">
-                                      <SelectValue placeholder="Select Font" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectGroup>
-                                        {FONT_FAMILIES.map((font) => (
-                                          <SelectItem
-                                            key={font}
-                                            value={font}
-                                            style={{ fontFamily: font }}
-                                          >
-                                            {font.split(",")[0]}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectGroup>
-                                    </SelectContent>
-                                  </Select>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">
-                                    Text Color
-                                  </Label>
-                                  <AdvancedColorPicker
-                                    value={layer.color || "#000000"}
-                                    onChange={(c) =>
-                                      handleLayerUpdate(layer.id, { color: c })
-                                    }
-                                  />
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Fit to Model action */}
-                            <div className="border-t border-gray-100 pt-3">
+                          {/* Layer Order & Actions */}
+                          <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
+                            <div className="flex items-center gap-1">
                               <Button
                                 variant="outline"
-                                size="sm"
-                                className="h-8 w-full text-[10px] font-semibold tracking-wider uppercase"
-                                onClick={() => fitLayerToUv(layer.id)}
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => moveLayer(layer.id, "up")}
+                                title="Move Up"
                               >
-                                <Move className="mr-2 h-3 w-3" />
-                                Center on Model
+                                <ChevronUp className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => moveLayer(layer.id, "down")}
+                                title="Move Down"
+                              >
+                                <ChevronDown className="h-4 w-4" />
                               </Button>
                             </div>
 
-                            {/* Layer Order & Actions */}
-                            <div className="flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  variant="outline"
-                                  size="icon"
-                                  className="h-8 w-8"
-                                  onClick={() => moveLayer(layer.id, "up")}
-                                  title="Move Up"
-                                >
-                                  <ChevronUp className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  size="icon"
-                                  className="h-8 w-8"
-                                  onClick={() => moveLayer(layer.id, "down")}
-                                  title="Move Down"
-                                >
-                                  <ChevronDown className="h-4 w-4" />
-                                </Button>
-                              </div>
-
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  variant="outline"
-                                  size="icon"
-                                  className="h-8 w-8"
-                                  onClick={() => duplicateLayer(layer.id)}
-                                  title="Duplicate"
-                                >
-                                  <Copy className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  size="icon"
-                                  className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-600"
-                                  onClick={() => removeLayer(layer.id)}
-                                  title="Delete"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              </div>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => duplicateLayer(layer.id)}
+                                title="Duplicate"
+                              >
+                                <Copy className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-600"
+                                onClick={() => removeLayer(layer.id)}
+                                title="Delete"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
                             </div>
                           </div>
-                        );
-                      })()}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                {hasCap && selectedCapLayer && (
+                  <div className="border-border mt-4 space-y-4 rounded-xl border bg-indigo-50/40 p-4">
+                    <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold text-indigo-900">
+                        <SlidersHorizontal className="h-4 w-4" />
+                        Top Cap Properties
+                      </h3>
+                      <button
+                        onClick={() => setSelectedCapLayerId(null)}
+                        className="text-muted-foreground hover:text-foreground p-1"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
                     </div>
-                  )}
 
-                {hasCap &&
-                  selectedCapLayerId &&
-                  capLayers.find((l) => l.id === selectedCapLayerId) && (
-                    <div className="border-border mt-4 space-y-4 rounded-xl border bg-indigo-50/40 p-4">
-                      <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
-                        <h3 className="flex items-center gap-2 text-sm font-semibold text-indigo-900">
-                          <SlidersHorizontal className="h-4 w-4" />
-                          Top Cap Properties
-                        </h3>
-                        <button
-                          onClick={() => setSelectedCapLayerId(null)}
-                          className="text-muted-foreground hover:text-foreground p-1"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-
-                      {(() => {
-                        const layer = capLayers.find(
-                          (l) => l.id === selectedCapLayerId,
-                        )!;
-                        return (
-                          <div className="space-y-4">
-                            <div className="space-y-3">
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
-                                    Opacity (
-                                    {Math.round((layer.opacity ?? 1) * 100)}%)
-                                  </Label>
-                                  <button
-                                    onClick={() =>
-                                      updateCapLayer(layer.id, { opacity: 1 })
-                                    }
-                                    className="text-[10px] font-medium text-indigo-600 hover:underline"
-                                  >
-                                    Reset
-                                  </button>
-                                </div>
-                                <Slider
-                                  value={[layer.opacity ?? 1]}
-                                  min={0}
-                                  max={1}
-                                  step={0.01}
-                                  onValueChange={([val]) =>
-                                    updateCapLayer(layer.id, { opacity: val })
+                    {(() => {
+                      const layer = selectedCapLayer;
+                      if (!layer) return null;
+                      return (
+                        <div className="space-y-4">
+                          <div className="space-y-3">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Opacity (
+                                  {Math.round((layer.opacity ?? 1) * 100)}%)
+                                </Label>
+                                <button
+                                  onClick={() =>
+                                    updateCapLayer(layer.id, { opacity: 1 })
                                   }
+                                  className="text-[10px] font-medium text-indigo-600 hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.opacity ?? 1]}
+                                min={0}
+                                max={1}
+                                step={0.01}
+                                onValueChange={([val]) =>
+                                  updateCapLayer(layer.id, { opacity: val })
+                                }
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Scale ({layer.scale?.toFixed(2)}x)
+                                </Label>
+                                <button
+                                  onClick={() =>
+                                    updateCapLayer(layer.id, { scale: 1 })
+                                  }
+                                  className="text-[10px] font-medium text-indigo-600 hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.scale || 1]}
+                                min={0.1}
+                                max={5}
+                                step={0.01}
+                                onValueChange={([val]) =>
+                                  updateCapLayer(layer.id, { scale: val })
+                                }
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Rotation ({layer.rotation || 0}°)
+                                </Label>
+                                <button
+                                  onClick={() =>
+                                    updateCapLayer(layer.id, { rotation: 0 })
+                                  }
+                                  className="text-[10px] font-medium text-indigo-600 hover:underline"
+                                >
+                                  Reset
+                                </button>
+                              </div>
+                              <Slider
+                                value={[layer.rotation || 0]}
+                                min={0}
+                                max={360}
+                                step={1}
+                                onValueChange={([val]) =>
+                                  updateCapLayer(layer.id, { rotation: val })
+                                }
+                              />
+                            </div>
+                          </div>
+
+                          {layer.type === "text" && (
+                            <div className="space-y-3 border-t border-indigo-100 pt-3">
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Text Content
+                                </Label>
+                                <Input
+                                  value={layer.content}
+                                  onChange={(e) =>
+                                    updateCapLayer(layer.id, {
+                                      content: e.target.value,
+                                    })
+                                  }
+                                  className="h-8 text-xs"
                                 />
                               </div>
 
                               <div className="space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
-                                    Scale ({layer.scale?.toFixed(2)}x)
-                                  </Label>
-                                  <button
-                                    onClick={() =>
-                                      updateCapLayer(layer.id, { scale: 1 })
-                                    }
-                                    className="text-[10px] font-medium text-indigo-600 hover:underline"
-                                  >
-                                    Reset
-                                  </button>
-                                </div>
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Font Size ({layer.fontSize || 24}px)
+                                </Label>
                                 <Slider
-                                  value={[layer.scale || 1]}
-                                  min={0.1}
-                                  max={5}
-                                  step={0.01}
-                                  onValueChange={([val]) =>
-                                    updateCapLayer(layer.id, { scale: val })
-                                  }
-                                />
-                              </div>
-
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
-                                    Rotation ({layer.rotation || 0}°)
-                                  </Label>
-                                  <button
-                                    onClick={() =>
-                                      updateCapLayer(layer.id, { rotation: 0 })
-                                    }
-                                    className="text-[10px] font-medium text-indigo-600 hover:underline"
-                                  >
-                                    Reset
-                                  </button>
-                                </div>
-                                <Slider
-                                  value={[layer.rotation || 0]}
-                                  min={0}
-                                  max={360}
+                                  value={[layer.fontSize || 24]}
+                                  min={8}
+                                  max={120}
                                   step={1}
                                   onValueChange={([val]) =>
-                                    updateCapLayer(layer.id, { rotation: val })
+                                    updateCapLayer(layer.id, {
+                                      fontSize: val,
+                                    })
+                                  }
+                                />
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
+                                  Text Color
+                                </Label>
+                                <AdvancedColorPicker
+                                  value={layer.color || "#000000"}
+                                  onChange={(c) =>
+                                    updateCapLayer(layer.id, { color: c })
                                   }
                                 />
                               </div>
                             </div>
-
-                            {layer.type === "text" && (
-                              <div className="space-y-3 border-t border-indigo-100 pt-3">
-                                <div className="space-y-1.5">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
-                                    Text Content
-                                  </Label>
-                                  <Input
-                                    value={layer.content}
-                                    onChange={(e) =>
-                                      updateCapLayer(layer.id, {
-                                        content: e.target.value,
-                                      })
-                                    }
-                                    className="h-8 text-xs"
-                                  />
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
-                                    Font Size ({layer.fontSize || 24}px)
-                                  </Label>
-                                  <Slider
-                                    value={[layer.fontSize || 24]}
-                                    min={8}
-                                    max={120}
-                                    step={1}
-                                    onValueChange={([val]) =>
-                                      updateCapLayer(layer.id, {
-                                        fontSize: val,
-                                      })
-                                    }
-                                  />
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  <Label className="text-[10px] font-semibold tracking-wider text-indigo-700 uppercase">
-                                    Text Color
-                                  </Label>
-                                  <AdvancedColorPicker
-                                    value={layer.color || "#000000"}
-                                    onChange={(c) =>
-                                      updateCapLayer(layer.id, { color: c })
-                                    }
-                                  />
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  )}
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
               </div>
             )}
 
@@ -5727,9 +5285,7 @@ export default function ProductCustomizer() {
                     uploadEditorLayers={uploadEditorLayers}
                     selectedLayerId={selectedLayerId}
                     setSelectedLayerId={setSelectedLayerId}
-                    handleUploadEditorLayerUpdate={
-                      handleUploadEditorLayerUpdate
-                    }
+                    handleUploadEditorLayerUpdate={handleLayerUpdate}
                     removeLayer={removeLayer}
                     duplicateLayer={duplicateLayer}
                     handleTextureUpdate={handleTextureUpdate}
@@ -5776,6 +5332,7 @@ export default function ProductCustomizer() {
                     backgroundSettings={backgroundSettings}
                     deviceTier={deviceTier}
                     capRotationAngle={capRotationAngle}
+                    dielinePreviewZoomAction={dielinePreviewZoomAction}
                     currentDielineDims={currentDielineDims}
                     setIsDielineEditorOpen={setIsDielineEditorOpen}
                     editorSidebarTab={editorSidebarTab}
@@ -5911,48 +5468,14 @@ export default function ProductCustomizer() {
                       <div className="relative aspect-[5/4] w-full overflow-hidden bg-gradient-to-b from-slate-50 via-white to-slate-100">
                         <Suspense fallback={<MiniViewerFallback />}>
                           <BabylonViewer
+                            {...dielinePreviewViewerBaseProps}
                             className="absolute inset-0"
-                            modelUrl={modelUrl}
-                            printAreaMeshName={activePrintAreaMeshName}
-                            disableCap={isCapDisabled}
-                            customization={customization}
-                            textureCanvas={textureCanvas}
-                            capTextureCanvas={capTextureCanvas}
-                            capLayers={capUploadEditorLayers}
-                            onCapPresenceChange={NOOP}
-                            onCapTargetFound={NOOP}
-                            onTargetFound={NOOP}
-                            requestUvOverlay={false}
-                            meshColorOverrides={meshColorOverrides}
-                            onMeshSelect={NOOP}
-                            onMeshesReady={NOOP}
-                            currentCategory={currentCategory}
-                            autoRotate={dielinePreviewAutoRotate}
-                            layers={uploadEditorLayers}
-                            selectedLayerId={null}
-                            onLayerUpdate={NOOP}
-                            onLayerDelete={NOOP}
-                            onLayerDuplicate={NOOP}
-                            onLayerSelect={NOOP}
-                            onLayerRotate={NOOP}
-                            globalMaterialOverride={
-                              isGlobalMaterialOverrideActive
-                            }
                             activeTool="select"
-                            activeAnimation="none"
-                            isRecording={false}
                             zoomAction={null}
-                            cameraViewAction={null}
-                            onCameraPoseChange={undefined}
-                            capRotationAngle={capRotationAngle}
                             renderQuality={
                               dielinePreviewUseHd ? "full" : "preview"
                             }
-                            lowPerformanceMode={useReducedEffects}
-                            backgroundSettings={backgroundSettings}
-                            deviceTier={deviceTier}
                             dpr={dielinePreviewEffectiveDpr}
-                            viewerRole="pip"
                           />
                         </Suspense>
                       </div>
@@ -6029,7 +5552,7 @@ export default function ProductCustomizer() {
                               layers={uploadEditorLayers}
                               selectedLayerId={selectedLayerId}
                               onLayerSelect={setSelectedLayerId}
-                              onLayerUpdate={handleUploadEditorLayerUpdate}
+                              onLayerUpdate={handleLayerUpdate}
                               onLayerDelete={removeLayer}
                               onLayerDuplicate={duplicateLayer}
                               onTextureUpdate={handleTextureUpdate}
@@ -6106,7 +5629,7 @@ export default function ProductCustomizer() {
                               layers={capUploadEditorLayers}
                               selectedLayerId={selectedCapLayerId}
                               onLayerSelect={setSelectedCapLayerId}
-                              onLayerUpdate={handleCapUploadEditorLayerUpdate}
+                              onLayerUpdate={handleCapLayerUpdate}
                               onLayerDelete={removeCapLayer}
                               onLayerDuplicate={duplicateCapLayer}
                               onTextureUpdate={handleCapTextureUpdate}
@@ -6315,8 +5838,6 @@ export default function ProductCustomizer() {
               modelDims={modelDims}
               hasCap={hasCap}
               capLayers={capLayers}
-              selectedCapLayerId={selectedCapLayerId}
-              setSelectedCapLayerId={setSelectedCapLayerId}
               handleCapLayerUpdate={handleCapLayerUpdate}
               handleCapTextureUpdate={handleCapTextureUpdate}
               capTextureEditorRef={capTextureEditorRef}

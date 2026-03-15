@@ -6,6 +6,7 @@ import type {
   CameraPose,
   CameraViewAction,
   CameraViewPresetId,
+  SavedCameraView,
 } from "@/types/customizer";
 
 export function useCameraViews() {
@@ -14,9 +15,9 @@ export function useCameraViews() {
     useState<CameraViewAction | null>(null);
   const [activeCameraViewKey, setActiveCameraViewKey] =
     useState<string>("preset:front");
-  const [savedCameraViews, setSavedCameraViews] = useState<
-    Array<{ id: string; label: string; pose: CameraPose }>
-  >([]);
+  const [savedCameraViews, setSavedCameraViews] = useState<SavedCameraView[]>(
+    [],
+  );
   const latestCameraPoseRef = useRef<CameraPose | null>(null);
 
   const handleCameraPoseChange = useCallback((pose: CameraPose) => {

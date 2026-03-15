@@ -9,6 +9,7 @@ import React, {
   useState,
 } from "react";
 
+import type { DesignLayer } from "@/types/customizer";
 import type Konva from "konva";
 import {
   Group as KonvaGroup,
@@ -21,26 +22,6 @@ import {
   Stage,
 } from "react-konva";
 import useImage from "use-image";
-
-interface DesignLayer {
-  id: string;
-  type: "text" | "image";
-  content: string;
-  x: number;
-  y: number;
-  rotation: number;
-  scale: number;
-  scaleX?: number;
-  scaleY?: number;
-  imageAspect?: number;
-  color?: string;
-  fontSize?: number;
-  fontFamily?: string;
-  visible?: boolean;
-  opacity?: number;
-  locked?: boolean;
-  name?: string;
-}
 
 interface TextureEditorProps {
   width: number;
@@ -71,6 +52,10 @@ interface TextureEditorProps {
   labelFinishes?: string[];
   extraFinishes?: string[];
   interactive?: boolean;
+}
+
+export interface TextureEditorHandle {
+  getCanvas: () => HTMLCanvasElement | null;
 }
 
 type RgbColor = { r: number; g: number; b: number };
@@ -151,7 +136,19 @@ function resolveWatermarkVariantUrl(baseUrl: string, useLight: boolean) {
   return baseUrl;
 }
 
-const URLImage = ({ src, onLoadCallback, ...props }: any) => {
+type URLImageProps = Omit<React.ComponentProps<typeof KonvaImage>, "image"> & {
+  src: string;
+  onLoadCallback?: () => void;
+};
+
+type EditorPointerEvent = Konva.KonvaEventObject<MouseEvent | TouchEvent>;
+type EditorTransformEvent = Konva.KonvaEventObject<Event>;
+type ClipFuncContext = Parameters<
+  NonNullable<React.ComponentProps<typeof KonvaGroup>["clipFunc"]>
+>[0];
+type StageCanvasOptions = Parameters<Konva.Stage["toCanvas"]>[0];
+
+const URLImage = ({ src, onLoadCallback, ...props }: URLImageProps) => {
   const [image, status] = useImage(src, "anonymous");
 
   useEffect(() => {
@@ -170,9 +167,7 @@ const URLImage = ({ src, onLoadCallback, ...props }: any) => {
 };
 
 export const TextureEditor = forwardRef<
-  {
-    getCanvas: () => HTMLCanvasElement | null;
-  },
+  TextureEditorHandle,
   TextureEditorProps
 >(
   (
@@ -848,7 +843,7 @@ export const TextureEditor = forwardRef<
         height: height * safeScaleY,
         pixelRatio: 1,
         mimeType: "image/png",
-      } as any);
+      } as StageCanvasOptions);
       const out = document.createElement("canvas");
       out.width = Math.max(1, Math.round(width));
       out.height = Math.max(1, Math.round(height));
@@ -1013,7 +1008,7 @@ export const TextureEditor = forwardRef<
       };
     }, [clearScheduledExport]);
 
-    const checkDeselect = (e: any) => {
+    const checkDeselect = (e: EditorPointerEvent) => {
       // deselect when clicked on empty area
       const clickedOnEmpty = e.target === e.target.getStage();
       if (clickedOnEmpty) {
@@ -1352,7 +1347,7 @@ export const TextureEditor = forwardRef<
                   : undefined,
                 onTap: interactive ? () => onLayerSelect(layer.id) : undefined,
                 onDragMove: interactive
-                  ? (e: any) => {
+                  ? (e: EditorTransformEvent) => {
                       const node = e.target;
                       const clamped = clampNodePosition(
                         node.x(),
@@ -1383,7 +1378,7 @@ export const TextureEditor = forwardRef<
                     }
                   : undefined,
                 onDragEnd: interactive
-                  ? (e: any) => {
+                  ? (e: EditorTransformEvent) => {
                       setInteractionMode(false);
                       clearInteractionUpdateState(`drag:${layer.id}`);
                       const node = e.target;
@@ -1404,7 +1399,7 @@ export const TextureEditor = forwardRef<
                     }
                   : undefined,
                 onTransform: interactive
-                  ? (e: any) => {
+                  ? (e: EditorTransformEvent) => {
                       const node = e.target;
                       let liveScaleX = node.scaleX();
                       let liveScaleY = node.scaleY();
@@ -1510,7 +1505,7 @@ export const TextureEditor = forwardRef<
                     }
                   : undefined,
                 onTransformStart: interactive
-                  ? (e: any) => {
+                  ? (e: EditorTransformEvent) => {
                       setInteractionMode(true);
                       if (layer.type === "image") {
                         const node = e.target;
@@ -1532,7 +1527,7 @@ export const TextureEditor = forwardRef<
                     }
                   : undefined,
                 onTransformEnd: interactive
-                  ? (e: any) => {
+                  ? (e: EditorTransformEvent) => {
                       setInteractionMode(false);
                       const node = e.target;
                       let finalScaleX = node.scaleX();
@@ -2199,7 +2194,7 @@ export const TextureEditor = forwardRef<
                 {/* Diamond Cross-Hatch Lines (Pacdora-style visible guide pattern) */}
                 <KonvaGroup
                   opacity={1}
-                  clipFunc={(ctx: any) => {
+                  clipFunc={(ctx: ClipFuncContext) => {
                     // Outer boundary + reserved holes for logos and placeholder text
                     // so guide lines don't collide with the visual marks/content.
                     ctx.moveTo(0, 0);

@@ -34,6 +34,8 @@ import type {
   TargetFoundData,
   UvBounds,
   Vec3,
+  ViewerTool,
+  ViewerZoomAction,
 } from "@/types/customizer";
 import { Animation } from "@babylonjs/core/Animations/animation";
 import { CubicEase, EasingFunction } from "@babylonjs/core/Animations/easing";
@@ -112,10 +114,10 @@ export interface BabylonViewerProps {
   onLayerSelect: (id: string | null) => void;
   onLayerRotate?: (id: string) => void;
   globalMaterialOverride: boolean;
-  activeTool: "select" | "hand";
+  activeTool: ViewerTool;
   activeAnimation: AnimationType;
   isRecording: boolean;
-  zoomAction: { type: "in" | "out" | "reset"; timestamp: number } | null;
+  zoomAction: ViewerZoomAction | null;
   cameraViewAction: CameraViewAction | null;
   onCameraPoseChange?: (pose: CameraPose) => void;
   capRotationAngle?: number;
@@ -129,6 +131,7 @@ export interface BabylonViewerProps {
   preserveDrawingBuffer?: boolean;
   viewerRole?: "main" | "pip";
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
+  onModelReady?: () => void;
   onError?: (error: Error) => void;
   onRetry?: () => void;
 }
@@ -1994,6 +1997,8 @@ export const BabylonViewer = memo(
                 );
               }
             }
+
+            propsRef.current.onModelReady?.();
 
             // --- Notify parent ---
             propsRef.current.onMeshesReady?.(meshInfos);

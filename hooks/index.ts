@@ -6,3 +6,5 @@ export { useBackgroundSettings } from "./use-background-settings";
 export { useModelCategories } from "./use-model-categories";
 export { useOwnedModelObjectUrls } from "./use-owned-model-object-urls";
 export { useProductCustomizerPerfDebug } from "./use-product-customizer-perf-debug";
+export { useModelLoadingState } from "./use-model-loading-state";
+export { useSelectedEditorLayerControls } from "./use-selected-editor-layer-controls";
