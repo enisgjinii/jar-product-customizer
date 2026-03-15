@@ -74,6 +74,8 @@ interface UseModelCategoriesOptions {
   shopifyHandle: string | null;
 }
 
+const ALL_CATEGORIES_FILTER = "__all__";
+
 export function useModelCategories({
   modelUrl,
   setModelUrl,
@@ -81,7 +83,6 @@ export function useModelCategories({
   shopifyTitle,
   shopifyHandle,
 }: UseModelCategoriesOptions) {
-  const ALL_CATEGORIES_FILTER = "__all__";
   const [modelCategories, setModelCategories] = useState<ModelCategory[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [modelCategoryFilter, setModelCategoryFilter] = useState("13 DRAM GLB");
@@ -201,30 +202,30 @@ export function useModelCategories({
     getModels().then(setModelCategories);
   }, []);
 
-  // Auto-select default category filter
+  // Auto-select default category filter (only when available filters change)
   useEffect(() => {
-    if (
-      availableCategoryFilters.length > 0 &&
-      modelCategoryFilter !== ALL_CATEGORIES_FILTER &&
-      !availableCategoryFilters.includes(modelCategoryFilter)
-    ) {
-      const defaultCat =
+    if (availableCategoryFilters.length === 0) return;
+
+    setModelCategoryFilter((prev) => {
+      if (prev === ALL_CATEGORIES_FILTER) return prev;
+      if (availableCategoryFilters.includes(prev)) return prev;
+
+      return (
         availableCategoryFilters.find((c) => c.includes("13")) ||
-        availableCategoryFilters[0];
-      setModelCategoryFilter(defaultCat);
-    }
-  }, [availableCategoryFilters, modelCategoryFilter]);
+        availableCategoryFilters[0]
+      );
+    });
+  }, [availableCategoryFilters]);
 
   // Auto-select first model - skip for Shopify
   useEffect(() => {
     if (shopifyTitle || shopifyHandle || searchQuery.trim()) return;
+    if (displayModels.length === 0) return;
+    if (displayModelsByPath.has(getModelPathKey(modelUrl))) return;
 
-    if (displayModels.length > 0) {
-      if (!displayModelsByPath.has(getModelPathKey(modelUrl))) {
-        setModelUrl(displayModels[0].path);
-        setCurrentCategory(displayModels[0].categoryName);
-      }
-    }
+    const firstModel = displayModels[0];
+    setModelUrl(firstModel.path);
+    setCurrentCategory(firstModel.categoryName);
   }, [
     displayModels,
     displayModelsByPath,

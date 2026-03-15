@@ -542,16 +542,31 @@ function getAutoFramePaddingMultiplier(
   const aspect = renderWidth / Math.max(renderHeight, 1);
   const isMobilePortrait = renderWidth <= 768 && renderHeight > renderWidth;
 
-  // Base padding
-  let padding = isMobilePortrait ? 1.7 : 1.6;
+  // Start with a little more breathing room so the model opens slightly smaller
+  // and stays comfortably inside the viewport on embedded Shopify pages.
+  let padding = isMobilePortrait ? 1.92 : 1.78;
 
   // For square-ish or portrait viewports, add extra padding
   // so tall/narrow models don't appear vertically stretched
   if (aspect < 1.3) {
-    padding += (1.3 - aspect) * 0.4;
+    padding += (1.3 - aspect) * 0.45;
   }
 
   return padding;
+}
+
+function applyWheelZoom(camera: ArcRotateCamera, event: WheelEvent): void {
+  const modeMultiplier =
+    event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1;
+  const normalizedDelta = event.deltaY * modeMultiplier;
+  const factor = Math.exp(normalizedDelta * 0.00105);
+  const lowerLimit = camera.lowerRadiusLimit ?? 0.05;
+  const upperLimit = camera.upperRadiusLimit ?? 9999;
+
+  camera.radius = Math.min(
+    Math.max(camera.radius * factor, lowerLimit),
+    upperLimit,
+  );
 }
 
 function getMeshColor(mesh: AbstractMesh): string | undefined {
@@ -3008,25 +3023,10 @@ export const BabylonViewer = memo(
           }
         };
 
-        // Zoom via mouse-wheel (Babylon's wheel input is detached in hand mode)
-        const onWheel = (e: WheelEvent) => {
-          const camera = cameraRef.current;
-          if (!camera) return;
-          e.preventDefault();
-          const modeMultiplier =
-            e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 120 : 1;
-          const normalizedDelta = e.deltaY * modeMultiplier;
-          const factor = Math.exp(normalizedDelta * 0.0012);
-          const lo = camera.lowerRadiusLimit ?? 0.05;
-          const hi = camera.upperRadiusLimit ?? 9999;
-          camera.radius = Math.min(Math.max(camera.radius * factor, lo), hi);
-        };
-
         canvasEl.addEventListener("pointerdown", onDown);
         canvasEl.addEventListener("pointermove", onMove);
         canvasEl.addEventListener("pointerup", onUp);
         canvasEl.addEventListener("pointercancel", onUp);
-        canvasEl.addEventListener("wheel", onWheel, { passive: false });
 
         return () => {
           handDragRef.current = null;
@@ -3034,7 +3034,6 @@ export const BabylonViewer = memo(
           canvasEl.removeEventListener("pointermove", onMove);
           canvasEl.removeEventListener("pointerup", onUp);
           canvasEl.removeEventListener("pointercancel", onUp);
-          canvasEl.removeEventListener("wheel", onWheel);
           // Re-attach Babylon control when leaving hand mode
           const camera = cameraRef.current;
           if (camera) {
@@ -3046,6 +3045,37 @@ export const BabylonViewer = memo(
           }
         };
       }, [props.activeTool]);
+
+      useEffect(() => {
+        const canvasEl = canvasRef.current;
+        if (!canvasEl) return;
+
+        const onWheelCapture = (event: WheelEvent) => {
+          const camera = cameraRef.current;
+          if (!camera) return;
+
+          recentInteractionUntilRef.current =
+            performance.now() + (props.viewerRole === "pip" ? 600 : 700);
+
+          if (event.cancelable) {
+            event.preventDefault();
+          }
+
+          // Keep wheel scrolling scoped to the viewer so the iframe/page does not
+          // scroll while the pointer is over the 3D canvas.
+          event.stopImmediatePropagation();
+          applyWheelZoom(camera, event);
+        };
+
+        canvasEl.addEventListener("wheel", onWheelCapture, {
+          passive: false,
+          capture: true,
+        });
+
+        return () => {
+          canvasEl.removeEventListener("wheel", onWheelCapture, true);
+        };
+      }, [props.viewerRole]);
 
       /* ============================================================ */
       /*  MESH CLICK                                                  */
@@ -3201,6 +3231,7 @@ export const BabylonViewer = memo(
             width: "100%",
             height: "100%",
             outline: "none",
+            overscrollBehavior: "contain",
           }}
           touch-action="none"
         />
