@@ -185,11 +185,6 @@ const MaterialStepSection = lazy(() =>
     (module) => ({ default: module.MaterialStepSection }),
   ),
 );
-const LayoutStepSection = lazy(() =>
-  import("@/components/product-customizer/left-panel-sections").then(
-    (module) => ({ default: module.LayoutStepSection }),
-  ),
-);
 const FinishStepSection = lazy(() =>
   import("@/components/product-customizer/left-panel-sections").then(
     (module) => ({ default: module.FinishStepSection }),
@@ -3862,23 +3857,6 @@ export default function ProductCustomizer() {
               </Suspense>
             )}
 
-            {currentStep.id === "layout" && (
-              <Suspense fallback={<StepSectionFallback />}>
-                <LayoutStepSection
-                  activeTool={activeTool}
-                  setActiveTool={setActiveTool}
-                  autoRotate={autoRotate}
-                  setAutoRotate={setAutoRotate}
-                  triggerZoom={triggerViewerZoom}
-                  applyCameraPreset={applyCameraPreset}
-                  activeCameraViewKey={activeCameraViewKey}
-                  savedCameraViews={savedCameraViews}
-                  applySavedCameraView={applySavedCameraView}
-                  handleSaveCameraView={handleSaveCameraView}
-                />
-              </Suspense>
-            )}
-
             {/* FINISH STEP */}
             {currentStep.id === "finish" && (
               <Suspense fallback={<StepSectionFallback />}>
@@ -3906,9 +3884,7 @@ export default function ProductCustomizer() {
                   modelUrl={modelUrl}
                   setModelUrl={setModelUrl}
                   setCurrentCategory={setCurrentCategory}
-                  selectedDisplayModel={selectedDisplayModel}
                   selectedModelIndex={selectedDisplayModelIndex}
-                  activeModelConfig={activeModelConfig}
                 />
               </Suspense>
             )}

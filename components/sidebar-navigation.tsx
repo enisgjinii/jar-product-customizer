@@ -27,7 +27,6 @@ const sidebarItems: SidebarItem[] = [
   { id: "models", icon: Box, label: "Models" },
   { id: "color", icon: Palette, label: "Color" },
   { id: "material", icon: Layers, label: "Material" },
-  { id: "layout", icon: Move3d, label: "Layout" },
   { id: "background", icon: Wallpaper, label: "Background" },
   { id: "export", icon: Download, label: "Export" },
   { id: "finish", icon: MoreHorizontal, label: "More" },
