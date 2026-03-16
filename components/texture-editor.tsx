@@ -141,6 +141,44 @@ type URLImageProps = Omit<React.ComponentProps<typeof KonvaImage>, "image"> & {
   onLoadCallback?: () => void;
 };
 
+const MIN_ABS_LAYER_SCALE = 0.05;
+const MAX_ABS_LAYER_SCALE = 20;
+
+/**
+ * Measure text width using an offscreen canvas context.
+ * Returns { width, height } in pixels (unscaled).
+ */
+const _measureCanvas =
+  typeof document !== "undefined" ? document.createElement("canvas") : null;
+function measureTextSize(
+  text: string,
+  fontSize: number,
+  fontFamily: string,
+  fontStyle = "bold",
+): { width: number; height: number } {
+  if (!_measureCanvas)
+    return { width: fontSize * text.length * 0.6, height: fontSize };
+  const ctx = _measureCanvas.getContext("2d");
+  if (!ctx) return { width: fontSize * text.length * 0.6, height: fontSize };
+  ctx.font = `${fontStyle} ${fontSize}px ${fontFamily}`;
+  const metrics = ctx.measureText(text);
+  const width = metrics.width;
+  const height =
+    metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent ||
+    fontSize;
+  return { width, height };
+}
+
+function clampSignedScale(value: number): number {
+  const sign = value < 0 ? -1 : 1;
+  const numeric = Number.isFinite(value) ? Math.abs(value) : 1;
+  const clamped = Math.min(
+    MAX_ABS_LAYER_SCALE,
+    Math.max(MIN_ABS_LAYER_SCALE, numeric),
+  );
+  return sign * clamped;
+}
+
 type EditorPointerEvent = Konva.KonvaEventObject<MouseEvent | TouchEvent>;
 type EditorTransformEvent = Konva.KonvaEventObject<Event>;
 type ClipFuncContext = Parameters<
@@ -238,6 +276,12 @@ export const TextureEditor = forwardRef<
       [watermarkUrl, useLightWatermarkTheme],
     );
     const [watermarkImage] = useImage(resolvedWatermarkUrl, "anonymous");
+    const rotateAnchorIconSrc = React.useMemo(
+      () =>
+        `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 0 1 13.3-4.7" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"/><polyline points="17 2.5 18 7.5 13 7.5" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 12a7.5 7.5 0 0 1-13.3 4.7" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"/><polyline points="7 21.5 6 16.5 11 16.5" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>')}`,
+      [],
+    );
+    const [rotateAnchorIconImage] = useImage(rotateAnchorIconSrc, "anonymous");
     const IMAGE_BASE_SIZE = width;
     const isBrowser = typeof document !== "undefined";
 
@@ -1168,21 +1212,25 @@ export const TextureEditor = forwardRef<
       [layers, selectedLayerId],
     );
     const isSelectedImageLayer = selectedLayer?.type === "image";
-    const transformerPadding = isSelectedImageLayer
-      ? 2
-      : selectedLayer
-        ? 10
-        : 8;
+    const transformerPadding = 0;
     const transformerRotateOffset = isSelectedImageLayer
-      ? 28
+      ? 50
       : selectedLayer
-        ? 34
-        : 30;
+        ? 52
+        : 48;
     const transformerAnchorSize = isSelectedImageLayer
       ? 16
       : selectedLayer
         ? 14
         : 12;
+    const transformerEnabledAnchors = [
+      "top-left",
+      "top-right",
+      "middle-left",
+      "middle-right",
+      "bottom-left",
+      "bottom-right",
+    ] as const;
 
     return (
       <div
@@ -1401,8 +1449,8 @@ export const TextureEditor = forwardRef<
                 onTransform: interactive
                   ? (e: EditorTransformEvent) => {
                       const node = e.target;
-                      let liveScaleX = node.scaleX();
-                      let liveScaleY = node.scaleY();
+                      let liveScaleX = clampSignedScale(node.scaleX());
+                      let liveScaleY = clampSignedScale(node.scaleY());
 
                       if (layer.type === "image") {
                         const tr = transformerRef.current;
@@ -1430,7 +1478,7 @@ export const TextureEditor = forwardRef<
                           activeAnchor === "middle-left" ||
                           activeAnchor === "middle-right"
                         ) {
-                          liveScaleY = startScaleY;
+                          liveScaleY = clampSignedScale(startScaleY);
                           node.scaleY(liveScaleY);
                         } else if (
                           activeAnchor === "top-left" ||
@@ -1441,7 +1489,9 @@ export const TextureEditor = forwardRef<
                           const ySign = liveScaleY < 0 ? -1 : 1;
                           const constrainedAbsY =
                             Math.max(Math.abs(liveScaleX), 1e-6) / aspectRatio;
-                          liveScaleY = ySign * constrainedAbsY;
+                          liveScaleY = clampSignedScale(
+                            ySign * constrainedAbsY,
+                          );
                           node.scaleY(liveScaleY);
                         }
 
@@ -1530,8 +1580,8 @@ export const TextureEditor = forwardRef<
                   ? (e: EditorTransformEvent) => {
                       setInteractionMode(false);
                       const node = e.target;
-                      let finalScaleX = node.scaleX();
-                      let finalScaleY = node.scaleY();
+                      let finalScaleX = clampSignedScale(node.scaleX());
+                      let finalScaleY = clampSignedScale(node.scaleY());
 
                       if (layer.type === "image") {
                         const activeAnchor =
@@ -1555,7 +1605,7 @@ export const TextureEditor = forwardRef<
                           activeAnchor === "middle-left" ||
                           activeAnchor === "middle-right"
                         ) {
-                          finalScaleY = startScaleY;
+                          finalScaleY = clampSignedScale(startScaleY);
                         } else if (
                           activeAnchor === "top-left" ||
                           activeAnchor === "top-right" ||
@@ -1563,10 +1613,11 @@ export const TextureEditor = forwardRef<
                           activeAnchor === "bottom-right"
                         ) {
                           const ySign = finalScaleY < 0 ? -1 : 1;
-                          finalScaleY =
+                          finalScaleY = clampSignedScale(
                             ySign *
-                            (Math.max(Math.abs(finalScaleX), 1e-6) /
-                              aspectRatio);
+                              (Math.max(Math.abs(finalScaleX), 1e-6) /
+                                aspectRatio),
+                          );
                         }
 
                         node.scaleY(finalScaleY);
@@ -2383,16 +2434,11 @@ export const TextureEditor = forwardRef<
                 // 6 resize anchors (4 corners + middle-left + middle-right)
                 // + 1 rotation anchor at top-center.
                 // Corners → proportional scaling; middle L/R → horizontal stretch.
-                keepRatio={isSelectedImageLayer}
+                // We enforce anchor-specific behavior in onTransform:
+                // corners => proportional, middle left/right => horizontal stretch.
+                keepRatio={false}
                 centeredScaling={false}
-                enabledAnchors={[
-                  "top-left",
-                  "top-right",
-                  "middle-left",
-                  "middle-right",
-                  "bottom-left",
-                  "bottom-right",
-                ]}
+                enabledAnchors={[...transformerEnabledAnchors]}
                 anchorSize={transformerAnchorSize}
                 anchorCornerRadius={0}
                 anchorStroke="#4da3ff"
@@ -2412,23 +2458,76 @@ export const TextureEditor = forwardRef<
                 anchorStyleFunc={(anchor: Konva.Shape) => {
                   const rect = anchor as unknown as Konva.Rect;
                   if (anchor.hasName("rotater")) {
-                    rect.cornerRadius(5);
-                    anchor.fill("#ffffff");
-                    anchor.stroke("#4da3ff");
-                    anchor.strokeWidth(2);
-                    anchor.width(18);
-                    anchor.height(18);
-                    anchor.offsetX(9);
-                    anchor.offsetY(9);
+                    rect.cornerRadius(999);
+                    anchor.fill("#0b84ff");
+                    anchor.stroke("#0b84ff");
+                    anchor.strokeWidth(2.5);
+                    anchor.width(30);
+                    anchor.height(30);
+                    anchor.offsetX(15);
+                    anchor.offsetY(15);
+                    if (
+                      typeof (anchor as Konva.Shape).fillPatternImage ===
+                      "function"
+                    ) {
+                      if (
+                        typeof (anchor as Konva.Shape).fillPriority ===
+                        "function"
+                      ) {
+                        (anchor as Konva.Shape).fillPriority("pattern");
+                      }
+                      (anchor as Konva.Shape).fillPatternImage(
+                        (rotateAnchorIconImage as unknown as HTMLImageElement) ||
+                          null,
+                      );
+                      if (
+                        typeof (anchor as Konva.Shape).fillPatternScale ===
+                        "function"
+                      ) {
+                        (anchor as Konva.Shape).fillPatternScale({
+                          x: 0.96,
+                          y: 0.96,
+                        });
+                      }
+                      if (
+                        typeof (anchor as Konva.Shape).fillPatternOffset ===
+                        "function"
+                      ) {
+                        (anchor as Konva.Shape).fillPatternOffset({
+                          x: 12.5,
+                          y: 12.5,
+                        });
+                      }
+                      (anchor as Konva.Shape).fillPatternRepeat("no-repeat");
+                    }
+                    anchor.shadowColor("rgba(11,132,255,0.30)");
+                    anchor.shadowBlur(10);
+                    anchor.shadowOpacity(0.9);
+                    anchor.shadowOffset({ x: 0, y: 2 });
                   } else {
-                    rect.cornerRadius(2);
+                    rect.cornerRadius(3);
                     anchor.fill("#ffffff");
                     anchor.stroke("#4da3ff");
                     anchor.strokeWidth(2);
-                    anchor.width(14);
-                    anchor.height(14);
-                    anchor.offsetX(7);
-                    anchor.offsetY(7);
+                    anchor.width(13);
+                    anchor.height(13);
+                    anchor.offsetX(6.5);
+                    anchor.offsetY(6.5);
+                    if (
+                      typeof (anchor as Konva.Shape).fillPatternImage ===
+                      "function"
+                    ) {
+                      (anchor as Konva.Shape).fillPatternImage(null);
+                    }
+                    if (
+                      typeof (anchor as Konva.Shape).fillPriority === "function"
+                    ) {
+                      (anchor as Konva.Shape).fillPriority("color");
+                    }
+                    anchor.shadowColor("rgba(77,163,255,0.18)");
+                    anchor.shadowBlur(4);
+                    anchor.shadowOpacity(0.75);
+                    anchor.shadowOffset({ x: 0, y: 1 });
                   }
                 }}
                 boundBoxFunc={(oldBox, newBox) => {
