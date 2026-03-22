@@ -200,17 +200,9 @@ function deepCloneScene(source: THREE.Object3D): THREE.Object3D {
     if (!(node instanceof THREE.Mesh)) return;
     node.geometry = node.geometry.clone();
     if (Array.isArray(node.material)) {
-      node.material = node.material.map((m) => {
-        const mat = m.clone();
-        mat.side = THREE.DoubleSide;
-        mat.shadowSide = THREE.FrontSide;
-        return mat;
-      });
+      node.material = node.material.map((m) => m.clone());
     } else if (node.material) {
-      const mat = (node.material as THREE.Material).clone();
-      mat.side = THREE.DoubleSide;
-      mat.shadowSide = THREE.FrontSide;
-      node.material = mat;
+      node.material = (node.material as THREE.Material).clone();
     }
   });
   return root;
@@ -537,24 +529,24 @@ function SceneLighting({
   const lighting = useMemo(() => {
     if (!modelBounds || modelBounds.isEmpty()) {
       return {
-        fillPosition: [-2.75, 4.5, -2.25] as [number, number, number],
-        frustum: 2.8,
-        keyPosition: [1.75, 9, 2.25] as [number, number, number],
+        fillPosition: [-3, 2.4, -2.2] as [number, number, number],
+        frustum: 4.8,
+        keyPosition: [4, 6, 4] as [number, number, number],
         target: [0, 0.8, 0] as [number, number, number],
       };
     }
     const center = modelBounds.getCenter(new THREE.Vector3());
     const size = modelBounds.getSize(new THREE.Vector3());
-    const footprint = Math.max(size.x, size.z, 0.6);
-    const keyHeight = Math.max(size.y * 1.55, 2.35);
-    const keyOffsetX = Math.max(size.x * 0.82, 0.9);
-    const keyOffsetZ = Math.max(size.z * 0.52, 0.58);
-    const frustum = Math.max(footprint * 1.35, size.y * 0.85, 1.5);
+    const footprint = Math.max(size.x, size.z, 0.8);
+    const keyHeight = Math.max(size.y * 1.6, 2.7);
+    const keyOffsetX = Math.max(size.x * 2.25, 2.8);
+    const keyOffsetZ = Math.max(size.z * 1.85, 2.35);
+    const frustum = Math.max(footprint * 3.6, size.y * 1.8, 4.2);
     return {
       fillPosition: [
-        center.x - Math.max(size.x * 0.28, 0.35),
-        center.y + Math.max(size.y * 0.9, 1.05),
-        center.z - Math.max(size.z * 0.2, 0.24),
+        center.x - Math.max(size.x * 1.35, 1.8),
+        center.y + Math.max(size.y * 0.72, 1.35),
+        center.z - Math.max(size.z * 1.2, 1.5),
       ] as [number, number, number],
       frustum,
       keyPosition: [
@@ -588,24 +580,103 @@ function SceneLighting({
 
   return (
     <>
-      <hemisphereLight
-        args={["#f5f8ff", "#8fa3b7", viewerRole === "pip" ? 0.48 : 0.62]}
-      />
+      <ambientLight intensity={viewerRole === "pip" ? 0.95 : 1.15} />
       <group ref={targetRef} position={lighting.target} />
       <directionalLight
         ref={keyLightRef}
         position={lighting.keyPosition}
-        intensity={viewerRole === "pip" ? 1.05 : 1.34}
+        color="#ffffff"
+        intensity={viewerRole === "pip" ? 1.25 : 2}
         castShadow={Boolean(enableShadows && viewerRole === "main")}
-        shadow-bias={-0.00008}
-        shadow-normalBias={0.02}
-        shadow-radius={10}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.015}
+        shadow-radius={8}
         shadow-mapSize-width={deviceTier === "high" ? 4096 : 2048}
         shadow-mapSize-height={deviceTier === "high" ? 4096 : 2048}
       />
       <directionalLight
         position={lighting.fillPosition}
-        intensity={viewerRole === "pip" ? 0.24 : 0.3}
+        color="#ffffff"
+        intensity={viewerRole === "pip" ? 0.55 : 0.9}
+      />
+    </>
+  );
+}
+
+function StudioStage({
+  backgroundSettings,
+  enableShadows,
+  modelBounds,
+  viewerRole,
+}: {
+  backgroundSettings?: BackgroundSettings;
+  enableShadows?: boolean;
+  modelBounds: THREE.Box3 | null;
+  viewerRole?: Product3DViewerProps["viewerRole"];
+}): React.ReactElement | null {
+  const { scene } = useThree();
+
+  useEffect(() => {
+    if (viewerRole !== "main") return;
+    const previous = scene.background;
+
+    if (!backgroundSettings) {
+      scene.background = new THREE.Color("#e8e8e8");
+    } else if (backgroundSettings.type === "solid") {
+      scene.background = new THREE.Color(backgroundSettings.value);
+    } else {
+      scene.background = null;
+    }
+
+    return () => {
+      scene.background = previous;
+    };
+  }, [backgroundSettings, scene, viewerRole]);
+
+  const config = useMemo(() => {
+    if (
+      viewerRole !== "main" ||
+      !modelBounds ||
+      modelBounds.isEmpty()
+    ) {
+      return null;
+    }
+
+    const center = modelBounds.getCenter(new THREE.Vector3());
+    const size = modelBounds.getSize(new THREE.Vector3());
+    const planeSize = Math.max(size.x, size.z, 1.2) * 12;
+
+    return {
+      floorY: modelBounds.min.y,
+      gridDivisions: 20,
+      gridSize: Math.max(20, planeSize),
+      opacity: enableShadows ? (size.y > 1.8 ? 0.2 : 0.24) : 0,
+      planeSize,
+      position: [center.x, modelBounds.min.y - 0.0025, center.z] as [
+        number,
+        number,
+        number,
+      ],
+    };
+  }, [enableShadows, modelBounds, viewerRole]);
+
+  if (!config) return null;
+
+  return (
+    <>
+      <mesh
+        position={config.position}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+        renderOrder={-2}
+      >
+        <planeGeometry args={[config.planeSize, config.planeSize]} />
+        <shadowMaterial transparent opacity={config.opacity} />
+      </mesh>
+      <gridHelper
+        args={[config.gridSize, config.gridDivisions, "#bfbfbf", "#d9d9d9"]}
+        position={[config.position[0], config.floorY + 0.001, config.position[2]]}
+        renderOrder={-1}
       />
     </>
   );
@@ -1003,9 +1074,12 @@ const ProductModel = memo(function ProductModel({
         obj.receiveShadow = false;
         return;
       }
-      setMaterialSide(obj.material, THREE.DoubleSide);
-      obj.castShadow = Boolean(enableShadows);
-      obj.receiveShadow = Boolean(enableShadows);
+      setMaterialSide(
+        obj.material,
+        isDedicatedPrintSurface(obj) ? THREE.DoubleSide : THREE.FrontSide,
+      );
+      obj.castShadow = Boolean(enableShadows && !isDedicatedPrintSurface(obj));
+      obj.receiveShadow = false;
       meshes.push(obj);
     });
     return meshes;
@@ -1096,7 +1170,7 @@ const ProductModel = memo(function ProductModel({
           | null
           | undefined;
         if (orig) {
-          setMaterialSide(orig, THREE.DoubleSide);
+          setMaterialSide(orig, THREE.FrontSide);
           mesh.material = orig;
         }
         continue;
@@ -1122,7 +1196,7 @@ const ProductModel = memo(function ProductModel({
             source instanceof THREE.MeshStandardMaterial
               ? source.metalness
               : customization.metalness,
-          side: THREE.DoubleSide,
+          side: THREE.FrontSide,
         });
         mesh.userData[UD.managedMaterial] = mat;
       }
@@ -1377,6 +1451,12 @@ export const Product3DViewer = forwardRef<
 
         <SceneLighting
           deviceTier={props.deviceTier}
+          enableShadows={shadowMapsEnabled}
+          modelBounds={modelBounds}
+          viewerRole={viewerRole}
+        />
+        <StudioStage
+          backgroundSettings={props.backgroundSettings}
           enableShadows={shadowMapsEnabled}
           modelBounds={modelBounds}
           viewerRole={viewerRole}

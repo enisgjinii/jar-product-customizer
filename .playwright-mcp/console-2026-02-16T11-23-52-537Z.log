@@ -1,6 +1,0 @@
-[  530143ms] [ERROR] BJS - [12:32:42]: Unable to compile effect: @ http://localhost:3000/_next/static/chunks/a4a6a_next_dist_8431e60b._.js:3117
-[  530143ms] [ERROR] BJS - [12:32:42]: Uniforms: scale textureSampler @ http://localhost:3000/_next/static/chunks/a4a6a_next_dist_8431e60b._.js:3117
-[  530143ms] [ERROR] BJS - [12:32:42]: Attributes: position @ http://localhost:3000/_next/static/chunks/a4a6a_next_dist_8431e60b._.js:3117
-[  530143ms] [ERROR] BJS - [12:32:42]: Defines:
- @ http://localhost:3000/_next/static/chunks/a4a6a_next_dist_8431e60b._.js:3117
-[  530143ms] [ERROR] BJS - [12:32:42]: Error: Cannot read properties of null (reading 'postProcessManager') @ http://localhost:3000/_next/static/chunks/a4a6a_next_dist_8431e60b._.js:3117

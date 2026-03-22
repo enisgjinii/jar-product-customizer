@@ -564,7 +564,12 @@ function ProductCustomizerMainViewerAreaComponent(
   }, [capTargetDims]);
   const showViewerChrome = true;
   const showStudioViewportBackdrop = useMemo(
-    () => !backgroundSettings,
+    () =>
+      Boolean(
+        backgroundSettings &&
+          (backgroundSettings.type === "gradient" ||
+            backgroundSettings.type === "image"),
+      ),
     [backgroundSettings],
   );
 
