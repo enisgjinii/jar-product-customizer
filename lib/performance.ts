@@ -318,6 +318,343 @@ export function profileCPU(fn: () => void, label: string): void {
   console.profileEnd(label);
 }
 
+// Real-time FPS and frame time monitoring
+export class RealTimePerformanceMonitor {
+  private rafId: number | null = null;
+  private lastTime = 0;
+  private frames = 0;
+  private fps = 0;
+  private frameTime = 0;
+  private callbacks: Array<(fps: number, frameTime: number) => void> = [];
+  private running = false;
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.lastTime = performance.now();
+    this.loop();
+  }
+
+  stop(): void {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.running = false;
+  }
+
+  private loop = (currentTime = performance.now()): void => {
+    const deltaTime = currentTime - this.lastTime;
+    this.frameTime = deltaTime;
+    this.frames++;
+
+    // Calculate FPS every second
+    if (deltaTime >= 1000) {
+      this.fps = Math.round((this.frames * 1000) / deltaTime);
+      this.frames = 0;
+      this.lastTime = currentTime;
+
+      // Notify callbacks
+      this.callbacks.forEach((callback) => callback(this.fps, this.frameTime));
+    }
+
+    if (this.running) {
+      this.rafId = requestAnimationFrame(this.loop);
+    }
+  };
+
+  onUpdate(callback: (fps: number, frameTime: number) => void): () => void {
+    this.callbacks.push(callback);
+    return () => {
+      const index = this.callbacks.indexOf(callback);
+      if (index > -1) {
+        this.callbacks.splice(index, 1);
+      }
+    };
+  }
+
+  getFPS(): number {
+    return this.fps;
+  }
+
+  getFrameTime(): number {
+    return this.frameTime;
+  }
+}
+
+// Enhanced memory monitoring with leak detection
+export class MemoryMonitor {
+  private measurements: Array<{ timestamp: number; usage: number }> = [];
+  private intervalId: number | null = null;
+  private leakThreshold = 10 * 1024 * 1024; // 10MB growth
+  private monitoringInterval = 5000; // 5 seconds
+
+  start(): void {
+    if (this.intervalId) return;
+
+    this.intervalId = window.setInterval(() => {
+      this.takeMeasurement();
+    }, this.monitoringInterval);
+
+    this.takeMeasurement(); // Initial measurement
+  }
+
+  stop(): void {
+    if (this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+    }
+  }
+
+  private takeMeasurement(): void {
+    if (!("memory" in performance)) return;
+
+    const memory = (performance as any).memory;
+    const usage = memory.usedJSHeapSize;
+    const timestamp = Date.now();
+
+    this.measurements.push({ timestamp, usage });
+
+    // Keep only last 20 measurements (100 seconds of data)
+    if (this.measurements.length > 20) {
+      this.measurements.shift();
+    }
+
+    // Check for memory leaks
+    this.checkForLeaks();
+  }
+
+  private checkForLeaks(): void {
+    if (this.measurements.length < 5) return;
+
+    const recent = this.measurements.slice(-5);
+    const oldest = recent[0];
+    const newest = recent[recent.length - 1];
+    const growth = newest.usage - oldest.usage;
+    const timeSpan = newest.timestamp - oldest.timestamp;
+
+    if (growth > this.leakThreshold && timeSpan > 20000) {
+      console.warn("[MemoryMonitor] Potential memory leak detected:", {
+        growth: `${(growth / 1024 / 1024).toFixed(2)} MB`,
+        timeSpan: `${(timeSpan / 1000).toFixed(1)} seconds`,
+        currentUsage: `${(newest.usage / 1024 / 1024).toFixed(2)} MB`,
+      });
+    }
+  }
+
+  getCurrentUsage(): number {
+    if (!("memory" in performance)) return 0;
+    return (performance as any).memory.usedJSHeapSize;
+  }
+
+  getUsageHistory(): Array<{ timestamp: number; usage: number }> {
+    return [...this.measurements];
+  }
+
+  getMemoryStats() {
+    if (!("memory" in performance)) return null;
+
+    const memory = (performance as any).memory;
+    return {
+      used: memory.usedJSHeapSize,
+      total: memory.totalJSHeapSize,
+      limit: memory.jsHeapSizeLimit,
+      usagePercent: (memory.usedJSHeapSize / memory.jsHeapSizeLimit) * 100,
+    };
+  }
+}
+
+// Thermal state monitoring for mobile devices
+export class ThermalStateMonitor {
+  private callbacks: Array<(state: string) => void> = [];
+  private currentState = "nominal";
+
+  start(): void {
+    if ("onthermalstatechange" in navigator) {
+      (navigator as any).onthermalstatechange = (event: any) => {
+        this.currentState = event.state;
+        this.callbacks.forEach((callback) => callback(event.state));
+      };
+    }
+
+    // Fallback: monitor CPU usage as a proxy
+    this.monitorCPUUsage();
+  }
+
+  private monitorCPUUsage(): void {
+    let lastIdle = 0;
+    let highCPUCount = 0;
+
+    const checkCPU = () => {
+      const start = performance.now();
+      setTimeout(() => {
+        const end = performance.now();
+        const actualDelay = end - start;
+        const expectedDelay = 100;
+        const cpuUsage = Math.max(
+          0,
+          (actualDelay - expectedDelay) / expectedDelay,
+        );
+
+        if (cpuUsage > 0.5) {
+          highCPUCount++;
+        } else {
+          highCPUCount = Math.max(0, highCPUCount - 1);
+        }
+
+        // Estimate thermal state based on sustained high CPU
+        let estimatedState = "nominal";
+        if (highCPUCount > 10) estimatedState = "fair";
+        if (highCPUCount > 20) estimatedState = "serious";
+        if (highCPUCount > 30) estimatedState = "critical";
+
+        if (estimatedState !== this.currentState) {
+          this.currentState = estimatedState;
+          this.callbacks.forEach((callback) => callback(estimatedState));
+        }
+
+        setTimeout(checkCPU, 1000);
+      }, 100);
+    };
+
+    checkCPU();
+  }
+
+  onStateChange(callback: (state: string) => void): () => void {
+    this.callbacks.push(callback);
+    return () => {
+      const index = this.callbacks.indexOf(callback);
+      if (index > -1) {
+        this.callbacks.splice(index, 1);
+      }
+    };
+  }
+
+  getCurrentState(): string {
+    return this.currentState;
+  }
+}
+
+// Integrated performance dashboard
+export class PerformanceDashboard {
+  private fpsMonitor = new RealTimePerformanceMonitor();
+  private memoryMonitor = new MemoryMonitor();
+  private thermalMonitor = new ThermalStateMonitor();
+  private isRunning = false;
+
+  start(): void {
+    if (this.isRunning) return;
+
+    this.fpsMonitor.start();
+    this.memoryMonitor.start();
+    this.thermalMonitor.start();
+    this.isRunning = true;
+
+    console.debug("[PerformanceDashboard] Monitoring started");
+  }
+
+  stop(): void {
+    this.fpsMonitor.stop();
+    this.memoryMonitor.stop();
+    this.isRunning = false;
+
+    console.debug("[PerformanceDashboard] Monitoring stopped");
+  }
+
+  getSnapshot() {
+    return {
+      fps: this.fpsMonitor.getFPS(),
+      frameTime: this.fpsMonitor.getFrameTime(),
+      memory: this.memoryMonitor.getMemoryStats(),
+      thermal: this.thermalMonitor.getCurrentState(),
+      timestamp: Date.now(),
+    };
+  }
+
+  onPerformanceChange(callback: (snapshot: any) => void): () => void {
+    const unsubscribeFPS = this.fpsMonitor.onUpdate(() => {
+      callback(this.getSnapshot());
+    });
+
+    const unsubscribeThermal = this.thermalMonitor.onStateChange(() => {
+      callback(this.getSnapshot());
+    });
+
+    return () => {
+      unsubscribeFPS();
+      unsubscribeThermal();
+    };
+  }
+}
+
+// Battery-aware performance optimization
+export class BatteryAwarePerformance {
+  private batteryInfo: any = null;
+  private callbacks: Array<(level: number, charging: boolean) => void> = [];
+
+  async init(): Promise<void> {
+    if ("getBattery" in navigator) {
+      try {
+        this.batteryInfo = await (navigator as any).getBattery();
+        this.setupBatteryListeners();
+      } catch (error) {
+        console.debug("[BatteryMonitor] Battery API not available");
+      }
+    }
+  }
+
+  private setupBatteryListeners(): void {
+    if (!this.batteryInfo) return;
+
+    this.batteryInfo.addEventListener("levelchange", () => {
+      this.notifyCallbacks();
+    });
+
+    this.batteryInfo.addEventListener("chargingchange", () => {
+      this.notifyCallbacks();
+    });
+  }
+
+  private notifyCallbacks(): void {
+    if (!this.batteryInfo) return;
+
+    this.callbacks.forEach((callback) => {
+      callback(this.batteryInfo.level, this.batteryInfo.charging);
+    });
+  }
+
+  onBatteryChange(
+    callback: (level: number, charging: boolean) => void,
+  ): () => void {
+    this.callbacks.push(callback);
+
+    // Call immediately with current values
+    if (this.batteryInfo) {
+      callback(this.batteryInfo.level, this.batteryInfo.charging);
+    }
+
+    return () => {
+      const index = this.callbacks.indexOf(callback);
+      if (index > -1) {
+        this.callbacks.splice(index, 1);
+      }
+    };
+  }
+
+  getBatteryLevel(): number | null {
+    return this.batteryInfo?.level ?? null;
+  }
+
+  isCharging(): boolean | null {
+    return this.batteryInfo?.charging ?? null;
+  }
+
+  shouldReducePerformance(): boolean {
+    if (!this.batteryInfo) return false;
+    return this.batteryInfo.level < 0.2 && !this.batteryInfo.charging;
+  }
+}
+
 // Export all monitoring utilities
 export const PerformanceTools = {
   monitor: new PerformanceMonitor(),
@@ -326,4 +663,16 @@ export const PerformanceTools = {
   CanvasPerformanceTest,
   simulateSlowNetwork,
   profileCPU,
+  RealTimePerformanceMonitor,
+  MemoryMonitor,
+  ThermalStateMonitor,
+  PerformanceDashboard,
+  BatteryAwarePerformance,
 };
+
+// Global performance dashboard instance
+export const performanceDashboard = new PerformanceDashboard();
+
+// Initialize battery monitoring
+export const batteryMonitor = new BatteryAwarePerformance();
+batteryMonitor.init();

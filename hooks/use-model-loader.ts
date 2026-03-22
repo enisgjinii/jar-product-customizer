@@ -32,8 +32,7 @@ export interface UseModelLoaderResult {
 /**
  * Custom hook for triggering model preload with retry logic and progress tracking.
  *
- * With Babylon.js, actual mesh loading happens imperatively inside the
- * BabylonViewer component via SceneLoader.ImportMeshAsync. This hook only
+ * Actual mesh loading happens inside the Product3DViewer component. This hook only
  * warms the browser fetch cache so the Viewer load is faster.
  */
 export function useModelLoader(

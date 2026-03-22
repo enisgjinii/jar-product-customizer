@@ -2,7 +2,9 @@
 
 import { type RefObject, useEffect, useState } from "react";
 
-import type { BabylonViewerHandle } from "@/components/three/babylon-viewer";
+import * as THREE from "three";
+
+import type { Product3DViewerHandle } from "@/components/three/product-3d-viewer";
 
 export interface PerfDebugStats {
   uiFps: number | null;
@@ -30,7 +32,7 @@ interface SearchParamsLike {
 
 interface UseProductCustomizerPerfDebugOptions {
   searchParams?: SearchParamsLike | null;
-  mainViewerRef: RefObject<BabylonViewerHandle | null>;
+  mainViewerRef: RefObject<Product3DViewerHandle | null>;
   getMainViewerCanvas: () => HTMLCanvasElement | null | undefined;
 }
 
@@ -107,9 +109,11 @@ export function useProductCustomizerPerfDebug({
     let rafId = 0;
     let frameCount = 0;
     let lastFpsAt = performance.now();
+    let lastRenderFrameCount = 0;
+    let lastRenderSampleAt = performance.now();
 
     const updateUiFps = (now: number) => {
-      frameCount++;
+      frameCount += 1;
       const elapsed = now - lastFpsAt;
       if (elapsed >= 500) {
         const nextUiFps = Number(((frameCount * 1000) / elapsed).toFixed(1));
@@ -127,8 +131,9 @@ export function useProductCustomizerPerfDebug({
     const sample = () => {
       const viewer = mainViewerRef.current;
       const canvas = viewer?.getCanvas() ?? getMainViewerCanvas();
-      const engine = viewer?.getEngine();
+      const renderer = viewer?.getRenderer() ?? viewer?.getEngine();
       const scene = viewer?.getScene();
+      const renderFrameCount = viewer?.getFrameCount() ?? 0;
       const perf = performance as Performance & {
         memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number };
       };
@@ -143,27 +148,73 @@ export function useProductCustomizerPerfDebug({
       const heapLimitMb = perf.memory
         ? Number((perf.memory.jsHeapSizeLimit / (1024 * 1024)).toFixed(1))
         : null;
-      const visibleMeshes = scene
-        ? scene.meshes.reduce(
-            (count, mesh) => (mesh.isVisible ? count + 1 : count),
-            0,
-          )
-        : null;
+
+      const sampleNow = performance.now();
+      const elapsed = Math.max(1, sampleNow - lastRenderSampleAt);
+      const renderFps =
+        renderFrameCount >= lastRenderFrameCount
+          ? Number(
+              (
+                ((renderFrameCount - lastRenderFrameCount) * 1000) /
+                elapsed
+              ).toFixed(1),
+            )
+          : null;
+      lastRenderFrameCount = renderFrameCount;
+      lastRenderSampleAt = sampleNow;
+
+      let meshes: number | null = null;
+      let visibleMeshes: number | null = null;
+      let materials: number | null = null;
+      let textures: number | null = null;
+
+      if (scene) {
+        let meshCount = 0;
+        let visibleMeshCount = 0;
+        const materialSet = new Set<THREE.Material>();
+        const textureSet = new Set<THREE.Texture>();
+
+        scene.traverse((object) => {
+          if (!(object instanceof THREE.Mesh)) return;
+          meshCount += 1;
+          if (object.visible) visibleMeshCount += 1;
+
+          const materialList = Array.isArray(object.material)
+            ? object.material
+            : object.material
+              ? [object.material]
+              : [];
+
+          for (const material of materialList) {
+            materialSet.add(material);
+            for (const value of Object.values(material)) {
+              if (value instanceof THREE.Texture) {
+                textureSet.add(value);
+              }
+            }
+          }
+        });
+
+        meshes = meshCount;
+        visibleMeshes = visibleMeshCount;
+        materials = materialSet.size;
+        textures = textureSet.size;
+      }
 
       setPerfStats((prev) => ({
         ...prev,
-        engineFps: engine ? Number(engine.getFps().toFixed(1)) : null,
-        liveRenderDpr: engine
-          ? Number((1 / engine.getHardwareScalingLevel()).toFixed(2))
+        engineFps: renderer ? renderFps : null,
+        liveRenderDpr: renderer
+          ? Number(renderer.getPixelRatio().toFixed(2))
           : null,
         cssWidth: canvas ? Math.round(canvas.clientWidth) : null,
         cssHeight: canvas ? Math.round(canvas.clientHeight) : null,
         bufferWidth: canvas ? canvas.width : null,
         bufferHeight: canvas ? canvas.height : null,
-        meshes: scene?.meshes.length ?? null,
+        meshes,
         visibleMeshes,
-        materials: scene?.materials.length ?? null,
-        textures: scene?.textures.length ?? null,
+        materials,
+        textures,
         heapUsedMb,
         heapLimitMb,
         hardwareConcurrency: navigator.hardwareConcurrency ?? null,

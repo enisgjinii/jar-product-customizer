@@ -78,10 +78,21 @@ export const detectDeviceRenderProfile = (): DeviceRenderProfile => {
         ? nav.hardwareConcurrency
         : undefined;
     const saveData = Boolean(nav?.connection?.saveData);
-    const isMobile = window.matchMedia("(max-width: 767px)").matches;
-    const isTablet = window.matchMedia(
-      "(min-width: 768px) and (max-width: 1024px)",
-    ).matches;
+
+    // Enhanced device detection with touch support and orientation
+    const isMobile =
+      window.matchMedia("(max-width: 767px)").matches ||
+      ("ontouchstart" in window &&
+        window.matchMedia("(max-width: 1024px)").matches) ||
+      /Mobi|Android/i.test(navigator.userAgent);
+
+    const isTablet =
+      window.matchMedia("(min-width: 768px) and (max-width: 1024px)").matches ||
+      ("ontouchstart" in window && !isMobile && window.innerWidth <= 1024);
+
+    const isTouchDevice =
+      "ontouchstart" in window || navigator.maxTouchPoints > 0;
+    const isLandscape = window.matchMedia("(orientation: landscape)").matches;
     const dpr = window.devicePixelRatio || 1;
     const userAgent = navigator.userAgent.toLowerCase();
 
@@ -111,27 +122,57 @@ export const detectDeviceRenderProfile = (): DeviceRenderProfile => {
 
     let score = 5;
 
+    // Device type scoring with touch and orientation awareness
     if (isMobile) score -= 1;
     if (isTablet) score -= 0.5;
+    if (isTouchDevice && !isMobile && !isTablet) score += 0.5; // Touch desktop
+    if (isLandscape && isMobile) score += 0.25; // Better mobile experience in landscape
 
+    // Memory scoring
     if (typeof deviceMemory === "number") {
-      if (deviceMemory <= 2) score -= 3;
+      if (deviceMemory <= 1) score -= 4;
+      else if (deviceMemory <= 2) score -= 3;
       else if (deviceMemory <= 4) score -= 1;
       else if (deviceMemory >= 8) score += 1;
+      else if (deviceMemory >= 16) score += 2;
     }
+
+    // CPU scoring
     if (typeof hardwareConcurrency === "number") {
       if (hardwareConcurrency <= 2) score -= 2;
       else if (hardwareConcurrency <= 4) score -= 1;
       else if (hardwareConcurrency >= 8) score += 1;
+      else if (hardwareConcurrency >= 16) score += 2;
     }
 
+    // OS version scoring
     if (isLegacyMobileOs) score -= 2;
     if (isModernMobileOs) score += 1;
 
+    // GPU tier scoring
     score += gpu.tier - 1;
 
+    // Network and data saver scoring
     if (saveData || isSlow) score -= 2;
     if (isMediumConnection) score -= 1;
+
+    // High DPR penalty on low-end devices
+    if (dpr > 2 && (isMobile || (deviceMemory && deviceMemory <= 4)))
+      score -= 1;
+
+    // Battery level consideration
+    try {
+      const nav = navigator as any;
+      if (nav.getBattery) {
+        nav
+          .getBattery()
+          .then((battery: any) => {
+            if (battery.level < 0.2) score -= 1; // Low battery
+            if (!battery.charging) score -= 0.5; // Not charging
+          })
+          .catch(() => {});
+      }
+    } catch {}
 
     let tier: DeviceTier;
     if (score <= 1) tier = "ultra-low";
@@ -198,7 +239,7 @@ export const detectDeviceRenderProfile = (): DeviceRenderProfile => {
           preferReducedEffects: false,
           textureSize: isMobile ? 1024 : 1536,
           maxTextureSize: isMobile ? 1536 : 3072,
-          enableShadows: false,
+          enableShadows: !isMobile,
           maxAnisotropy: 8,
           geometryDetail: "medium",
           maxLights: 4,

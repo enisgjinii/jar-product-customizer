@@ -20,10 +20,6 @@
         "path": "/models/13-dram/13 DRAM CLEAR.glb"
       },
       {
-        "name": "13 DRAM GOLDEN",
-        "path": "/models/13-dram/13 DRAM GOLDEN.glb"
-      },
-      {
         "name": "13 DRAM GRAY",
         "path": "/models/13-dram/13 DRAM GRAY.glb"
       },
@@ -36,20 +32,12 @@
         "path": "/models/13-dram/13 DRAM PUSH & TURN REVERSE CAP BOTTLES - AMBER .glb"
       },
       {
-        "name": "13 DRAM PUSH & TURN REVERSE CAP BOTTLES - BLACK",
-        "path": "/models/13-dram/13 DRAM PUSH & TURN REVERSE CAP BOTTLES - BLACK .glb"
-      },
-      {
         "name": "13 DRAM PUSH & TURN REVERSE CAP BOTTLES - WHITE",
         "path": "/models/13-dram/13 DRAM PUSH & TURN REVERSE CAP BOTTLES - WHITE.glb"
       },
       {
         "name": "13 DRAM RED",
         "path": "/models/13-dram/13 DRAM RED.glb"
-      },
-      {
-        "name": "13 DRAM WHITE",
-        "path": "/models/13-dram/13 DRAM WHITE.glb"
       }
     ]
   },
@@ -1196,10 +1184,6 @@
         "path": "/models/sprial bottles/20ML SPIRAL CR BOTTLE black with black.glb"
       },
       {
-        "name": "20ML SPIRAL CR BOTTLE clear with black",
-        "path": "/models/sprial bottles/20ML SPIRAL CR BOTTLE clear with black.glb"
-      },
-      {
         "name": "30MLS SPIRAL CR BOTTLE clear with black",
         "path": "/models/sprial bottles/30MLS SPIRAL CR BOTTLE clear with black.glb"
       },
@@ -1374,10 +1358,6 @@
         "path": "/models/sprial tubes/95MM SPIRAL CR TUBE clear with black lid.glb"
       },
       {
-        "name": "95MM SPIRAL CR TUBE clear with white lid",
-        "path": "/models/sprial tubes/95MM SPIRAL CR TUBE clear with white lid.glb"
-      },
-      {
         "name": "95MM SPIRAL CR TUBE white with white lid",
         "path": "/models/sprial tubes/95MM SPIRAL CR TUBE white with white lid.glb"
       }
@@ -1506,10 +1486,6 @@
       {
         "name": "30ML PET UNICORN BOTTLE clear black with black lid",
         "path": "/models/unicorn bottles/30ML PET UNICORN BOTTLE clear black with black lid.glb"
-      },
-      {
-        "name": "30ML PET UNICORN BOTTLE clear gold with black lid",
-        "path": "/models/unicorn bottles/30ML PET UNICORN BOTTLE clear gold with black lid.glb"
       },
       {
         "name": "30ML PET UNICORN BOTTLE clear with black lid",

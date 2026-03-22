@@ -82,6 +82,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
+import * as THREE from "three";
 
 import { AdvancedColorPicker } from "@/components/ui/advanced-color-picker";
 import { Button } from "@/components/ui/button";
@@ -107,9 +108,9 @@ import {
   type TextureEditorHandle,
 } from "@/components/texture-editor";
 import type {
-  BabylonViewerHandle,
-  BabylonViewerProps,
-} from "@/components/three/babylon-viewer";
+  Product3DViewerHandle,
+  Product3DViewerProps,
+} from "@/components/three/product-3d-viewer";
 
 import {
   CAMERA_VIEW_PRESETS,
@@ -220,9 +221,9 @@ const MobileDielineEditor = lazy(() =>
     (module) => ({ default: module.MobileDielineEditor }),
   ),
 );
-const BabylonViewer = lazy(() =>
-  import("@/components/three/babylon-viewer").then((module) => ({
-    default: module.BabylonViewer,
+const Product3DViewer = lazy(() =>
+  import("@/components/three/product-3d-viewer").then((module) => ({
+    default: module.Product3DViewer,
   })),
 );
 
@@ -553,7 +554,7 @@ export default function ProductCustomizer() {
     TEXTURE_SIZE,
     getMainViewerCanvas,
   } = useDeviceProfile();
-  const mainViewerRef = useRef<BabylonViewerHandle | null>(null);
+  const mainViewerRef = useRef<Product3DViewerHandle | null>(null);
   const { revokeBlobUrl, trackOwnedModelObjectUrl } =
     useOwnedModelObjectUrls(modelUrl);
   const { debugClientInfo, perfStats, showPerfHud } =
@@ -931,11 +932,14 @@ export default function ProductCustomizer() {
 
   const hasVisibleMainViewerModel = useCallback(() => {
     const scene = mainViewerRef.current?.getScene();
-    if (!scene || scene.isDisposed) return false;
+    if (!scene) return false;
 
-    return scene.meshes.some((mesh) => {
-      if (!mesh.isVisible || !mesh.isEnabled()) return false;
-      const name = mesh.name?.toLowerCase() ?? "";
+    let hasVisibleMesh = false;
+    scene.traverse((object) => {
+      if (hasVisibleMesh || !(object instanceof THREE.Mesh)) return;
+      if (!object.visible) return;
+
+      const name = object.name?.toLowerCase() ?? "";
       if (
         name.includes("floor") ||
         name.includes("ground") ||
@@ -947,12 +951,13 @@ export default function ProductCustomizer() {
         name.includes("studio") ||
         name.includes("hover")
       ) {
-        return false;
+        return;
       }
-      return typeof mesh.getTotalVertices === "function"
-        ? mesh.getTotalVertices() > 0
-        : true;
+
+      hasVisibleMesh = (object.geometry.attributes.position?.count ?? 0) > 0;
     });
+
+    return hasVisibleMesh;
   }, [mainViewerRef]);
 
   const { isModelLoading, clearModelLoadingState, markModelReady } =
@@ -2340,7 +2345,16 @@ export default function ProductCustomizer() {
 
   const getMainImageAutoPlacement = useCallback(
     (aspect: number) => {
-      const surfaceSize = getSurfacePixelSize(TEXTURE_SIZE, uvBounds);
+      // When uvBounds haven't loaded yet, getSurfacePixelSize falls back to
+      // the full TEXTURE_SIZE square, making images far too large. Use an
+      // explicit fallback area (~35% of texture) so the image lands small
+      // enough that all handles + the rotation anchor are always visible.
+      const surfaceSize = uvBounds
+        ? getSurfacePixelSize(TEXTURE_SIZE, uvBounds)
+        : {
+            width: TEXTURE_SIZE * 0.35,
+            height: TEXTURE_SIZE * 0.35,
+          };
       const center = getMainLabelCenter();
       const visiblePadding = Math.max(18, Math.round(TEXTURE_SIZE * 0.018));
       const safeAreaWidth = Math.max(1, surfaceSize.width - visiblePadding * 2);
@@ -2354,8 +2368,12 @@ export default function ProductCustomizer() {
         areaHeight: safeAreaHeight,
         baseSize: IMAGE_BASE_SIZE,
         mode: "contain",
-        fitRatio: 0.96,
-        maxScale: 4,
+        // 0.55 → image starts at ~55% of the safe area so all resize handles
+        // and the rotation handle are clearly visible inside the canvas bounds.
+        fitRatio: 0.55,
+        // Hard cap: even with a large fallback area, never exceed 0.25× so
+        // images never fill the entire dieline on initial placement.
+        maxScale: 0.25,
       });
 
       return {
@@ -3391,16 +3409,15 @@ export default function ProductCustomizer() {
   const mobileDielineDrawHeight = useMemo(() => {
     if (!isMobileViewport) return visibleDielineHeight;
     // "Contain-fit" — compute width first, derive height from aspect ratio
-    const availableW = Math.max(1, dielineCanvasRect.width - 24); // subtract canvas padding
-    const availableH = Math.max(1, dielineCanvasRect.height - 24);
+    const availableW = Math.max(1, dielineCanvasRect.width - 8);
+    const availableH = Math.max(1, dielineCanvasRect.height - 8);
     // Try width-first: fill available width, derive height
     const heightFromWidth = Math.round(availableW / mobileDielineAspect);
     if (heightFromWidth <= availableH) {
-      // Height fits — use it (but enforce a minimum so tiny labels are still usable)
       return Math.max(120, heightFromWidth);
     }
-    // Height overflows — switch to height-first fit
-    return Math.max(120, Math.round(availableH * 0.92));
+    // Height overflows — switch to height-first fit (use full available height)
+    return Math.max(120, availableH);
   }, [
     dielineCanvasRect.width,
     dielineCanvasRect.height,
@@ -3412,7 +3429,7 @@ export default function ProductCustomizer() {
   const mobileDielineDrawWidth = useMemo(() => {
     if (!isMobileViewport) return visibleDielineWidth;
     // Derive width from the height to keep the correct aspect ratio
-    const availableW = Math.max(1, dielineCanvasRect.width - 24);
+    const availableW = Math.max(1, dielineCanvasRect.width - 8);
     const widthFromHeight = Math.round(
       mobileDielineDrawHeight * mobileDielineAspect,
     );
@@ -3619,7 +3636,7 @@ export default function ProductCustomizer() {
 
   const dielinePreviewViewerBaseProps = useMemo<
     Omit<
-      BabylonViewerProps,
+      Product3DViewerProps,
       "activeTool" | "className" | "dpr" | "renderQuality" | "zoomAction"
     >
   >(
@@ -3774,7 +3791,7 @@ export default function ProductCustomizer() {
               layout === "mobile" ? "h-32" : "aspect-[5/4]"
             }`}
           >
-            <BabylonViewer
+            <Product3DViewer
               {...dielinePreviewViewerBaseProps}
               className="absolute inset-0"
               activeTool={dielineEditorTool}
@@ -3928,61 +3945,6 @@ export default function ProductCustomizer() {
             {/* UPLOAD STEP */}
             {currentStep.id === "upload" && (
               <div className="space-y-4">
-                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-[11px] font-semibold text-slate-700">
-                      Placement Target
-                    </Label>
-                    <span className="text-[10px] font-semibold text-slate-500">
-                      {layerPlacementMode === "ask"
-                        ? "Ask each time"
-                        : layerPlacementMode === "main"
-                          ? "Main Label"
-                          : "Top Print"}
-                    </span>
-                  </div>
-                  <div className="mt-2 grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        { id: "ask", label: "Ask" },
-                        { id: "main", label: "Main" },
-                        { id: "cap", label: "Top" },
-                      ] as const
-                    ).map((option) => (
-                      <Button
-                        key={option.id}
-                        type="button"
-                        size="sm"
-                        variant={
-                          layerPlacementMode === option.id
-                            ? "secondary"
-                            : "outline"
-                        }
-                        aria-pressed={layerPlacementMode === option.id}
-                        className={`h-8 text-xs ${
-                          layerPlacementMode === option.id
-                            ? "ring-1 ring-slate-300"
-                            : ""
-                        } ${
-                          option.id === "cap" && !hasCap
-                            ? "opacity-55 hover:bg-transparent"
-                            : ""
-                        }`}
-                        onClick={() =>
-                          handleLayerPlacementModeChange(option.id)
-                        }
-                      >
-                        {option.label}
-                      </Button>
-                    ))}
-                  </div>
-                  {!hasCap && (
-                    <p className="mt-1 text-[10px] text-slate-500">
-                      Top print area not detected for this model.
-                    </p>
-                  )}
-                </div>
-
                 {/* Cap Rotation Control */}
                 {hasCapMesh && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
@@ -5443,7 +5405,7 @@ export default function ProductCustomizer() {
                       </div>
                       <div className="relative aspect-[5/4] w-full overflow-hidden bg-gradient-to-b from-slate-50 via-white to-slate-100">
                         <Suspense fallback={<MiniViewerFallback />}>
-                          <BabylonViewer
+                          <Product3DViewer
                             {...dielinePreviewViewerBaseProps}
                             className="absolute inset-0"
                             activeTool="select"

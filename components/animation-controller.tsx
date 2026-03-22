@@ -3,8 +3,8 @@
 /**
  * AnimationType – Shared type definition for animation modes.
  *
- * The actual animation logic is implemented inside BabylonViewer
- * (components/three/babylon-viewer.tsx). This module only exports
+ * The actual animation logic is implemented inside Product3DViewer
+ * (components/three/product-3d-viewer.tsx). This module only exports
  * the type so other files can reference it.
  */
 

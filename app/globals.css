@@ -235,6 +235,8 @@ canvas:focus-visible {
 canvas {
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
 }
 
 /* Optimize mobile touch interactions */
@@ -244,12 +246,16 @@ canvas {
   body {
     overscroll-behavior: none;
     -webkit-overflow-scrolling: auto;
+    height: 100%;
+    position: fixed;
+    width: 100%;
   }
 
   /* Reduce paint area for 3D viewer on mobile */
   canvas {
     will-change: contents;
-    contain: strict;
+    contain: layout style paint;
+    image-rendering: optimizeSpeed;
   }
 
   /* Ensure bottom safe area for mobile nav */
@@ -259,14 +265,64 @@ canvas {
 
   /* Larger touch targets for mobile controls */
   button {
-    min-height: 36px;
-    min-width: 36px;
+    min-height: 44px;
+    min-width: 44px;
+    touch-action: manipulation;
   }
 
   /* Reduce animation overhead on mobile */
-  .reduce-motion * {
+  .reduce-motion *,
+  [data-device-tier="ultra-low"] *,
+  [data-device-tier="low"] * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    transform: translateZ(0);
+  }
+
+  /* Mobile-specific viewport optimizations */
+  .main-viewer {
+    height: 100dvh;
+    height: 100vh;
+  }
+
+  /* Optimize scrolling performance */
+  .scroll-container {
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+    contain: layout;
+  }
+}
+
+/* Tablet optimizations */
+@media (min-width: 768px) and (max-width: 1024px) {
+  canvas {
+    image-rendering: optimizeQuality;
+  }
+
+  button {
+    min-height: 40px;
+    min-width: 40px;
+  }
+
+  .main-viewer {
+    height: 100vh;
+  }
+}
+
+/* Desktop optimizations */
+@media (min-width: 1025px) {
+  canvas {
+    image-rendering: auto;
+  }
+
+  .main-viewer {
+    height: 100vh;
+  }
+
+  /* Enable hover effects only on desktop */
+  .hover-enabled:hover {
+    transform: translateY(-2px);
+    transition: transform 0.2s ease;
   }
 }
 

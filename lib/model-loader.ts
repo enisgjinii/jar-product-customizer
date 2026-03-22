@@ -1,18 +1,14 @@
 /**
- * Advanced Model Loading System with Retry Logic and Caching
- * Babylon.js implementation – replaces the Three.js GLTFLoader/DRACOLoader version.
+ * Shared model preload helpers for the R3F viewer.
  *
- * Babylon's SceneLoader + @babylonjs/loaders handles GLTF/Draco natively.
- * We keep the same public API surface so consuming code doesn't break.
+ * These utilities warm the browser cache ahead of `useGLTF` so the viewer can
+ * resolve model URLs more quickly without being coupled to a specific renderer.
  */
 import {
-  getCacheStats as _getCacheStats,
-  isModelLoading as _isModelLoading,
-  loadBabylonModel,
-  preloadBabylonModel,
-} from "@/lib/babylon-model-loader";
-
-/* ---------- re-export types ---------------------------------------- */
+  getModelAssetCacheStats,
+  isModelAssetLoading,
+  preloadModelAsset,
+} from "@/lib/model-preload-cache";
 
 export interface LoadProgress {
   loaded: number;
@@ -27,52 +23,37 @@ export interface LoadError {
   canRetry: boolean;
 }
 
-/* ---------- thin wrappers over babylon-model-loader ----------------- */
-
 const modelCache = new Set<string>();
 const failedAttempts = new Map<string, number>();
 
-/**
- * Load a GLTF/GLB model.  Returns a LoadResult-like object.
- * The actual mesh containers live in Babylon's scene graph — the returned
- * value is intentionally minimal because the new BabylonViewer component
- * drives loading imperatively via `SceneLoader.ImportMeshAsync`.
- */
 export async function loadModel(
   url: string,
   _options: Record<string, unknown> = {},
   _onProgress?: (progress: LoadProgress) => void,
 ): Promise<{ fromCache: boolean; loadTime: number }> {
-  const start = performance.now();
+  const startTime = performance.now();
 
   if (modelCache.has(url)) {
-    return { fromCache: true, loadTime: performance.now() - start };
+    return { fromCache: true, loadTime: performance.now() - startTime };
   }
 
   try {
-    // loadBabylonModel needs a live scene, but here we only preload the
-    // binary payload.  We use preloadBabylonModel which fetches the asset
-    // into the browser cache.
-    await preloadBabylonModel(url);
+    await preloadModelAsset(url);
     modelCache.add(url);
     failedAttempts.delete(url);
-    return { fromCache: false, loadTime: performance.now() - start };
-  } catch (err) {
+    return { fromCache: false, loadTime: performance.now() - startTime };
+  } catch (error) {
     const attempts = (failedAttempts.get(url) || 0) + 1;
     failedAttempts.set(url, attempts);
-    const loadErr: LoadError = {
+    throw {
       url,
-      error: err instanceof Error ? err : new Error(String(err)),
+      error: error instanceof Error ? error : new Error(String(error)),
       attempts,
       canRetry: attempts < 3,
-    };
-    throw loadErr;
+    } satisfies LoadError;
   }
 }
 
-/**
- * Preload multiple models in parallel.
- */
 export async function preloadModels(
   urls: string[],
   _options: Record<string, unknown> = {},
@@ -85,64 +66,48 @@ export async function preloadModels(
     urls.map(async (url) => {
       try {
         await loadModel(url);
-      } catch {
-        /* logged inside loadModel */
       } finally {
-        completed++;
+        completed += 1;
         onProgress?.(completed, total);
       }
     }),
   );
 }
 
-/**
- * Preload a single model (fire-and-forget).
- */
 export function preloadModel(
   url: string,
   _options: Record<string, unknown> = {},
 ): void {
-  if (!modelCache.has(url) && !_isModelLoading(url)) {
-    loadModel(url).catch((error) => {
+  if (!modelCache.has(url) && !isModelAssetLoading(url)) {
+    void loadModel(url).catch((error) => {
       console.warn(`[ModelLoader] Failed to preload ${url}:`, error);
     });
   }
 }
 
-/**
- * Clear model from cache.
- */
 export function clearModelCache(url?: string): void {
   if (url) {
     modelCache.delete(url);
     failedAttempts.delete(url);
-  } else {
-    modelCache.clear();
-    failedAttempts.clear();
+    return;
   }
+
+  modelCache.clear();
+  failedAttempts.clear();
 }
 
-/**
- * Get cache statistics.
- */
 export function getCacheStats() {
   return {
     cachedCount: modelCache.size,
-    loadingCount: 0,
+    loadingCount: getModelAssetCacheStats().loadingCount,
     failedAttempts: Array.from(failedAttempts.entries()),
   };
 }
 
-/**
- * Check if a model is cached.
- */
 export function isModelCached(url: string): boolean {
   return modelCache.has(url);
 }
 
-/**
- * Check if a model is currently loading.
- */
 export function isModelLoading(url: string): boolean {
-  return _isModelLoading(url);
+  return isModelAssetLoading(url);
 }

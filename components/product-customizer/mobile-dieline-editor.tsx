@@ -39,7 +39,7 @@ import {
   TextureEditor,
   type TextureEditorHandle,
 } from "@/components/texture-editor";
-import { BabylonViewer } from "@/components/three/babylon-viewer";
+import { Product3DViewer } from "@/components/three/product-3d-viewer";
 
 /* ──────────────────────────────────────────────────────────────────────── */
 /*  Types                                                                  */
@@ -392,7 +392,7 @@ function MobileDielineEditorComponent(props: MobileDielineEditorProps) {
         {showDielinePreview3D && (
           <div className="absolute top-3 right-3 z-50 w-[90px] overflow-hidden rounded-2xl border border-white/80 bg-white shadow-[var(--surface-shadow-md)] ring-1 ring-black/5">
             <div className="relative aspect-[4/5] w-full">
-              <BabylonViewer
+              <Product3DViewer
                 className="absolute inset-0"
                 modelUrl={modelUrl}
                 printAreaMeshName={activePrintAreaMeshName ?? undefined}
@@ -444,7 +444,7 @@ function MobileDielineEditorComponent(props: MobileDielineEditorProps) {
         )}
 
         {/* Canvas wrapper */}
-        <div className="absolute inset-0 flex items-center justify-center p-3">
+        <div className="absolute inset-0 flex items-center justify-center p-1">
           <div className="h-full w-full overflow-hidden rounded-2xl border border-white/70 bg-white shadow-[var(--surface-shadow-sm)]">
             <div
               ref={dielineCanvasScrollRef}

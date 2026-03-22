@@ -44,10 +44,10 @@ import {
   type TextureEditorHandle,
 } from "@/components/texture-editor";
 import {
-  BabylonViewer,
-  type BabylonViewerHandle,
-  type BabylonViewerProps,
-} from "@/components/three/babylon-viewer";
+  Product3DViewer,
+  type Product3DViewerHandle,
+  type Product3DViewerProps,
+} from "@/components/three/product-3d-viewer";
 
 import { CAMERA_VIEW_PRESETS } from "@/lib/constants";
 import { toast } from "@/lib/texture-utils";
@@ -67,7 +67,7 @@ type StepSummary = {
 interface ProductCustomizerMainViewerAreaProps {
   modelUrl: string;
   setModelUrl: Dispatch<SetStateAction<string>>;
-  mainViewerRef: RefObject<BabylonViewerHandle | null>;
+  mainViewerRef: RefObject<Product3DViewerHandle | null>;
   activePrintAreaMeshName?: string | null;
   isCapDisabled: boolean;
   customization: CustomizationState;
@@ -75,21 +75,21 @@ interface ProductCustomizerMainViewerAreaProps {
   capTextureCanvas: HTMLCanvasElement | null;
   setHasCap: Dispatch<SetStateAction<boolean>>;
   setHasCapMesh: Dispatch<SetStateAction<boolean>>;
-  handleCapTargetFound: NonNullable<BabylonViewerProps["onCapTargetFound"]>;
-  handleTargetFound: NonNullable<BabylonViewerProps["onTargetFound"]>;
+  handleCapTargetFound: NonNullable<Product3DViewerProps["onCapTargetFound"]>;
+  handleTargetFound: NonNullable<Product3DViewerProps["onTargetFound"]>;
   currentStep: StepSummary;
   meshColorOverrides: Record<string, string>;
-  handleMeshSelection: BabylonViewerProps["onMeshSelect"];
-  handleMeshesDetected: NonNullable<BabylonViewerProps["onMeshesReady"]>;
+  handleMeshSelection: Product3DViewerProps["onMeshSelect"];
+  handleMeshesDetected: NonNullable<Product3DViewerProps["onMeshesReady"]>;
   currentCategory: string;
   autoRotate: boolean;
   layers: DesignLayer[];
   selectedLayerId: string | null;
-  handleLayerUpdate: BabylonViewerProps["onLayerUpdate"];
-  removeLayer: BabylonViewerProps["onLayerDelete"];
-  duplicateLayer: BabylonViewerProps["onLayerDuplicate"];
-  setSelectedLayerId: BabylonViewerProps["onLayerSelect"];
-  handleRotateLayer?: BabylonViewerProps["onLayerRotate"];
+  handleLayerUpdate: Product3DViewerProps["onLayerUpdate"];
+  removeLayer: Product3DViewerProps["onLayerDelete"];
+  duplicateLayer: Product3DViewerProps["onLayerDuplicate"];
+  setSelectedLayerId: Product3DViewerProps["onLayerSelect"];
+  handleRotateLayer?: Product3DViewerProps["onLayerRotate"];
   canUndoLayerHistory: boolean;
   canRedoLayerHistory: boolean;
   handleUndoLayerHistory: () => void;
@@ -100,8 +100,8 @@ interface ProductCustomizerMainViewerAreaProps {
   activeAnimation: AnimationType;
   isRecording: boolean;
   zoomAction: ViewerZoomAction | null;
-  cameraViewAction: BabylonViewerProps["cameraViewAction"];
-  handleCameraPoseChange?: BabylonViewerProps["onCameraPoseChange"];
+  cameraViewAction: Product3DViewerProps["cameraViewAction"];
+  handleCameraPoseChange?: Product3DViewerProps["onCameraPoseChange"];
   capRotationAngle: number;
   useReducedEffects: boolean;
   backgroundSettings: BackgroundSettings;
@@ -133,7 +133,7 @@ interface ProductCustomizerMainViewerAreaProps {
   modelDims: Vec3 | null;
   hasCap: boolean;
   capLayers: DesignLayer[];
-  handleCapLayerUpdate: BabylonViewerProps["onLayerUpdate"];
+  handleCapLayerUpdate: Product3DViewerProps["onLayerUpdate"];
   handleCapTextureUpdate: (canvas: HTMLCanvasElement) => void;
   capTextureEditorRef: RefObject<TextureEditorHandle | null>;
   capShowWatermarkOverlay: boolean;
@@ -172,15 +172,15 @@ interface SelectionActionToolbarProps {
   activeTool: ViewerTool;
   setActiveTool: Dispatch<SetStateAction<ViewerTool>>;
   selectedLayerId: string | null;
-  duplicateLayer: BabylonViewerProps["onLayerDuplicate"];
-  removeLayer: BabylonViewerProps["onLayerDelete"];
+  duplicateLayer: Product3DViewerProps["onLayerDuplicate"];
+  removeLayer: Product3DViewerProps["onLayerDelete"];
 }
 
 interface HiddenTextureEditorsProps {
   modelUrl: string;
   TEXTURE_SIZE: number;
   layers: DesignLayer[];
-  handleLayerUpdate: BabylonViewerProps["onLayerUpdate"];
+  handleLayerUpdate: Product3DViewerProps["onLayerUpdate"];
   handleTextureUpdate: (canvas: HTMLCanvasElement) => void;
   showWatermarkOverlay: boolean;
   mainAutoTextColor: string;
@@ -191,7 +191,7 @@ interface HiddenTextureEditorsProps {
   hasCap: boolean;
   capTextureEditorRef: RefObject<TextureEditorHandle | null>;
   capLayers: DesignLayer[];
-  handleCapLayerUpdate: BabylonViewerProps["onLayerUpdate"];
+  handleCapLayerUpdate: Product3DViewerProps["onLayerUpdate"];
   handleCapTextureUpdate: (canvas: HTMLCanvasElement) => void;
   capShowWatermarkOverlay: boolean;
   capEffectiveColor?: string;
@@ -607,7 +607,7 @@ function ProductCustomizerMainViewerAreaComponent(
           onRetry={handleViewerRetry}
           onError={handleViewerError}
         >
-          <BabylonViewer
+          <Product3DViewer
             ref={mainViewerRef}
             className="absolute inset-0 z-10 h-full w-full"
             modelUrl={modelUrl}

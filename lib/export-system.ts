@@ -48,7 +48,7 @@ export async function exportHighResolutionImage(
 
 /**
  * Batch render multiple camera angles for product showcase.
- * Uses the Babylon Engine canvas directly – the BabylonViewer must have
+ * Uses the active 3D viewer canvas directly – the Product3DViewer must have
  * `preserveDrawingBuffer: true` for this to work.
  */
 export async function renderMultiAnglePreview(

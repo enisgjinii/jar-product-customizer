@@ -92,6 +92,7 @@ export function MockupLayout({
 
   const mobilePanelBottomPadding =
     "calc(env(safe-area-inset-bottom, 0px) + 5.25rem)";
+  const desktopViewerStageStyle = undefined;
 
   const getBackgroundStyle = () => {
     if (!backgroundSettings)
@@ -147,7 +148,12 @@ export function MockupLayout({
             className="relative flex flex-1 items-center justify-center overflow-hidden"
             style={getBackgroundStyle()}
           >
-            {children}
+            <div
+              className="relative flex h-full w-full items-center justify-center overflow-hidden"
+              style={desktopViewerStageStyle}
+            >
+              {children}
+            </div>
           </div>
 
           {/* Desktop floating left panel */}
@@ -220,6 +226,7 @@ export function MockupLayout({
                       </h3>
                       <button
                         type="button"
+                        aria-label="Close panel"
                         onClick={() => setIsPanelOpen(false)}
                         className="rounded-full p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600"
                       >
